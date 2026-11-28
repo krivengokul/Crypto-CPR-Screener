@@ -2120,13 +2120,11 @@ export default function Screener({
           {currentStatus === "done" && (
             <div className="flex items-center gap-1.5 text-xs shrink-0">
               <span className="text-foreground font-medium">
-                {anySubFilter
-                  ? displayed.length
-                  : showAll
-                  ? currentAllCount
-                  : currentFilteredCount}{" "}
-                results
-                {!showAll && !anySubFilter && ` (${currentAllCount} total)`}
+                {/* Always use `displayed` — same list the table renders — so a
+                    category/View selection (e.g. ABOVE LEVEL4 = 42) never shows
+                    a stale filtered.length / pool size (e.g. 206 of 515). */}
+                {displayed.length} results
+                {displayed.length !== currentAllCount && ` (${currentAllCount} total)`}
               </span>
               <button
                 onClick={() => {
