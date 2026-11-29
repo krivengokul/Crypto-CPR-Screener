@@ -26,7 +26,7 @@ export const EXPANDED_VIEWS: ViewDef[] = [
 
   { key: "A-E-AA-E-None", label: "A-E-AA-E-None", parentKey: "A-E-AA-E", kind: "pattern", condition: (r) => !pickOuterLevelPattern(r), order: 104 },
 
-  { key: "A-E-AA-E-EL2L1", label: "A-E-AA-E-EL2L1", parentKey: "A-E-AA-E", kind: "pattern", condition: (r) => r.EL2L1, order: 105 },
+  { key: "A-E-AA-E-EL2L1", label: "A-E-AA-E-EL2L1", parentKey: "APR4-A-E-AA-E", kind: "pattern", condition: (r) => r.EL2L1, order: 4 },
 
   { key: "A-E-AA-LB-EU3L4", label: "A-E-AA-LB-EU3L4", parentKey: "A-E-AA-LB", kind: "pattern", condition: (r) => r.EU3L4, order: 101 },
 
