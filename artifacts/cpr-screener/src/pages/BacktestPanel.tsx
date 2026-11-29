@@ -108,7 +108,6 @@ import { SRLadderRow, toSRLadderData, type ViewDirection } from "./SRLadderPanel
 import { getLadderMatchSummary, LEVEL_KEYS, type LevelCheckCondition, type LevelKey } from "./SRLadderDiff";
 import { useChartLinks, findChartLink, preloadChartLinks, renameChartLinkViewKeys, copyChartLinkViewKeys, updateChartLinkViewKey, type StoredChartLink } from "@/lib/chartLinks";
 import { isExpandedPatternPair, type CPRLevels, type CPRResult } from "@/lib/cpr";
-import { COINDCX_ENABLED } from "@/lib/featureFlags";
 
 // --- Small UTC date helpers (all dates in this panel are UTC ISO strings) ---
 
@@ -2639,7 +2638,8 @@ export default function BacktestPanel() {
   const [selectedKey, setSelectedKey] = useState<string>(ALL_VIEWS_KEY);
   // Default Entry Date = today (UTC).
   const [entryDate, setEntryDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
-  const [source, setSource] = useState<BacktestSource>("binance");
+  // Backtest is Binance-only (Delta / CoinDCX support removed).
+  const source: BacktestSource = "binance";
   const [status, setStatus] = useState<"idle" | "running" | "done" | "error">("idle");
   // Symbol-click → ADK S/R ladder, same behaviour as the Screener table.
   const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(new Set());
@@ -2961,11 +2961,6 @@ export default function BacktestPanel() {
   }
 
   const run = async () => {
-    if ([CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY].includes(selectedKey) && source === "coindcx") {
-      setError("CPRBO, PDHBO, and PDLBO historical scans are supported for Binance and Delta only.");
-      setStatus("error");
-      return;
-    }
     if (symbolMode && dateMode === "range") {
       setError("Symbol search only works with Single Date.");
       setStatus("error");
@@ -3367,7 +3362,7 @@ export default function BacktestPanel() {
     ) : (
       <span
         className="text-muted-foreground/30 cursor-not-allowed inline-flex"
-        title="Not available on TradingView — Delta's /BUSD tokenized-stock instruments aren't listed under DELTAIN yet"
+        title="Not available on TradingView"
       >
         <ExternalLink className="w-3 h-3" />
       </span>
@@ -3875,7 +3870,7 @@ export default function BacktestPanel() {
                     : "text-slate-400 hover:text-slate-200"
                 }`}
               >
-                {m === "single" ? "Single Date" : "Date Range"}
+                {m === "single" ? "Single" : "Range"}
               </button>
             ))}
           </div>
@@ -3900,28 +3895,6 @@ export default function BacktestPanel() {
             />
           </>
         )}
-        <div>
-          <label className="block text-[10px] text-muted-foreground uppercase tracking-wider mb-1">Exchange</label>
-          <div className="flex rounded-md overflow-hidden border border-[#22354a] bg-[#151e2c]">
-            {(["binance", "delta", "coindcx"] as BacktestSource[]).map((s) => (
-              <button
-                key={s}
-                onClick={() => setSource(s)}
-                disabled={s === "coindcx" && !COINDCX_ENABLED}
-                title={s === "coindcx" && !COINDCX_ENABLED ? "CoinDCX is paused" : undefined}
-                className={`px-3 py-1 text-xs font-semibold capitalize transition ${
-                  s === "coindcx" && !COINDCX_ENABLED ? "opacity-30 cursor-not-allowed" : "cursor-pointer"
-                } ${
-                  source === s
-                    ? "bg-cyan-500/20 text-cyan-400"
-                    : "text-slate-400 hover:text-slate-200"
-                }`}
-              >
-                {s === "coindcx" ? "CoinDCX" : s}
-              </button>
-            ))}
-          </div>
-        </div>
         <button
           onClick={run}
           disabled={status === "running"}
