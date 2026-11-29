@@ -170,8 +170,11 @@ async function safeFetchJson<T>(url: string, timeoutMs = 6000): Promise<T | null
  * highPrice/lowPrice are a ROLLING 24h window (includes yesterday), so they
  * are only a trigger: for symbols where the rolling extreme is beyond the
  * tracked todayHigh/todayLow we read the current UTC daily candle
- * (/klines?interval=1d&limit=1) and widen with THAT. Spot is only a price
- * fallback for symbols missing from futures.
+ * (/klines?interval=1d&limit=1) and widen with THAT.
+ *
+ * FUTURES ONLY — never fall back to Spot /api/v3/ticker/24hr: symbols like
+ * XMRUSDT and LITUSDT are delisted/rebranded on Spot at ~-70% stale prices
+ * while still active on USDⓈ-M Futures, which caused false PASS · S4.
  */
 export function useBinanceLiveRefresh(
   status: "idle" | "scanning" | "done" | "error",
@@ -216,7 +219,6 @@ export function useBinanceLiveRefresh(
         const priceMap = new Map<string, number>();
         const rollingHigh = new Map<string, number>();
         const rollingLow = new Map<string, number>();
-        const spotSymbols = new Set<string>();
         for (const row of futuresRows) {
           if (!wanted.has(row.symbol)) continue;
           const p = parseFloat(row.lastPrice ?? row.price ?? "");
@@ -225,43 +227,6 @@ export function useBinanceLiveRefresh(
           if (Number.isFinite(hi) && hi > 0) rollingHigh.set(row.symbol, hi);
           const lo = parseFloat(row.lowPrice ?? "");
           if (Number.isFinite(lo) && lo > 0) rollingLow.set(row.symbol, lo);
-        }
-
-        // Optional spot fallback only for symbols still missing last price.
-        if (priceMap.size < wanted.size) {
-          type MiniTicker = {
-            symbol: string;
-            lastPrice?: string;
-            c?: string;
-            highPrice?: string;
-            h?: string;
-            lowPrice?: string;
-            l?: string;
-          };
-          const spot =
-            (await safeFetchJson<MiniTicker[]>(
-              "https://api.binance.com/api/v3/ticker/24hr?type=MINI"
-            )) ??
-            (await safeFetchJson<MiniTicker[]>(
-              "https://data-api.binance.vision/api/v3/ticker/24hr?type=MINI"
-            )) ??
-            [];
-          for (const row of spot) {
-            if (!wanted.has(row.symbol)) continue;
-            if (!priceMap.has(row.symbol)) {
-              const p = parseFloat(row.lastPrice ?? row.c ?? "");
-              if (Number.isFinite(p) && p > 0) {
-                priceMap.set(row.symbol, p);
-                spotSymbols.add(row.symbol);
-              }
-            }
-            if (spotSymbols.has(row.symbol)) {
-              const hi = parseFloat(row.highPrice ?? row.h ?? "");
-              if (Number.isFinite(hi) && hi > 0) rollingHigh.set(row.symbol, hi);
-              const lo = parseFloat(row.lowPrice ?? row.l ?? "");
-              if (Number.isFinite(lo) && lo > 0) rollingLow.set(row.symbol, lo);
-            }
-          }
         }
 
         // Rolling 24h extremes are NOT today's session extremes. Where they
@@ -281,7 +246,6 @@ export function useBinanceLiveRefresh(
         const { dayHigh: highMap, dayLow: lowMap } = lookups.length
           ? await fetchDayExtremes({
               symbols: lookups,
-              spotSymbols,
               nowMs,
               fetchJson: (url) => safeFetchJson<unknown>(url),
               lastLookup: dayLookupAtRef.current,
