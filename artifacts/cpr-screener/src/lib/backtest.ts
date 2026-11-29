@@ -1,7 +1,5 @@
 import { OHLC, CPRResult, analyzeCPR, isExpandedPatternPair, OUTER_PATTERN_KEYS, pickOuterLevelPattern } from "./cpr";
 import { fetchTopUSDTSymbols, fetchDailyKlines, isLiveDailyCandle } from "./binance";
-import { fetchDeltaPerps } from "./delta";
-import { fetchCoinDCXDailyKlines, fetchCoinDCXActiveSymbols } from "./coinDCX";
 import {
   buildViewTree,
   type ViewTreeNode,
@@ -49,7 +47,7 @@ import {
   findPDHBOSymbols,
   findPDLBOSymbols,
 } from "./15MCandleCheck";
-export type BacktestSource = "binance" | "delta" | "coindcx";
+export type BacktestSource = "binance";
 export const CPRBO_CATEGORY_KEY = "cprbo";
 export const PDHBO_CATEGORY_KEY = "pdhbo";
 export const PDLBO_CATEGORY_KEY = "pdlbo";
@@ -1127,13 +1125,9 @@ function isHistoryFresh(cached: CachedHistory): boolean {
   return Date.now() - cached.fetchedAt < LIVE_CANDLE_TTL_MS;
 }
 const binanceHistoryCache = new Map<string, CachedHistory | null>();
-const deltaHistoryCache = new Map<string, CachedHistory | null>();
-const coindcxHistoryCache = new Map<string, CachedHistory | null>();
 
-function historyCacheFor(source: BacktestSource): Map<string, CachedHistory | null> {
-  return source === "binance" ? binanceHistoryCache
-    : source === "coindcx" ? coindcxHistoryCache
-    : deltaHistoryCache;
+function historyCacheFor(_source: BacktestSource): Map<string, CachedHistory | null> {
+  return binanceHistoryCache;
 }
 /** In-flight de-dupe so parallel dates/symbols never double-fetch. */
 const inFlight = new Map<string, Promise<Map<string, OHLC> | null>>();
@@ -1154,8 +1148,6 @@ export function hasCachedHistory(symbol: string, source: BacktestSource): boolea
 /** Drop all cached candle history (e.g. to pick up a newly closed day). */
 export function clearBacktestHistoryCache(): void {
   binanceHistoryCache.clear();
-  deltaHistoryCache.clear();
-  coindcxHistoryCache.clear();
   inFlight.clear();
 }
 
@@ -1183,64 +1175,9 @@ async function fetchBinanceHistory(symbol: string): Promise<Map<string, OHLC> | 
   return map;
 }
 /**
- * Full CoinDCX futures daily history for a symbol (pair `B-<BASE>_USDT`,
- * scanned as `<BASE>USDT`). Delegates to coinDCX.ts so retry/backoff, the
- * optional CORS proxy and candle parsing are shared with the live scanner.
- * NOTE: CoinDCX doesn't document how far back its daily candles go, so very
- * long sweeps may find no coverage for older dates (they're skipped, like a
- * symbol that didn't exist yet).
- */
-async function fetchCoinDCXHistory(symbol: string): Promise<Map<string, OHLC> | null> {
-  const candles = await fetchCoinDCXDailyKlines(symbol, HISTORY_LIMIT);
-  if (!candles || !candles.length) return null;
-  const map = new Map<string, OHLC>();
-  for (const c of candles) map.set(utcDateKey(c.openTime), c);
-  return map;
-}
-
-/**
- * Full Delta Exchange India daily history for a symbol. Delta's candles
- * endpoint requires an explicit start/end, so we ask for the last
- * HISTORY_LIMIT days up to now — same coverage as the Binance page.
- */
-async function fetchDeltaHistory(symbol: string): Promise<Map<string, OHLC> | null> {
-  const end = Math.floor(Date.now() / 1000) + 86400;
-  const start = end - HISTORY_LIMIT * 86400;
-  try {
-    const res = await fetch(
-      `https://api.india.delta.exchange/v2/history/candles?symbol=${symbol}&resolution=1d&start=${start}&end=${end}`,
-      { cache: "no-store" }
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    let raw: Array<{ time: number; open: number; high: number; low: number; close: number; volume: number }> | null = null;
-    if (Array.isArray(data.result)) raw = data.result;
-    else if (data.result && Array.isArray(data.result.candles)) raw = data.result.candles;
-    else if (Array.isArray(data.candles)) raw = data.candles;
-    else if (Array.isArray(data)) raw = data;
-    if (!raw || !raw.length) return null;
-    const map = new Map<string, OHLC>();
-    for (const k of raw) {
-      const openTimeMs = k.time > 1e10 ? k.time : k.time * 1000;
-      map.set(utcDateKey(openTimeMs), {
-        openTime: openTimeMs,
-        open: Number(k.open),
-        high: Number(k.high),
-        low: Number(k.low),
-        close: Number(k.close),
-        volume: Number(k.volume),
-      });
-    }
-    return map;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * Cached accessor — one network call per symbol per UTC calendar day, shared
  * by every date in a sweep within that day. Replaces the old
- * fetchBinanceWindow/fetchDeltaWindow.
+ * fetchBinanceWindow.
  *
  * FIX (false "Fail" on a same-day breakout): fetchDailyKlines has no
  * endTime, so its response always includes TODAY's still-forming daily
@@ -1278,11 +1215,7 @@ async function getHistory(symbol: string, source: BacktestSource): Promise<Map<s
   const existing = inFlight.get(key);
   if (existing) return existing;
 
-  const fetcher =
-    source === "binance" ? fetchBinanceHistory
-    : source === "coindcx" ? fetchCoinDCXHistory
-    : fetchDeltaHistory;
-  const p = fetcher(symbol)
+  const p = fetchBinanceHistory(symbol)
     .then((hist) => {
       // Only cache SUCCESS. A null here almost always means "rate-limited
       // / transient network failure", and caching it used to permanently
@@ -1302,7 +1235,7 @@ async function getHistory(symbol: string, source: BacktestSource): Promise<Map<s
 /**
  * Returns a date-aware symbol universe for a backtest.
  *
- * Binance and Delta expose the current tradable universe, not a complete
+ * Binance exposes the current tradable universe, not a complete
  * historical listing/unlisting archive. This function uses three protections
  * against look-ahead bias:
  *
@@ -1360,11 +1293,8 @@ function isValidUTCDateISO(dateISO: string): boolean {
 }
 
 async function getCurrentSymbolCandidates(source: BacktestSource): Promise<string[]> {
-  const symbols = source === "binance"
-    ? (await fetchTopUSDTSymbols()).map((ticker) => ticker.symbol)
-    : source === "coindcx"
-    ? await fetchCoinDCXActiveSymbols()
-    : (await fetchDeltaPerps()).map((ticker) => ticker.symbol);
+  void source; // Binance-only
+  const symbols = (await fetchTopUSDTSymbols()).map((ticker) => ticker.symbol);
   return [...new Set(symbols)];
 }
 
@@ -1522,11 +1452,7 @@ export async function prefetchHistories(
   onProgress?: (done: number, total: number, symbol: string) => void,
   // Small recent-date requests cost less exchange weight, so they can use a
   // wider pool. Long-history pages stay conservative to avoid 429/418 waits.
-  // CoinDCX publishes no market-data rate limits and every call goes through
-  // a small relay, so it gets a gentler pool than Binance/Delta.
-  concurrency = source === "coindcx"
-    ? 12
-    : HISTORY_LIMIT <= 100 ? 40 : HISTORY_LIMIT <= 500 ? 20 : 5
+  concurrency = HISTORY_LIMIT <= 100 ? 40 : HISTORY_LIMIT <= 500 ? 20 : 5
 ): Promise<void> {
   lastRunSkipped = [];
 
@@ -1659,7 +1585,6 @@ export async function backtestSymbolOnDate(
   if (!matchesBacktestCPRSizeFilter(result, cprSizeFilter)) return null;
 
   if (target.key === "P15MABC") {
-    if (source === "coindcx") return null;
     if (!result.LevelsAbove) return null;
 
     const sessionStart = Date.parse(`${entryDateISO}T00:00:00.000Z`);
@@ -1675,7 +1600,6 @@ export async function backtestSymbolOnDate(
   // candleCheck, or AFTER a cheap pattern match (badges on matched rows only).
   const activeCandleCheck = target.candleCheck ?? parseComposedViewKey(target.key).candleCheck;
   if (activeCandleCheck) {
-    if (source === "coindcx") return null;
     await populateAllPFilterFlags(result, symbol, source, entryDateISO);
     if (!matchesCandleCheck(result, activeCandleCheck)) return null;
   }
@@ -1701,7 +1625,7 @@ export async function backtestSymbolOnDate(
   }
 
   // Badges for matched rows only (skip if already populated for candleCheck).
-  if (!activeCandleCheck && source !== "coindcx") {
+  if (!activeCandleCheck) {
     await populateAllPFilterFlags(result, symbol, source, entryDateISO);
   }
 
@@ -1866,7 +1790,7 @@ export const P_FILTER_CATEGORY_KEYS: ReadonlySet<string> = new Set([
  * can show P-CONSOLIDATE-A/B, P-MOMENTUM-A/B, and PP-CONSOLIDATE / PP-MOMENTUM
  * the same way as the live Screener. PP checks run in the same Promise.all as
  * P-day checks (no extra sequential wait). Returns false when the source has
- * no 15m path (CoinDCX).
+ * no 15m path.
  * Unavailable candles count as "not passing" (flag = false).
  */
 async function populateAllPFilterFlags(
@@ -1875,8 +1799,6 @@ async function populateAllPFilterFlags(
   source: BacktestSource,
   entryDateISO: string,
 ): Promise<boolean> {
-  if (source === "coindcx") return false;
-
   const sessionStart = Date.parse(`${entryDateISO}T00:00:00.000Z`);
   const { prevCPR } = result;
 
@@ -2207,7 +2129,6 @@ export async function categoryScanSymbolOnDate(
   // match on daily CPR first, then fill flags only for the matched minority.
   const isPFilterCategory = P_FILTER_CATEGORY_KEYS.has(categoryKey);
   if (isPFilterCategory) {
-    if (source === "coindcx") return null;
     await populateAllPFilterFlags(result, symbol, source, entryDateISO);
   }
 
@@ -2216,7 +2137,7 @@ export async function categoryScanSymbolOnDate(
     result.prevCPR,
     result.InsideCPR,
   );
-  const boundaryCandidate = source === "coindcx" ? null : {
+  const boundaryCandidate = {
     symbol,
     source,
     ...boundaryLevels,
@@ -2241,7 +2162,7 @@ export async function categoryScanSymbolOnDate(
     : passesPatternFn(result, categoryKey);
   if (!matchesCategory) return null; // didn't match the category's base condition
 
-  if (!isPFilterCategory && source !== "coindcx") {
+  if (!isPFilterCategory) {
     await populateAllPFilterFlags(result, symbol, source, entryDateISO);
   }
 
@@ -2297,13 +2218,12 @@ export async function pivotLevelBacktestSymbolOnDate(
     pivotLevelKey === "P15MABC" ||
     pivotLevelKey.startsWith("P-");
   if (pivotNeeds15mBeforeMatch) {
-    if (source === "coindcx") return null;
     await populateAllPFilterFlags(result, symbol, source, entryDateISO);
   }
 
   if (!matchesPatternFn(result, pivotLevelKey)) return null; // didn't match this Pattern's raw flag
 
-  if (!pivotNeeds15mBeforeMatch && source !== "coindcx") {
+  if (!pivotNeeds15mBeforeMatch) {
     await populateAllPFilterFlags(result, symbol, source, entryDateISO);
   }
 
