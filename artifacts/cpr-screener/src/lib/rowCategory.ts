@@ -206,6 +206,25 @@ export function isLevelWideBelow(
   );
 }
 
+/** Below Level4 + Wide-B: fold the badge into the "W-BELOW LEVEL4" caption. */
+export function isLevel4WideBelow(
+  r: Pick<CPRResult, "S1BelowPS4" | "strWideCPR" | "cprFalling"> & {
+    InsideCPR?: boolean;
+    insideCPR?: boolean;
+    outCPR?: boolean;
+  },
+): boolean {
+  const inside = !!(r.InsideCPR || r.insideCPR);
+  const out = !!r.outCPR;
+  return (
+    r.S1BelowPS4 === true &&
+    r.strWideCPR === true &&
+    !inside &&
+    !out &&
+    r.cprFalling === true
+  );
+}
+
 /** Symbol-cell category line (Screener + Backtest). */
 export function getSymbolCategoryCaption(
   r: Parameters<typeof getRowCategory>[0] &
@@ -280,6 +299,12 @@ export function getSymbolCategoryCaption(
     return {
       label: "WIDE BELOW",
       className: "text-[#ff6bb5]",
+    };
+  }
+  if (isLevel4WideBelow(r)) {
+    return {
+      label: "W-BELOW LEVEL4",
+      className: CATEGORY_TEXT_COLORS.BPS4 ?? "text-rose-300/80",
     };
   }
   const touchColor = CATEGORY_TEXT_COLORS.touch ?? "text-lime-300";
