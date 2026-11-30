@@ -1057,12 +1057,13 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
     ],
       },
     {
-        key: "TC-MA-A-A-AA-AA-EL2L1-RH-ABGap-R2",
+        key: "TC-MA-Giant-A-A-AA-AA-EL2L1-RH-ABGap-R2",
         label: "PCPR-PLA-Giant-R2",
         parentKey: "A-A-AA-AA-EL2L1",
-        condition: (r) => passesView(r, "A-A-AA-AA-EL2L1") && matchesGapBadge(r, "RH-ABGap") && matchesCandleCheck(r, "MA"),
+        condition: (r) => passesView(r, "A-A-AA-AA-EL2L1") && matchesGapBadge(r, "RH-ABGap") && matchesCandleCheck(r, "MA") && matchesCPRSize(r, undefined, "giant"),
         standalone: true,
         candleCheck: "MA",
+        todayCPRSize: "giant",
         kind: "view",
         direction: "Up",
         targetLabel: "U2 (today's R2)",
@@ -1177,7 +1178,7 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
         ]
       }
     ],
-        requireFullMatch: false,
+        requireFullMatch: true,
       },
     {
         key: "BC-A-A-AA-AA-EUPL3-RH-BBGap-S2",
