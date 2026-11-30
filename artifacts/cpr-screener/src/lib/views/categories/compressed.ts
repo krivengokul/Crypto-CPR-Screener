@@ -3139,7 +3139,7 @@ export const COMPRESSED_VIEWS: ViewDef[] = [
       },
     {
         key: "PL-CA-pMedium+Mini-C-C-BB-AA-CU2L2-SL-GapBA-PS4",
-        label: "12PM-BIGFALL-6PM",
+        label: "12PM-BIGFALL-CNXT-5AM",
         parentKey: "C-C-BB-AA-CU2L2",
         condition: (r) => passesView(r, "C-C-BB-AA-CU2L2") && matchesGapBadge(r, "SL-GapBA") && matchesCandleCheck(r, "CA") && matchesCPRSize(r, "medium", undefined) && matchesCPRSize(r, undefined, "mini"),
         standalone: true,
