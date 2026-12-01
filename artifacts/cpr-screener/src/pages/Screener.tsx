@@ -192,6 +192,29 @@ function matchesPdlInPrevCpr(r: CPRResult): boolean {
 }
 
 /**
+ * 2PDH > 2CPR:
+ *   min(PDH, PP-High) > max(prev TC, today TC)
+ * PDH = todayCPR.prevHigh, PP-High = prevCPR.prevHigh.
+ */
+function matches2PdhGt2Cpr(r: CPRResult): boolean {
+  const pdh = r.todayCPR?.prevHigh;
+  const ppHigh = r.prevCPR?.prevHigh;
+  const prevTc = r.prevCPR?.tc;
+  const todayTc = r.todayCPR?.tc;
+  if (
+    !Number.isFinite(pdh) ||
+    !Number.isFinite(ppHigh) ||
+    !Number.isFinite(prevTc) ||
+    !Number.isFinite(todayTc)
+  ) {
+    return false;
+  }
+  const lowerHigh = Math.min(pdh as number, ppHigh as number);
+  const higherTc = Math.max(prevTc as number, todayTc as number);
+  return lowerHigh > higherTc;
+}
+
+/**
  * Active / Ready status of a row — same rule as the per-row "Active Views"
  * pills and Signal Desk: a tradable View (has its own entry) the row matches
  * is Active once price has touched the entry line, otherwise Ready. A row is
@@ -354,7 +377,7 @@ export interface ScreenerFocusSymbol {
   patternId?: string;
 }
 
-export type PriceFilterKey = "above" | "below" | "abovepphigh" | "belowpplow" | "abovepu4" | "belowpl4" | "pdhgtu1" | "pdlltl1" | "s1r1in" | "pdhin" | "pdlin";
+export type PriceFilterKey = "above" | "below" | "abovepphigh" | "belowpplow" | "abovepu4" | "belowpl4" | "pdhgtu1" | "pdlltl1" | "s1r1in" | "pdhin" | "pdlin" | "2pdhgt2cpr";
 
 export default function Screener({
   activeSignal = "levelsabove",
@@ -1637,6 +1660,7 @@ export default function Screener({
       if (priceFilters.has("belowpplow") && !(Number.isFinite(r.prevCPR?.prevLow) && r.currentPrice < r.prevCPR.prevLow)) return false;
       if (priceFilters.has("abovepu4") && !(r.currentPrice > r.prevCPR.r4)) return false;
       if (priceFilters.has("belowpl4") && !(r.currentPrice < r.prevCPR.s4)) return false;
+      if (priceFilters.has("2pdhgt2cpr") && !matches2PdhGt2Cpr(r)) return false;
       return true;
     })
     .filter(
@@ -2867,6 +2891,17 @@ export default function Screener({
               title="Show only rows where price is currently below previous day's S4 (PL4)"
             >
               {priceFilters.has("belowpl4") ? "✕ <PL4" : "<PL4"}
+            </button>
+            <button
+              onClick={() => togglePriceFilter("2pdhgt2cpr")}
+              className={`text-xs px-2.5 py-1 rounded border transition-colors ${
+                priceFilters.has("2pdhgt2cpr")
+                  ? "border-amber-400 text-amber-300"
+                  : "border-[#22354a] text-slate-400 hover:text-white bg-[#151e2c]"
+              }`}
+              title="2PDH > 2CPR: min(PDH, PP-High) is above max(prev TC, today TC). Lower of the two previous highs sits above the higher of the two CPR tops."
+            >
+              {priceFilters.has("2pdhgt2cpr") ? "✕ 2PDH>2CPR" : "2PDH>2CPR"}
             </button>
           </div>
           )}
