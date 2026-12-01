@@ -192,11 +192,11 @@ function matchesPdlInPrevCpr(r: CPRResult): boolean {
 }
 
 /**
- * 2PDH > 2CPR:
+ * 2PHigh > 2CPR:
  *   min(PDH, PP-High) > max(prev TC, today TC)
  * PDH = todayCPR.prevHigh, PP-High = prevCPR.prevHigh.
  */
-function matches2PdhGt2Cpr(r: CPRResult): boolean {
+function matches2PHighGt2Cpr(r: CPRResult): boolean {
   const pdh = r.todayCPR?.prevHigh;
   const ppHigh = r.prevCPR?.prevHigh;
   const prevTc = r.prevCPR?.tc;
@@ -212,6 +212,29 @@ function matches2PdhGt2Cpr(r: CPRResult): boolean {
   const lowerHigh = Math.min(pdh as number, ppHigh as number);
   const higherTc = Math.max(prevTc as number, todayTc as number);
   return lowerHigh > higherTc;
+}
+
+/**
+ * 2PLow < 2CPR:
+ *   max(PDL, PP-Low) < min(prev BC, today BC)
+ * PDL = todayCPR.prevLow, PP-Low = prevCPR.prevLow.
+ */
+function matches2PLowLt2Cpr(r: CPRResult): boolean {
+  const pdl = r.todayCPR?.prevLow;
+  const ppLow = r.prevCPR?.prevLow;
+  const prevBc = r.prevCPR?.bc;
+  const todayBc = r.todayCPR?.bc;
+  if (
+    !Number.isFinite(pdl) ||
+    !Number.isFinite(ppLow) ||
+    !Number.isFinite(prevBc) ||
+    !Number.isFinite(todayBc)
+  ) {
+    return false;
+  }
+  const higherLow = Math.max(pdl as number, ppLow as number);
+  const lowerBc = Math.min(prevBc as number, todayBc as number);
+  return higherLow < lowerBc;
 }
 
 /**
@@ -377,7 +400,7 @@ export interface ScreenerFocusSymbol {
   patternId?: string;
 }
 
-export type PriceFilterKey = "above" | "below" | "abovepphigh" | "belowpplow" | "abovepu4" | "belowpl4" | "pdhgtu1" | "pdlltl1" | "s1r1in" | "pdhin" | "pdlin" | "2pdhgt2cpr";
+export type PriceFilterKey = "above" | "below" | "abovepphigh" | "belowpplow" | "abovepu4" | "belowpl4" | "pdhgtu1" | "pdlltl1" | "s1r1in" | "pdhin" | "pdlin" | "2phighgt2cpr" | "2plowlt2cpr";
 
 export default function Screener({
   activeSignal = "levelsabove",
@@ -1660,7 +1683,8 @@ export default function Screener({
       if (priceFilters.has("belowpplow") && !(Number.isFinite(r.prevCPR?.prevLow) && r.currentPrice < r.prevCPR.prevLow)) return false;
       if (priceFilters.has("abovepu4") && !(r.currentPrice > r.prevCPR.r4)) return false;
       if (priceFilters.has("belowpl4") && !(r.currentPrice < r.prevCPR.s4)) return false;
-      if (priceFilters.has("2pdhgt2cpr") && !matches2PdhGt2Cpr(r)) return false;
+      if (priceFilters.has("2phighgt2cpr") && !matches2PHighGt2Cpr(r)) return false;
+      if (priceFilters.has("2plowlt2cpr") && !matches2PLowLt2Cpr(r)) return false;
       return true;
     })
     .filter(
@@ -2893,15 +2917,26 @@ export default function Screener({
               {priceFilters.has("belowpl4") ? "✕ <PL4" : "<PL4"}
             </button>
             <button
-              onClick={() => togglePriceFilter("2pdhgt2cpr")}
+              onClick={() => togglePriceFilter("2phighgt2cpr")}
               className={`text-xs px-2.5 py-1 rounded border transition-colors ${
-                priceFilters.has("2pdhgt2cpr")
+                priceFilters.has("2phighgt2cpr")
                   ? "border-amber-400 text-amber-300"
                   : "border-[#22354a] text-slate-400 hover:text-white bg-[#151e2c]"
               }`}
-              title="2PDH > 2CPR: min(PDH, PP-High) is above max(prev TC, today TC). Lower of the two previous highs sits above the higher of the two CPR tops."
+              title="2PHigh > 2CPR: min(PDH, PP-High) is above max(prev TC, today TC). Lower of the two previous highs sits above the higher of the two CPR tops."
             >
-              {priceFilters.has("2pdhgt2cpr") ? "✕ 2PDH>2CPR" : "2PDH>2CPR"}
+              {priceFilters.has("2phighgt2cpr") ? "✕ 2PHigh>2CPR" : "2PHigh>2CPR"}
+            </button>
+            <button
+              onClick={() => togglePriceFilter("2plowlt2cpr")}
+              className={`text-xs px-2.5 py-1 rounded border transition-colors ${
+                priceFilters.has("2plowlt2cpr")
+                  ? "border-fuchsia-400 text-fuchsia-300"
+                  : "border-[#22354a] text-slate-400 hover:text-white bg-[#151e2c]"
+              }`}
+              title="2PLow < 2CPR: max(PDL, PP-Low) is below min(prev BC, today BC). Higher of the two previous lows sits below the lower of the two CPR bottoms."
+            >
+              {priceFilters.has("2plowlt2cpr") ? "✕ 2PLow<2CPR" : "2PLow<2CPR"}
             </button>
           </div>
           )}
