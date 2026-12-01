@@ -360,7 +360,15 @@ export function deriveLevelCheckDefs(r: CPRResult): LevelCheckCondition[] {
 
 export interface CopyViewResult {
   ok: boolean;
-  reason?: "source-not-found" | "duplicate-key" | "source-not-in-tree";
+  reason?:
+    | "source-not-found"
+    | "duplicate-key"
+    | "source-not-in-tree"
+    | "invalid-target"
+    | "invalid-gap-badge"
+    | "invalid-candle-check"
+    | "invalid-entry"
+    | "invalid-stoploss";
   cloned?: ViewDef;
 }
 
@@ -415,6 +423,83 @@ export {
   resolveEditViewKey,
 };
 
+export interface CopyViewOverrides {
+  direction?: "Up" | "Down";
+  target?: string;
+  entry?: string;
+  stoploss?: string;
+  gapBadge?: string;
+  candleCheck?: string;
+  prevCPRSize?: string;
+  todayCPRSize?: string;
+}
+
+/** Validate shared View ingredients without mutating the registry. */
+function validateViewIngredients(opts: {
+  direction: "Up" | "Down";
+  target: string;
+  entry?: string;
+  stoploss?: string;
+  gapBadge?: string;
+  candleCheck?: string;
+  prevCPRSize?: string;
+  todayCPRSize?: string;
+}) {
+  const isUp = opts.direction === "Up" || (opts.direction as string) === "bullish";
+  const targetDefs = isUp ? BULLISH_TARGETS : BEARISH_TARGETS;
+  const targetDef = targetDefs[opts.target];
+  if (!targetDef) return { ok: false as const, reason: "invalid-target" as const };
+
+  const entryDef = ENTRY_DEFS[opts.entry ?? (isUp ? "TC" : "BC")];
+  if (!entryDef) return { ok: false as const, reason: "invalid-entry" as const };
+
+  const stoplossDef = STOPLOSS_DEFS[opts.stoploss ?? (isUp ? "S1" : "R1")];
+  if (!stoplossDef) return { ok: false as const, reason: "invalid-stoploss" as const };
+
+  const trimmedGapBadge = opts.gapBadge?.trim();
+  if (trimmedGapBadge && !ALL_GAP_BADGES.includes(trimmedGapBadge)) {
+    return { ok: false as const, reason: "invalid-gap-badge" as const };
+  }
+
+  const trimmedCandleCheck = opts.candleCheck?.trim();
+  if (trimmedCandleCheck && !isValidCandleCheckCode(trimmedCandleCheck)) {
+    return { ok: false as const, reason: "invalid-candle-check" as const };
+  }
+
+  return {
+    ok: true as const,
+    isUp,
+    targetDef,
+    entryDef,
+    stoplossDef,
+    trimmedGapBadge,
+    trimmedCandleCheck,
+    trimmedPrevCPRSize: opts.prevCPRSize?.trim(),
+    trimmedTodayCPRSize: opts.todayCPRSize?.trim(),
+  };
+}
+
+function buildFilterCondition(
+  baseKey: string,
+  trimmedGapBadge?: string,
+  trimmedCandleCheck?: string,
+  trimmedPrevCPRSize?: string,
+  trimmedTodayCPRSize?: string,
+) {
+  const hasFilter = Boolean(
+    trimmedGapBadge || trimmedCandleCheck || trimmedPrevCPRSize || trimmedTodayCPRSize,
+  );
+  if (!hasFilter) return undefined;
+  return (r: CPRResult) => {
+    if (!passesView(r, baseKey)) return false;
+    if (trimmedGapBadge && !matchesGapBadge(r, trimmedGapBadge)) return false;
+    if (trimmedCandleCheck && !matchesCandleCheck(r, trimmedCandleCheck)) return false;
+    if (trimmedPrevCPRSize && !matchesCPRSize(r, trimmedPrevCPRSize, undefined)) return false;
+    if (trimmedTodayCPRSize && !matchesCPRSize(r, undefined, trimmedTodayCPRSize)) return false;
+    return true;
+  };
+}
+
 export function copyBacktestView(
   sourceKey: string,
   newKey: string,
@@ -422,6 +507,7 @@ export function copyBacktestView(
   attachKey?: string,
   levelCheckDefs?: LevelCheckCondition[],
   requireFullMatch?: boolean,
+  overrides?: CopyViewOverrides,
 ): CopyViewResult {
   const resolved = resolveCreateViewKey(newKey, requireFullMatch, undefined, levelCheckDefs);
   if (resolved.conflict) {
@@ -437,6 +523,66 @@ export function copyBacktestView(
   const resolvedParentKey = attachKey ?? sourceView.parentKey ?? sourceKey;
   const conditionKey = sourceView.conditionKey ?? sourceView.key;
 
+  const clonedLevelChecks: LevelCheckCondition[] | undefined = levelCheckDefs
+    ? levelCheckDefs.map(d => ({ ...d, bandKeys: [d.bandKeys[0], d.bandKeys[1]] }))
+    : sourceView.levelCheckDefs
+    ? sourceView.levelCheckDefs.map(d => ({ ...d, bandKeys: [d.bandKeys[0], d.bandKeys[1]] }))
+    : undefined;
+
+  if (overrides?.target !== undefined) {
+    const validated = validateViewIngredients({
+      direction: overrides.direction ?? (sourceView.direction === "Down" ? "Down" : "Up"),
+      target: overrides.target,
+      entry: overrides.entry,
+      stoploss: overrides.stoploss,
+      gapBadge: overrides.gapBadge,
+      candleCheck: overrides.candleCheck,
+      prevCPRSize: overrides.prevCPRSize,
+      todayCPRSize: overrides.todayCPRSize,
+    });
+    if (!validated.ok) return { ok: false, reason: validated.reason };
+
+    const patternKey = (attachKey && attachKey.trim()) || resolvedParentKey;
+    const filterCondition = buildFilterCondition(
+      patternKey,
+      validated.trimmedGapBadge,
+      validated.trimmedCandleCheck,
+      validated.trimmedPrevCPRSize,
+      validated.trimmedTodayCPRSize,
+    );
+    const {
+      condition: _oldCondition,
+      conditionKey: _oldConditionKey,
+      standalone: _oldStandalone,
+      ...sourceRest
+    } = sourceView;
+
+    const newViewDef: ViewDef = {
+      ...sourceRest,
+      key: newKey,
+      label: newLabel,
+      parentKey: patternKey,
+      kind: "view",
+      direction: validated.isUp ? "Up" : "Down",
+      targetLabel: validated.targetDef.label,
+      getTarget: validated.targetDef.getTarget,
+      entryLabel: validated.entryDef.label,
+      getEntry: (r: CPRResult) => r.todayCPR[validated.entryDef.key],
+      stoplossLabel: validated.stoplossDef.label,
+      getStoploss: (r: CPRResult) => r.todayCPR[validated.stoplossDef.key],
+      levelCheckDefs: clonedLevelChecks,
+      candleCheck: validated.trimmedCandleCheck || undefined,
+      prevCPRSize: validated.trimmedPrevCPRSize || undefined,
+      todayCPRSize: validated.trimmedTodayCPRSize || undefined,
+      requireFullMatch:
+        requireFullMatch !== undefined ? requireFullMatch : sourceView.requireFullMatch,
+      ...(filterCondition
+        ? { condition: filterCondition, standalone: true as const }
+        : { conditionKey: patternKey }),
+    };
+    return { ok: true, cloned: newViewDef };
+  }
+
   const newViewDef: ViewDef = {
     ...sourceView,
     key: newKey,
@@ -444,17 +590,12 @@ export function copyBacktestView(
     parentKey: resolvedParentKey,
     conditionKey,
     kind: "view",
-    levelCheckDefs: levelCheckDefs
-      ? levelCheckDefs.map(d => ({ ...d, bandKeys: [...d.bandKeys] }))
-      : sourceView.levelCheckDefs
-      ? sourceView.levelCheckDefs.map(d => ({ ...d, bandKeys: [...d.bandKeys] }))
-      : undefined,
+    levelCheckDefs: clonedLevelChecks,
     requireFullMatch:
       requireFullMatch !== undefined ? requireFullMatch : sourceView.requireFullMatch,
   };
 
-  VIEWS.push(newViewDef);
-
+  // Do not mutate VIEWS in memory — Views are only live after the backend workflow commits & reloads.
   return { ok: true, cloned: newViewDef };
 }
 
@@ -581,16 +722,9 @@ export const STOPLOSS_DEFS = ENTRY_DEFS;
  */
 
 /**
- * Edits an existing View in the in-memory VIEWS array.
- * Supports updating direction, target, entry, label, attach point, gapBadge filter,
- * and level check conditions.
- *
- * The attach-point / pattern dropdown (`attachKey`) is BOTH where the View is
- * filed (`parentKey`) AND what it grades against (`conditionKey` or the base
- * of a gap/candle `condition`). Changing that dropdown therefore re-scopes
- * which rows match — not only the tree path / composed view-code string.
- * (Previously grading stayed on `old.conditionKey ?? oldKey`, so a pattern
- * change was cosmetic after save/refresh.)
+ * Validates and builds the updated ViewDef for an existing View without
+ * mutating the in-memory VIEWS array. Changes only take effect in the app
+ * after the backend workflow commits and reloads.
  */
 export function editBacktestView(
   oldKey: string,
@@ -616,49 +750,32 @@ export function editBacktestView(
   }
   newKey = resolved.key;
 
-  const isUp = direction === "Up" || (direction as string) === "bullish";
-  const targetDefs = isUp ? BULLISH_TARGETS : BEARISH_TARGETS;
-  const targetDef = targetDefs[target];
-  if (!targetDef) return { ok: false, reason: "invalid-target" };
-
-  const entryDef = ENTRY_DEFS[entry ?? (isUp ? "TC" : "BC")];
-  if (!entryDef) return { ok: false, reason: "invalid-entry" };
-
-  const trimmedGapBadge = gapBadge?.trim();
-  if (trimmedGapBadge && !ALL_GAP_BADGES.includes(trimmedGapBadge)) {
-    return { ok: false, reason: "invalid-gap-badge" };
-  }
-
-  const trimmedCandleCheck = candleCheck?.trim();
-  if (trimmedCandleCheck && !isValidCandleCheckCode(trimmedCandleCheck)) {
-    return { ok: false, reason: "invalid-candle-check" };
-  }
-
-  const trimmedPrevCPRSize = prevCPRSize?.trim();
-  const trimmedTodayCPRSize = todayCPRSize?.trim();
+  const validated = validateViewIngredients({
+    direction,
+    target,
+    entry,
+    stoploss,
+    gapBadge,
+    candleCheck,
+    prevCPRSize,
+    todayCPRSize,
+  });
+  if (!validated.ok) return { ok: false, reason: validated.reason };
 
   const old = VIEWS[idx];
-  const entryKey = entryDef.key;
-  // Grade against the pattern currently selected in the dropdown — same node
-  // the View is filed under. Fall back to prior parent / conditionKey only when
-  // attachKey is omitted.
   const patternKey =
     (attachKey && attachKey.trim()) ||
     old.parentKey ||
     old.conditionKey ||
     oldKey;
 
-  const hasFilter = Boolean(trimmedGapBadge || trimmedCandleCheck || trimmedPrevCPRSize || trimmedTodayCPRSize);
-  const filterCondition = hasFilter
-    ? (r: CPRResult) => {
-        if (!passesView(r, patternKey)) return false;
-        if (trimmedGapBadge && !matchesGapBadge(r, trimmedGapBadge)) return false;
-        if (trimmedCandleCheck && !matchesCandleCheck(r, trimmedCandleCheck)) return false;
-        if (trimmedPrevCPRSize && !matchesCPRSize(r, trimmedPrevCPRSize, undefined)) return false;
-        if (trimmedTodayCPRSize && !matchesCPRSize(r, undefined, trimmedTodayCPRSize)) return false;
-        return true;
-      }
-    : undefined;
+  const filterCondition = buildFilterCondition(
+    patternKey,
+    validated.trimmedGapBadge,
+    validated.trimmedCandleCheck,
+    validated.trimmedPrevCPRSize,
+    validated.trimmedTodayCPRSize,
+  );
 
   // Drop prior grading fields so a custom condition (e.g. grades against a
   // broader compound only) cannot survive a pattern-dropdown change.
@@ -674,32 +791,24 @@ export function editBacktestView(
     key: newKey,
     label: newLabel,
     parentKey: patternKey,
-    direction: isUp ? "Up" : "Down",
-    targetLabel: targetDef.label,
-    getTarget: targetDef.getTarget,
-    entryLabel: entryDef.label,
-    getEntry: (r: CPRResult) => r.todayCPR[entryKey],
-    stoplossLabel: (STOPLOSS_DEFS[stoploss ?? (isUp ? "S1" : "R1")] ?? STOPLOSS_DEFS[isUp ? "S1" : "R1"]).label,
-    getStoploss: (r: CPRResult) => {
-      const def = STOPLOSS_DEFS[stoploss ?? (isUp ? "S1" : "R1")] ?? STOPLOSS_DEFS[isUp ? "S1" : "R1"];
-      return r.todayCPR[def.key];
-    },
+    direction: validated.isUp ? "Up" : "Down",
+    targetLabel: validated.targetDef.label,
+    getTarget: validated.targetDef.getTarget,
+    entryLabel: validated.entryDef.label,
+    getEntry: (r: CPRResult) => r.todayCPR[validated.entryDef.key],
+    stoplossLabel: validated.stoplossDef.label,
+    getStoploss: (r: CPRResult) => r.todayCPR[validated.stoplossDef.key],
     levelCheckDefs: levelCheckDefs ?? old.levelCheckDefs,
-    candleCheck: trimmedCandleCheck || undefined,
-    prevCPRSize: trimmedPrevCPRSize || undefined,
-    todayCPRSize: trimmedTodayCPRSize || undefined,
-    requireFullMatch: requireFullMatch === true ? true : requireFullMatch === false ? false : old.requireFullMatch,
-    ...(hasFilter
-      ? {
-          condition: filterCondition,
-          standalone: true as const,
-        }
-      : {
-          conditionKey: patternKey,
-        }),
+    candleCheck: validated.trimmedCandleCheck || undefined,
+    prevCPRSize: validated.trimmedPrevCPRSize || undefined,
+    todayCPRSize: validated.trimmedTodayCPRSize || undefined,
+    requireFullMatch:
+      requireFullMatch === true ? true : requireFullMatch === false ? false : old.requireFullMatch,
+    ...(filterCondition
+      ? { condition: filterCondition, standalone: true as const }
+      : { conditionKey: patternKey }),
   };
 
-  VIEWS[idx] = updatedDef;
   return { ok: true, updated: updatedDef };
 }
 
@@ -725,81 +834,52 @@ export function createBacktestView(
   }
   newKey = resolved.key;
 
-  const isUp = direction === "Up" || (direction as string) === "bullish";
-  const targetDefs = isUp ? BULLISH_TARGETS : BEARISH_TARGETS;
-  const targetDef = targetDefs[target];
-  if (!targetDef) {
-    return { ok: false, reason: "invalid-target" };
-  }
-
-  const entryDef = ENTRY_DEFS[entry ?? (isUp ? "TC" : "BC")];
-  if (!entryDef) {
-    return { ok: false, reason: "invalid-entry" };
-  }
-
-  const stoplossDef = STOPLOSS_DEFS[stoploss ?? (isUp ? "S1" : "R1")];
-  if (!stoplossDef) {
-    return { ok: false, reason: "invalid-stoploss" as any };
-  }
-
-  const trimmedGapBadge = gapBadge?.trim();
-  if (trimmedGapBadge && !ALL_GAP_BADGES.includes(trimmedGapBadge)) {
-    return { ok: false, reason: "invalid-gap-badge" };
-  }
-
-  const trimmedCandleCheck = candleCheck?.trim();
-  if (trimmedCandleCheck && !isValidCandleCheckCode(trimmedCandleCheck)) {
-    return { ok: false, reason: "invalid-candle-check" };
-  }
-
-  const trimmedPrevCPRSize = prevCPRSize?.trim();
-  const trimmedTodayCPRSize = todayCPRSize?.trim();
+  const validated = validateViewIngredients({
+    direction,
+    target,
+    entry,
+    stoploss,
+    gapBadge,
+    candleCheck,
+    prevCPRSize,
+    todayCPRSize,
+  });
+  if (!validated.ok) return { ok: false, reason: validated.reason };
 
   const resolvedParentKey = attachKey ?? patternKey;
-  const entryKey = entryDef.key;
-  const stoplossKey = stoplossDef.key;
-
-  const hasFilter = Boolean(trimmedGapBadge || trimmedCandleCheck || trimmedPrevCPRSize || trimmedTodayCPRSize);
-  const filterCondition = hasFilter
-    ? (r: CPRResult) => {
-        if (!passesView(r, patternKey)) return false;
-        if (trimmedGapBadge && !matchesGapBadge(r, trimmedGapBadge)) return false;
-        if (trimmedCandleCheck && !matchesCandleCheck(r, trimmedCandleCheck)) return false;
-        if (trimmedPrevCPRSize && !matchesCPRSize(r, trimmedPrevCPRSize, undefined)) return false;
-        if (trimmedTodayCPRSize && !matchesCPRSize(r, undefined, trimmedTodayCPRSize)) return false;
-        return true;
-      }
-    : undefined;
+  const filterCondition = buildFilterCondition(
+    patternKey,
+    validated.trimmedGapBadge,
+    validated.trimmedCandleCheck,
+    validated.trimmedPrevCPRSize,
+    validated.trimmedTodayCPRSize,
+  );
 
   const newViewDef: ViewDef = {
     key: newKey,
     label: newLabel,
     parentKey: resolvedParentKey,
     kind: "view",
-    direction: isUp ? "Up" : "Down",
-    targetLabel: targetDef.label,
-    getTarget: targetDef.getTarget,
-    entryLabel: entryDef.label,
-    getEntry: (r: CPRResult) => r.todayCPR[entryKey],
-    stoplossLabel: stoplossDef.label,
-    getStoploss: (r: CPRResult) => r.todayCPR[stoplossKey],
+    direction: validated.isUp ? "Up" : "Down",
+    targetLabel: validated.targetDef.label,
+    getTarget: validated.targetDef.getTarget,
+    entryLabel: validated.entryDef.label,
+    getEntry: (r: CPRResult) => r.todayCPR[validated.entryDef.key],
+    stoplossLabel: validated.stoplossDef.label,
+    getStoploss: (r: CPRResult) => r.todayCPR[validated.stoplossDef.key],
     levelCheckDefs: levelCheckDefs
       ? levelCheckDefs.map(d => ({ ...d, bandKeys: [...d.bandKeys] }))
       : undefined,
-    candleCheck: trimmedCandleCheck || undefined,
-    prevCPRSize: trimmedPrevCPRSize || undefined,
-    todayCPRSize: trimmedTodayCPRSize || undefined,
+    candleCheck: validated.trimmedCandleCheck || undefined,
+    prevCPRSize: validated.trimmedPrevCPRSize || undefined,
+    todayCPRSize: validated.trimmedTodayCPRSize || undefined,
     requireFullMatch: requireFullMatch === true ? true : undefined,
-    ...(hasFilter
-      ? {
-          condition: filterCondition,
-          standalone: true,
-        }
+    ...(filterCondition
+      ? { condition: filterCondition, standalone: true }
       : { conditionKey: patternKey }),
   };
 
-  VIEWS.push(newViewDef);
-
+  // Do not mutate VIEWS in memory — Views are only live after the backend workflow commits & reloads.
   return { ok: true, created: newViewDef };
 }
 

@@ -106,7 +106,7 @@ import {
 } from "./ScreenerTableRow";
 import { SRLadderRow, toSRLadderData, type ViewDirection } from "./SRLadderPanel";
 import { getLadderMatchSummary, LEVEL_KEYS, type LevelCheckCondition, type LevelKey } from "./SRLadderDiff";
-import { useChartLinks, findChartLink, preloadChartLinks, renameChartLinkViewKeys, copyChartLinkViewKeys, updateChartLinkViewKey, type StoredChartLink } from "@/lib/chartLinks";
+import { useChartLinks, findChartLink, preloadChartLinks, type StoredChartLink } from "@/lib/chartLinks";
 import { isExpandedPatternPair, type CPRLevels, type CPRResult } from "@/lib/cpr";
 
 // --- Small UTC date helpers (all dates in this panel are UTC ISO strings) ---
@@ -1005,46 +1005,43 @@ function CopyViewControl({
         );
       }
 
-      // Clone first so the source View's condition is retained, then apply
-      // the same direction/entry/target/gap recipe used by Edit View.
-      const result = copyBacktestView(sourceKey, viewKey, trimmedLabel, attachKey, derived, requireFullMatch);
+      const trimmedPrevSize = prevCPRSize.trim();
+      const trimmedTodaySize = todayCPRSize.trim();
+
+      // Validate and resolve the key against existing VIEWS without mutating
+      // the in-memory VIEWS array.
+      const result = copyBacktestView(sourceKey, viewKey, trimmedLabel, attachKey, derived, requireFullMatch, {
+        direction,
+        target,
+        entry,
+        stoploss,
+        gapBadge: trimmedGapBadge,
+        candleCheck: trimmedCandleCheck,
+        prevCPRSize: trimmedPrevSize || undefined,
+        todayCPRSize: trimmedTodaySize || undefined,
+      });
       if (!result.ok) {
         setError(
           result.reason === "duplicate-key"
             ? formatDuplicateViewAlert(viewKey)
             : result.reason === "source-not-found"
             ? "Couldn't find the source View."
+            : result.reason === "invalid-target"
+            ? `"${target}" isn't a valid target for ${direction === "Up" ? "an Up" : "a Down"} View.`
+            : result.reason === "invalid-gap-badge"
+            ? `"${trimmedGapBadge}" isn't a known Gap Badge.`
+            : result.reason === "invalid-candle-check"
+            ? `"${trimmedCandleCheck}" isn't a known Candle Check.`
+            : result.reason === "invalid-entry"
+            ? `"${entry}" isn't a valid Entry.`
             : "Couldn't copy this View."
         );
         return;
       }
-      invalidateAttachPointOptionsCache();
 
       // Key may have been disambiguated (-13 / -ANY / -LC\d+) when the same code exists
       // with opposite 13/13 MATCH or different Level Check conditions.
       const finalKey = result.cloned?.key ?? viewKey;
-      const trimmedPrevSize = prevCPRSize.trim();
-      const trimmedTodaySize = todayCPRSize.trim();
-      const adjusted = editBacktestView(
-        finalKey,
-        finalKey,
-        trimmedLabel,
-        direction,
-        target,
-        entry,
-        attachKey,
-        trimmedGapBadge,
-        derived,
-        trimmedCandleCheck,
-        stoploss,
-        requireFullMatch,
-        trimmedPrevSize || undefined,
-        trimmedTodaySize || undefined,
-      );
-      if (!adjusted.ok) {
-        setError("Couldn't apply the selected Copy View settings.");
-        return;
-      }
 
       setError("");
       const commandParts = [
@@ -1258,7 +1255,7 @@ function CopyViewControl({
       {command && (
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-muted-foreground">
-            Copied in memory. Run this in a terminal with <code>gh</code> installed to save it for real:
+            Not added to this session. Run this in a terminal with <code>gh</code> installed to save it to the backend (reload after deploy):
           </span>
           <code className="w-full whitespace-pre-wrap break-all rounded-md bg-muted/40 px-2 py-1 text-[10px] text-foreground">{command}</code>
           <button
@@ -1288,11 +1285,6 @@ function CopyViewControl({
           <button
             type="button"
             onClick={() => {
-              // Copy all chart attachments tagged with the source View onto the new key
-              // (source keeps them; new View also matches them in Legend / Stats).
-              if (command && createdKey) {
-                void copyChartLinkViewKeys(sourceKey, createdKey);
-              }
               setOpen(false);
               onClose?.();
               if (createdKey) onCopied(createdKey);
@@ -1392,19 +1384,6 @@ function EditViewControl({
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  // Set once handleSave succeeds, holding the (possibly renamed) key so
-  // the "Done" button can pass it to onUpdated — see handleSave's note
-  // on why onUpdated isn't called from there directly.
-  const [savedKey, setSavedKey] = useState<string | null>(null);
-  // Chart-link migration is deferred until Done (not Save). Save only builds
-  // the gh command; if the user never runs the workflow, migrating on Save
-  // would leave links pointing at a key that only exists in-memory.
-  // On Done we migrate; Stats Reassign still covers orphans after a refresh
-  // without a successful workflow.
-  const [pendingChartRename, setPendingChartRename] = useState<{
-    from: string;
-    to: string;
-  } | null>(null);
 
   // Fully derived from the CURRENT dropdown selections — never pulled
   // from stored keys or conditionKey. Composes as
@@ -1451,8 +1430,6 @@ function EditViewControl({
     setError("");
     setCommand(null);
     setCopied(false);
-    setSavedKey(null);
-    setPendingChartRename(null);
     setOpen(true);
   }
 
@@ -1519,14 +1496,6 @@ function EditViewControl({
       );
       return;
     }
-    invalidateAttachPointOptionsCache();
-
-    // Base64, not double-quoted JSON — same reasoning as CopyViewControl's
-    // confirm(): the derived defs are JSON full of literal " characters,
-    // which would collide with the double-quote wrapping used for the other
-    // arguments. The workflow's patcher base64-decodes and JSON.parses it
-    // back, so the persisted View keeps the same derived conditions the
-    // in-memory editBacktestView call above just applied.
     const json = JSON.stringify(derived);
     const jsonBytes = new TextEncoder().encode(json);
     let binary = "";
@@ -1534,32 +1503,9 @@ function EditViewControl({
     const b64 = btoa(binary);
 
     const q = (s: string) => `"${s.replace(/"/g, "")}"`;
-    // Do NOT migrate chart links here — only stash a pending rename for Done.
-    // Migrating on Save would rewrite links before the user runs the gh
-    // workflow (or if they cancel), leaving Stats pointing at an unpersisted key.
-    setPendingChartRename(
-      activeTarget.key !== (res.updated?.key ?? viewKey)
-        ? { from: activeTarget.key, to: res.updated?.key ?? viewKey }
-        : null,
-    );
-
     const finalKey = res.updated?.key ?? viewKey;
     const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}`;
     setCommand(cmd);
-    // Deliberately NOT calling onUpdated here, same reasoning as
-    // CreateViewControl/CopyViewControl's confirm(): onUpdated moves the
-    // dropdown's selection to the (possibly renamed) new key, and this
-    // control is only ever rendered because a condition matched the
-    // CURRENTLY selected key — isViewOnly / activeTarget for the
-    // ViewActionsRow case, isPatternOnly for the "Already in View" case.
-    // editBacktestView above has already renamed the View in the live
-    // VIEWS array, so switching selectedKey to it right now would flip
-    // that condition on this same render pass — e.g. isPatternOnly goes
-    // false the instant selectedKey stops matching the old breadcrumb —
-    // unmounting this popover and losing the command before "Done" is
-    // even clickable. Stash the key instead; onUpdated fires from Done.
-    setSavedKey(finalKey);
-    if (res.updated) onSaved?.(activeTarget.key, res.updated);
   }
 
   async function copyCommand() {
@@ -1750,7 +1696,7 @@ function EditViewControl({
       {command && (
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-muted-foreground">
-            Updated in memory. Run this in a terminal with <code>gh</code> installed to save it:
+            Not changed in this session. Run this in a terminal with <code>gh</code> installed to save it to the backend (reload after deploy):
           </span>
           <code className="w-full whitespace-pre-wrap break-all rounded-md bg-muted/40 px-2 py-1 text-[10px] text-foreground">
             {command}
@@ -1782,23 +1728,7 @@ function EditViewControl({
           <button
             type="button"
             onClick={() => {
-              // Migrate chart links only on Done (after Save produced a command),
-              // not on Cancel and not at the moment the gh command is generated.
-              // True "wait until workflow succeeds" isn't possible from the
-              // browser; Done is the closest user-confirmed commit. If the
-              // workflow never runs and the page is refreshed, Reassign in
-              // Stats → Charts still fixes orphans.
-              if (command && pendingChartRename) {
-                void renameChartLinkViewKeys(
-                  pendingChartRename.from,
-                  pendingChartRename.to,
-                );
-              }
               setOpen(false);
-              // Switch the dropdown to the (possibly renamed) key now that
-              // the person has had a chance to see/copy the command — not
-              // before. See handleSave's note above.
-              if (savedKey) onUpdated?.(savedKey);
               onClose?.();
             }}
             className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted/40 hover:text-foreground"
@@ -1841,7 +1771,7 @@ function ViewActionsRow({
   rowCandleCheck?: string;
   /** Gap Badge of the selected symbol's row (computeGapBadge). */
   rowGapBadge?: string;
-  onCopied: (newKey: string) => void;
+  onCopied?: (newKey: string) => void;
   onUpdated?: (newKey: string) => void;
   onSaved?: (oldKey: string, updated: ViewDef) => void;
 }) {
@@ -1877,7 +1807,7 @@ function ViewActionsRow({
         onClose={() => setMode("none")}
         onCopied={(newKey) => {
           setMode("none");
-          onCopied(newKey);
+          onCopied?.(newKey);
         }}
       />
     );
@@ -1957,17 +1887,7 @@ function CreateViewControl({
   // From the row's P- / PP- 15m flags (candleCheckFromRow) so PP/P dropdowns
   // open preselected to what this symbol already is — same idea as Gap.
   existingCandleCheck?: string;
-  onCreated: (newKey: string) => void;
-  // Fired the instant confirm() pushes the new ViewDef into the live
-  // VIEWS array — i.e. as soon as the command below becomes visible —
-  // NOT when "Done" is clicked. createBacktestView mutates VIEWS
-  // synchronously (see its call in confirm() below), so any unrelated
-  // re-render between now and "Done" would otherwise recompute
-  // rowViewDefByRow (it depends on VIEWS.length), match this row against
-  // the View that was just created FROM this row, and flip the parent's
-  // ternary to "Already in View" — unmounting this popover and losing
-  // the command before it's been copied. The parent uses this callback
-  // to hold this row's slot open regardless of that match until Done.
+  onCreated?: (newKey: string) => void;
   onCommandGenerated?: () => void;
 }) {
   const useRowDefaults = rowSetupDefaults ?? genericSetup;
@@ -2160,19 +2080,7 @@ function CreateViewControl({
       );
       return;
     }
-    invalidateAttachPointOptionsCache();
     setError("");
-    // Deliberately NOT calling onCreated here — same reason as
-    // CopyViewControl.confirm(): switching the dropdown's selected View
-    // changes activeTarget/activePatternTarget, which would unmount this
-    // popover before the command below is even visible. onCreated fires
-    // from the "Done" button instead.
-    //
-    // onCommandGenerated, however, fires right now — createBacktestView
-    // above already pushed this View into the live VIEWS array, so the
-    // "Already in View" check one render away is looking at a fait
-    // accompli. This tells the parent to keep this row's CreateViewControl
-    // mounted (instead of swapping in "Already in View") until Done.
     onCommandGenerated?.();
 
     // Same double-quote / base64 approach as CopyViewControl — see its
@@ -2405,7 +2313,7 @@ function CreateViewControl({
       {command && (
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-muted-foreground">
-            Showing in the dropdown now. Run this in a terminal with <code>gh</code> installed to save it for real:
+            Not added to this session. Run this in a terminal with <code>gh</code> installed to save it to the backend (reload after deploy):
           </span>
           <code className="w-full whitespace-pre-wrap break-all rounded-md bg-muted/40 px-2 py-1 text-[10px] text-foreground">
             {command}
@@ -2438,7 +2346,7 @@ function CreateViewControl({
             type="button"
             onClick={() => {
               setOpen(false);
-              if (createdKey) onCreated(createdKey);
+              if (createdKey) onCreated?.(createdKey);
             }}
             className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted/40 hover:text-foreground"
           >
@@ -2643,21 +2551,6 @@ export default function BacktestPanel() {
   const [status, setStatus] = useState<"idle" | "running" | "done" | "error">("idle");
   // Symbol-click → ADK S/R ladder, same behaviour as the Screener table.
   const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(new Set());
-  // Rows (by the same `${source}-${symbol}-${entryDate}` key used for
-  // expandedSymbols/chart links) whose CreateViewControl has generated a
-  // command that hasn't been dismissed with "Done" yet. createBacktestView
-  // pushes the new ViewDef into the live VIEWS array the instant "Create
-  // View" is clicked — before anything is actually persisted — so the very
-  // next unrelated re-render (a price poll, any state change) recomputes
-  // rowViewDefByRow (it depends on VIEWS.length) and can match this row
-  // against the View it was just used to derive, flipping the render below
-  // to "Already in View" and unmounting the popover mid-copy. Holding a
-  // row's key here keeps its CreateViewControl rendered regardless of that
-  // match until Done actually closes it.
-  const [pendingCreateViewRows, setPendingCreateViewRows] = useState<Set<string>>(new Set());
-  const [pendingRowActionViews, setPendingRowActionViews] = useState<Map<string, ViewDef>>(
-    () => new Map(),
-  );
   function toggleExpand(key: string) {
     setExpandedSymbols((prev) => {
       const next = new Set(prev);
@@ -2743,17 +2636,7 @@ export default function BacktestPanel() {
 
   const SUBCATEGORY_SEP = "::";
 
-  const [treeRevision, setTreeRevision] = useState(0);
-  // A renamed View is replaced in VIEWS immediately so the live Level Check
-  // panel can use its newly derived conditions. Keep that updated definition
-  // as the selected row's temporary target until the user clicks Done;
-  // otherwise getView(selectedKey) returns undefined and React unmounts the
-  // edit form before its command can be copied.
-  const [pendingEditedView, setPendingEditedView] = useState<{
-    oldKey: string;
-    view: ViewDef;
-  } | null>(null);
-  const viewTree = useMemo(() => buildViewTree(), [treeRevision, VIEWS.length]);
+  const viewTree = useMemo(() => buildViewTree(), [VIEWS.length]);
 
   const isAllViews = selectedKey === ALL_VIEWS_KEY;
   const isCategory = isAllViews || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY].includes(selectedKey) || viewTree.some((c) => c.key === selectedKey);
@@ -2793,11 +2676,7 @@ export default function BacktestPanel() {
 
   const isViewOnly = !isCategory && !isPatternOnly;
 
-  const activeTarget = isViewOnly
-    ? pendingEditedView?.oldKey === selectedKey
-      ? pendingEditedView.view
-      : getView(selectedKey)
-    : undefined;
+  const activeTarget = isViewOnly ? getView(selectedKey) : undefined;
   const activePatternTarget = isPatternOnly && activePatternInfo
     ? getView(activePatternInfo.sub.key)
     : undefined;
@@ -3221,7 +3100,7 @@ export default function BacktestPanel() {
       rows.forEach((r) => map.set(r, matchingViewDef(r.raw, viewMatchScopeKey)));
     }
     return map;
-  }, [rows, isPatternOnly, viewMatchScopeKey, treeRevision, VIEWS.length]);
+  }, [rows, isPatternOnly, viewMatchScopeKey, VIEWS.length]);
   const levelCheckDefsFor = (r: BacktestRow) =>
     rowViewDefByRow.get(r)?.levelCheckDefs ?? activeLevelCheckDefs;
 
@@ -3242,45 +3121,17 @@ export default function BacktestPanel() {
   const renderAllRowViewActions = (
     row: Pick<BacktestRow, "source" | "symbol" | "entryDate" | "prevCPR" | "todayCPR">,
     view: ViewDef,
-  ) => {
-    const rowKey = `${row.source}-${row.symbol}-${row.entryDate}`;
-    return (
-      <ViewActionsRow
-        activeTarget={view}
-        prevCPR={row.prevCPR}
-        todayCPR={row.todayCPR}
-        activeLevelCheckDefs={view.levelCheckDefs}
-        isFullMatch={
-          getLadderMatchSummary(row.prevCPR, row.todayCPR, view.levelCheckDefs).fullMatch
-        }
-        onSaved={(_, updated) => {
-          setPendingRowActionViews((prev) => {
-            const next = new Map(prev);
-            next.set(rowKey, updated);
-            return next;
-          });
-        }}
-        onUpdated={(key) => {
-          setPendingRowActionViews((prev) => {
-            const next = new Map(prev);
-            next.delete(rowKey);
-            return next;
-          });
-          setPendingEditedView(null);
-          setTreeRevision((rev) => rev + 1);
-          if (findChartLink(chartLinks, rowKey)?.url) {
-            void updateChartLinkViewKey(rowKey, key);
-          }
-        }}
-        onCopied={(newKey) => {
-          setTreeRevision((rev) => rev + 1);
-          if (findChartLink(chartLinks, rowKey)?.url) {
-            void updateChartLinkViewKey(rowKey, newKey);
-          }
-        }}
-      />
-    );
-  };
+  ) => (
+    <ViewActionsRow
+      activeTarget={view}
+      prevCPR={row.prevCPR}
+      todayCPR={row.todayCPR}
+      activeLevelCheckDefs={view.levelCheckDefs}
+      isFullMatch={
+        getLadderMatchSummary(row.prevCPR, row.todayCPR, view.levelCheckDefs).fullMatch
+      }
+    />
+  );
 
   // Pagination: sorting runs over the full filtered set, then only the
   // current page (50 rows) is rendered so the DOM stays small.
@@ -4242,37 +4093,10 @@ export default function BacktestPanel() {
                                 prevCPR={r.prevCPR}
                                 todayCPR={r.todayCPR}
                                 activeLevelCheckDefs={activeLevelCheckDefs}
-                                onCopied={(newKey) => {
-                                  setTreeRevision((r) => r + 1);
-                                  setSelectedKey(newKey);
-                                  // Same as Create: if this row already has a chart, stamp the new Copy View key.
-                                  const rk = `${r.source}-${r.symbol}-${r.entryDate}`;
-                                  if (findChartLink(chartLinks, rk)?.url) {
-                                    void updateChartLinkViewKey(rk, newKey);
-                                  }
-                                }}
-                                onSaved={(_, updated) => {
-                                  setPendingEditedView({ oldKey: selectedKey, view: updated });
-                                }}
-                                onUpdated={(key) => {
-                                  setPendingEditedView(null);
-                                  setTreeRevision((r) => r + 1);
-                                  setSelectedKey(key);
-                                  // Restamp this row's chart (covers legacy pattern-path lastViewKey too).
-                                  const rk = `${r.source}-${r.symbol}-${r.entryDate}`;
-                                  if (findChartLink(chartLinks, rk)?.url) {
-                                    void updateChartLinkViewKey(rk, key);
-                                  }
-                                }}
                               />
                             ) : isAllViews ? (
                               (() => {
-                                const rowKey = `${r.source}-${r.symbol}-${r.entryDate}`;
-                                const matchedView =
-                                  pendingRowActionViews.get(rowKey) ??
-                                  (pendingCreateViewRows.has(rowKey)
-                                    ? null
-                                    : matchingViewDef(r.raw, viewMatchScopeKey));
+                                const matchedView = matchingViewDef(r.raw, viewMatchScopeKey);
                                 return matchedView
                                   ? renderAllRowViewActions(r, matchedView)
                                   : undefined;
@@ -4287,16 +4111,7 @@ export default function BacktestPanel() {
                                     prevCPR={r.prevCPR}
                                     todayCPR={r.todayCPR}
                                     existingGapBadge={computeGapBadge(r.raw)}
-                                  existingCandleCheck={candleCheckFromRow(r.raw)}
-                                    onCreated={(newKey) => {
-                                      setTreeRevision((r) => r + 1);
-                                      setSelectedKey(newKey);
-                                      // Chart was attached before Create View → stamp new View key on that row.
-                                      const rk = `${r.source}-${r.symbol}-${r.entryDate}`;
-                                      if (findChartLink(chartLinks, rk)?.url) {
-                                        void updateChartLinkViewKey(rk, newKey);
-                                      }
-                                    }}
+                                    existingCandleCheck={candleCheckFromRow(r.raw)}
                                   />
                                 );
                               })()
@@ -4639,30 +4454,8 @@ export default function BacktestPanel() {
                               todayCPR={r.todayCPR}
                               activeLevelCheckDefs={activeLevelCheckDefs}
                               isFullMatch={ladderByRow.get(r)?.fullMatch}
-                              onCopied={(newKey) => {
-                                  setTreeRevision((r) => r + 1);
-                                  setSelectedKey(newKey);
-                                  // Same as Create: if this row already has a chart, stamp the new Copy View key.
-                                  const rk = `${r.source}-${r.symbol}-${r.entryDate}`;
-                                  if (findChartLink(chartLinks, rk)?.url) {
-                                    void updateChartLinkViewKey(rk, newKey);
-                                  }
-                                }}
-                              onSaved={(_, updated) => {
-                                setPendingEditedView({ oldKey: selectedKey, view: updated });
-                              }}
-                              onUpdated={(key) => {
-                                setPendingEditedView(null);
-                                setTreeRevision((r) => r + 1);
-                                setSelectedKey(key);
-                                // Restamp this row's chart (covers legacy pattern-path lastViewKey too).
-                                const rk = `${r.source}-${r.symbol}-${r.entryDate}`;
-                                if (findChartLink(chartLinks, rk)?.url) {
-                                  void updateChartLinkViewKey(rk, key);
-                                }
-                              }}
                             />
-                          ) : isPatternOnly && rowViewDefByRow.get(r) && !pendingCreateViewRows.has(`${r.source}-${r.symbol}-${r.entryDate}`) ? (
+                          ) : isPatternOnly && rowViewDefByRow.get(r) ? (
                             <ViewActionsRow
                               activeTarget={rowViewDefByRow.get(r)!}
                               rowCandleCheck={candleCheckFromRow(r.raw)}
@@ -4671,28 +4464,11 @@ export default function BacktestPanel() {
                               todayCPR={r.todayCPR}
                               activeLevelCheckDefs={rowViewDefByRow.get(r)?.levelCheckDefs}
                               isFullMatch={ladderByRow.get(r)?.fullMatch}
-                              onCopied={(newKey) => {
-                                setTreeRevision((rev) => rev + 1);
-                                setSelectedKey(newKey);
-                                const rk = `${r.source}-${r.symbol}-${r.entryDate}`;
-                                if (findChartLink(chartLinks, rk)?.url) {
-                                  void updateChartLinkViewKey(rk, newKey);
-                                }
-                              }}
-                              onUpdated={(key) => {
-                                setTreeRevision((rev) => rev + 1);
-                                setSelectedKey(key);
-                                const rk = `${r.source}-${r.symbol}-${r.entryDate}`;
-                                if (findChartLink(chartLinks, rk)?.url) {
-                                  void updateChartLinkViewKey(rk, key);
-                                }
-                              }}
                             />
                           ) : isPatternOnly && activePatternInfo ? (
                             (() => {
                               const rowPattern = deepestMatchingPattern(r.raw, activePatternInfo.sub.key);
                               if (rowPattern.kind !== "pattern") return undefined;
-                              const rowKey = `${r.source}-${r.symbol}-${r.entryDate}`;
                               const setupDirection = getRowDirection(r.raw, rowPattern.key);
                               return (
                                 <CreateViewControl
@@ -4707,27 +4483,6 @@ export default function BacktestPanel() {
                                   initialDirection={setupDirection}
                                   initialPrevCPRSize={getWidthCategory(r.prevCPR.widthPct).key}
                                   initialTodayCPRSize={getWidthCategory(r.todayCPR.widthPct).key}
-                                  onCommandGenerated={() => {
-                                    setPendingCreateViewRows((prev) => {
-                                      if (prev.has(rowKey)) return prev;
-                                      const next = new Set(prev);
-                                      next.add(rowKey);
-                                      return next;
-                                    });
-                                  }}
-                                  onCreated={(newKey) => {
-                                    setPendingCreateViewRows((prev) => {
-                                      if (!prev.has(rowKey)) return prev;
-                                      const next = new Set(prev);
-                                      next.delete(rowKey);
-                                      return next;
-                                    });
-                                    setTreeRevision((rev) => rev + 1);
-                                    setSelectedKey(newKey);
-                                    if (findChartLink(chartLinks, rowKey)?.url) {
-                                      void updateChartLinkViewKey(rowKey, newKey);
-                                    }
-                                  }}
                                 />
                               );
                             })()
