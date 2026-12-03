@@ -549,16 +549,24 @@ export function renderPivotSizeCell(
 ) {
   const todayCat = getWidthCategory(todayCPR.widthPct);
   const showCompression =
-    typeof compressionRatio === "number" &&
-    Number.isFinite(compressionRatio) &&
-    compressionRatio > 0;
+    typeof compressionRatio === "number" && Number.isFinite(compressionRatio);
+  // Compression = today width / prev width × 100. ≤50% (narrowing) and >200%
+  // (strong expansion) highlight green; mid-range stays muted.
+  let compressionClass = "text-muted-foreground";
+  if (showCompression) {
+    if (compressionRatio <= 50 || compressionRatio > 200) {
+      compressionClass = "text-green-400";
+    } else {
+      compressionClass = "text-muted-foreground";
+    }
+  }
   return (
-    <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+    <div className="flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
       {renderCompactCPRSizeBadge(todayCat, todayCPR.widthPct)}
       {showCompression && (
         <span
-          className="font-mono text-[10px] font-semibold text-muted-foreground"
-          title={`Compression ratio: ${compressionRatio.toFixed(4)}`}
+          className={`font-mono text-xs font-semibold leading-none ${compressionClass}`}
+          title={`Compression ratio (today÷prev width): ${compressionRatio.toFixed(4)}% — green when ≤50% or >200%`}
         >
           {compressionRatio.toFixed(2)}%
         </span>
@@ -593,12 +601,13 @@ export function renderPrevAndPPSizeBadges(
 export function renderCentralPivotColumn(
   r: Pick<CPRResult, "prevCPR" | "ppCPR" | "todayCPR" | "compressionRatio">,
 ) {
+  // Column centered so the today-size row sits middle-aligned over p + pp badges.
   return (
-    <div className="flex flex-col gap-1 max-w-[304px]">
-      <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
+    <div className="flex flex-col items-center gap-1 max-w-[304px]">
+      <div className="flex flex-nowrap items-center justify-center gap-1 whitespace-nowrap">
         {renderPivotSizeCell(r.prevCPR, r.todayCPR, r.compressionRatio)}
       </div>
-      <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
+      <div className="flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
         {renderPrevAndPPSizeBadges(r) ?? (
           <span className="text-muted-foreground/60 text-xs">—</span>
         )}
