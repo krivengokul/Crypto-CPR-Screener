@@ -494,7 +494,11 @@ const SignalDeskCard = memo(
         </span>
       ) : tradeStatus === "active" ? (
         <span
-          className="inline-flex w-fit shrink-0 items-center rounded-md border border-lime-500/40 bg-lime-500/10 px-2 py-1 text-[11px] font-mono font-semibold leading-tight text-lime-400"
+          className={`inline-flex w-fit shrink-0 items-center rounded-md border px-2 py-1 text-[11px] font-mono font-semibold leading-tight ${
+            isDown
+              ? "border-[#ff6bb5]/40 bg-[#ff6bb5]/10 text-[#ff6bb5]"
+              : "border-lime-500/40 bg-lime-500/10 text-lime-400"
+          }`}
           title="Price has reached the entry line"
         >
           Active
@@ -715,6 +719,8 @@ const SignalDeskCard = memo(
                       ? "text-emerald-400"
                       : item.journalStatus === "FAIL"
                       ? "text-red-400"
+                      : item.direction === "Down" || (item.direction as string) === "SHORT"
+                      ? "text-[#ff6bb5]"
                       : "text-lime-400"
                   }`}
                 >
