@@ -1880,27 +1880,23 @@ function ViewActionsRow({
       >
         Copy
       </button>
-      {/* Read-only 13/13 MATCH status (same flag as Create/Edit checkbox) */}
+      {/* Read-only 13/13 / P-13/13 status — plain muted text, no button styling */}
       <span
-        className={`inline-flex items-center rounded border px-1 py-0.5 text-[9px] leading-tight font-medium ${
-          activeTarget.requireFullMatch
-            ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-300"
-            : "border-border text-muted-foreground"
-        }`}
+        className="text-[10px] leading-tight font-medium text-muted-foreground"
         title={
           activeTarget.requireFullMatch
             ? "This View only matches when Level Check is a full 13/13"
             : "This View matches on pattern condition alone (13/13 not required)"
         }
       >
-        13/13 MATCH: {activeTarget.requireFullMatch ? "ON" : "OFF"}
+        13/13: {activeTarget.requireFullMatch ? "ON" : "OFF"}
       </span>
       {activeTarget.requirePrevFullMatch && (
         <span
-          className="inline-flex items-center rounded border border-cyan-500/40 bg-cyan-500/10 px-1 py-0.5 text-[9px] leading-tight font-medium text-cyan-300"
+          className="text-[10px] leading-tight font-medium text-muted-foreground"
           title="This View also requires Prev vs Prev Prev days CPR to pass a full 13/13 Level Check"
         >
-          P-13/13 MATCH: ON
+          P-13/13: ON
         </span>
       )}
     </div>
