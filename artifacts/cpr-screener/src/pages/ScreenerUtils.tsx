@@ -1,4 +1,5 @@
 import type React from "react";
+import { Info } from "lucide-react";
 import {
   classifyCPRPair,
   pickOuterLevelPattern,
@@ -401,7 +402,7 @@ export function isPWideAbove(r: CPRResult): boolean {
  *   Width %          Category
  *   ≤ 0.10%          Micro
  *   0.10 – 0.22%     Tiny
- *   0.22 – 0.50%     Mini
+ *   0.22 – 0.60%     Mini
  *   0.60 – 1.10%     Small
  *   1.10 – 2.00%     Medium
  *   2.00 – 5.00%     Large
@@ -603,6 +604,58 @@ export function renderCentralPivotColumn(
         )}
       </div>
     </div>
+  );
+}
+
+const CPR_WIDTH_TIERS = [
+  { label: "Micro", range: "≤0.10%", sample: 0.1 },
+  { label: "Tiny", range: "0.10–0.22%", sample: 0.15 },
+  { label: "Mini", range: "0.22–0.60%", sample: 0.3 },
+  { label: "Small", range: "0.60–1.10%", sample: 0.8 },
+  { label: "Medium", range: "1.10–2.00%", sample: 1.5 },
+  { label: "Large", range: "2.00–5.00%", sample: 3 },
+  { label: "Mega", range: "5.00–10.00%", sample: 7 },
+  { label: "Giant", range: ">10.00%", sample: 11 },
+] as const;
+
+/** Hover guide for CPR width tiers (matches WIDTH_CATEGORIES / getWidthCategory). */
+export function PivotSizeInfo() {
+  return (
+    <span className="group relative inline-flex align-middle normal-case tracking-normal">
+      <button
+        type="button"
+        aria-label="CPR width category guide"
+        className="inline-flex h-5 w-5 items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+      >
+        <Info className="h-3.5 w-3.5" />
+      </button>
+      <span
+        role="tooltip"
+        className="pointer-events-none absolute left-1/2 top-full z-30 mt-1.5 hidden w-[282px] -translate-x-1/2 rounded-md border border-border bg-popover p-2 text-popover-foreground shadow-lg group-hover:block group-focus-within:block"
+      >
+        <span className="mb-1.5 flex items-center justify-between border-b border-border pb-1.5">
+          <span className="text-[11px] font-semibold">CPR width</span>
+          <span className="text-[9px] text-muted-foreground">tight → volatile</span>
+        </span>
+        <span className="grid grid-cols-4 gap-1">
+          {CPR_WIDTH_TIERS.map((tier) => {
+            const category = getWidthCategory(tier.sample);
+            return (
+              <span
+                key={tier.label}
+                className={`flex min-w-0 flex-col items-center rounded border px-1 py-1 leading-tight ${category.classes}`}
+              >
+                <span className="text-[10px] font-semibold">{tier.label}</span>
+                <span className="mt-0.5 whitespace-nowrap font-mono text-[8px]">{tier.range}</span>
+              </span>
+            );
+          })}
+        </span>
+        <span className="mt-1.5 block text-[9px] leading-tight text-muted-foreground">
+          <span className="font-semibold text-foreground">p</span> prefix = previous day (muted badge)
+        </span>
+      </span>
+    </span>
   );
 }
 

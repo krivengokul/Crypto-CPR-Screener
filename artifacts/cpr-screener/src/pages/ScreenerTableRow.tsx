@@ -219,6 +219,7 @@ import {
   renderPivotSizeCell,
   renderPPandPBadgeColumns,
   renderCentralPivotColumn,
+  PivotSizeInfo,
 } from "./ScreenerUtils";
 import { formatTradFiSubtitle } from "@/lib/tradfiDisplay";
 import {
@@ -1044,7 +1045,9 @@ export function ScreenerTableHeader({
           Symbol <SortIcon k="symbol" />
         </th>
         <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size + compression · p/pp size badges">
-          CENTRAL PIVOT
+          <span className="inline-flex items-center gap-1">
+            CENTRAL PIVOT <PivotSizeInfo />
+          </span>
         </th>
         <th
           className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[180px]"
