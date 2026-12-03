@@ -4157,6 +4157,7 @@ export default function BacktestPanel() {
                           viewDirection={activeSignalDirection}
                           showLevelCheck
                           levelCheckConditions={activeLevelCheckDefs}
+                          prevLevelCheckConditions={activeTarget?.prevLevelCheckDefs}
                           copyViewControl={
                             isViewOnly && activeTarget ? (
                               <ViewActionsRow
@@ -4542,6 +4543,9 @@ export default function BacktestPanel() {
                         viewDirection={activeSignalDirection}
                         showLevelCheck
                         levelCheckConditions={levelCheckDefsFor(r)}
+                        prevLevelCheckConditions={
+                          rowViewDefByRow.get(r)?.prevLevelCheckDefs ?? activeTarget?.prevLevelCheckDefs
+                        }
                         // Simplified rule: "Copy View" only when the
                         // selected dropdown item IS a leaf View
                         // (isViewOnly / activeTarget). Anything else —

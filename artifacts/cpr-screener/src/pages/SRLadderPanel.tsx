@@ -911,6 +911,7 @@ export function SRLadderPanel({
   viewDirection,
   showLevelCheck = false,
   levelCheckConditions,
+  prevLevelCheckConditions,
   copyViewControl,
   innerLevelBadges,
   gapBadges,
@@ -965,6 +966,8 @@ export function SRLadderPanel({
    * SRLadderDiff.tsx. No effect unless showLevelCheck is also true.
    */
   levelCheckConditions?: LevelCheckCondition[];
+  /** P-13/13: the View's Prev vs Prev-Prev Level Check defs; renders a second checklist below Level Check. */
+  prevLevelCheckConditions?: LevelCheckCondition[];
   /**
    * BacktestPanel-only "Copy View" control, rendered directly under
    * the Level Check panel. Omit (the default) for Screener and for any
@@ -1114,6 +1117,16 @@ export function SRLadderPanel({
           {showLevelCheck && (
             <div className="w-full pt-1 border-t border-border/30">
               <SRLadderDiffPanel prevCPR={r.prevCPR} todayCPR={r.todayCPR} conditions={levelCheckConditions} />
+              {prevLevelCheckConditions && prevLevelCheckConditions.length > 0 && r.ppCPR ? (
+                <div className="mt-3 pt-2 border-t border-border/30">
+                  <SRLadderDiffPanel
+                    prevCPR={r.ppCPR}
+                    todayCPR={r.prevCPR}
+                    conditions={prevLevelCheckConditions}
+                    title="P-13/13 Level Check"
+                  />
+                </div>
+              ) : null}
             </div>
           )}
         </div>
@@ -1140,6 +1153,7 @@ export function SRLadderRow({
   viewDirection,
   showLevelCheck = false,
   levelCheckConditions,
+  prevLevelCheckConditions,
   copyViewControl,
   innerLevelBadges,
   gapBadges,
@@ -1173,6 +1187,8 @@ export function SRLadderRow({
   showLevelCheck?: boolean;
   /** The current View's 13 Level Check conditions. See SRLadderPanel for details. */
   levelCheckConditions?: LevelCheckCondition[];
+  /** P-13/13: the View's Prev vs Prev-Prev Level Check defs; renders a second checklist below Level Check. */
+  prevLevelCheckConditions?: LevelCheckCondition[];
   /** BacktestPanel-only "Copy View" control, rendered under Level Check. See SRLadderPanel for details. */
   copyViewControl?: ReactNode;
   /** LEVEL-column badges, rendered under "Today S/R". See SRLadderPanel for details. */
@@ -1208,6 +1224,7 @@ export function SRLadderRow({
           viewDirection={viewDirection}
           showLevelCheck={showLevelCheck}
           levelCheckConditions={levelCheckConditions}
+          prevLevelCheckConditions={prevLevelCheckConditions}
           copyViewControl={copyViewControl}
           innerLevelBadges={innerLevelBadges}
           gapBadges={gapBadges}

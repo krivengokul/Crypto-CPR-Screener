@@ -249,11 +249,14 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
   todayCPR,
   showMatching = true,
   conditions,
+  title = "Level Check",
 }: {
   prevCPR: CPRLevels;
   todayCPR: CPRLevels;
   showMatching?: boolean;
   conditions?: LevelCheckCondition[];
+  /** Heading (e.g. "P-13/13 Level Check" for the Prev vs Prev-Prev check). */
+  title?: string;
 }) {
   const checks = compareSRLadders(prevCPR, todayCPR, conditions);
   const { matchingCount, total } = summarizeSRLadderDiff(checks);
@@ -264,7 +267,7 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
       <div className="min-w-[220px]">
         <div className="mb-1.5 pl-2 text-left">
           <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-            Level Check
+            {title}
           </p>
         </div>
         <p className="text-[10px] text-muted-foreground px-2">LevelCheck UnDefined</p>
@@ -276,7 +279,7 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
     <div className="min-w-[220px]">
       <div className="mb-1.5 flex flex-nowrap items-center justify-between gap-1.5 pl-2 text-left">
         <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-          Level Check
+          {title}
         </p>
         <span className="text-[9px] text-muted-foreground pr-1">
           {matchingCount}/{total} matching
