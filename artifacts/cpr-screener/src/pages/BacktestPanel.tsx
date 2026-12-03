@@ -495,7 +495,7 @@ function renderCandleCheckBadges(raw: CPRResult) {
       </span>
     ) : null;
 
-  // PP / P labels side by side, each with its own pp / p CPR size badge below.
+  // PRICE ACTION: P- on row 1, PP- on row 2 (each with p/pp size badge).
   const columns = renderPPandPBadgeColumns(raw, ppNode, pNode);
   if (!columns && !conBFailureLine) return null;
   return (
@@ -520,7 +520,7 @@ function renderCandleCheckBadges(raw: CPRResult) {
 function renderMatchingViewName(raw: CPRResult, selectedKey: string) {
   const match = matchingView(raw, selectedKey);
   // Combined pattern code (e.g. B-B-BB-BB-L4U4) — moved here from the Pattern
-  // column; PP/P candle badges now live in the Pattern column's first row.
+  // column; PP/P candle badges live in PRICE ACTION; today size in CENTRAL PIVOT.
   const patternLabel = getCombinedPatternCode(raw).combined
     ? renderCombinedPatternLabel(raw)
     : null;
@@ -3892,8 +3892,8 @@ export default function BacktestPanel() {
                     <th className="px-2 py-2 w-28 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                       Symbol
                     </th>
-                    <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                      Pattern
+                    <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size · PivotPattern + Gap">
+                      CENTRAL PIVOT
                     </th>
                     <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[180px]">
                       View
@@ -3903,7 +3903,7 @@ export default function BacktestPanel() {
                     </th>
                     <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[190px]">
                       <span className="inline-flex items-center gap-1">
-                        Pivot Size <PivotSizeInfo />
+                        PRICE ACTION <PivotSizeInfo />
                       </span>
                     </th>
                     {scopedViewsAvailable && (
@@ -3964,7 +3964,7 @@ export default function BacktestPanel() {
                           </div>
                         </td>
                         <td className="px-2 py-3 w-80">
-                          {renderPatternColumnBadges(r.raw, renderCandleCheckBadges(r.raw)) ?? (
+                          {renderPatternColumnBadges(r.raw) ?? (
                             <span className="text-xs text-muted-foreground">—</span>
                           )}
                         </td>
@@ -4013,7 +4013,7 @@ export default function BacktestPanel() {
                           </div>
                         </td>
                         <td className="px-3 py-2 font-mono whitespace-nowrap">
-                          {renderPivotSizeCell(r.prevCPR, r.todayCPR, r.compressionRatio)}
+                          {renderCandleCheckBadges(r.raw) ?? <span className="text-muted-foreground/60 text-xs">—</span>}
                         </td>
                         {scopedViewsAvailable && (
                             <td className="px-3 py-2">
@@ -4132,7 +4132,7 @@ export default function BacktestPanel() {
       {/* Pattern backtest results — symbol list + Result (entry/next day).
           CHANGED: also shown for isPatternOnly ("-R4" Pattern selections),
           which now grade identically to a View backtest — same columns
-          (Symbol/Pattern/View/Ladder Check/Pivot Size/Result/Hit
+          (Symbol/CENTRAL PIVOT/View/MATCH/PRICE ACTION/Result/Hit
           Date/Change; Entry Date now renders under Symbol instead of its
           own column). GAP now lives under the expanded row's "PDay S/R"
           ladder instead of its own column. */}
@@ -4211,8 +4211,8 @@ export default function BacktestPanel() {
                     <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                       Symbol
                     </th>
-                    <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-                      Pattern
+                    <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size · PivotPattern + Gap">
+                      CENTRAL PIVOT
                     </th>
                     <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[180px]">
                       View
@@ -4240,7 +4240,7 @@ export default function BacktestPanel() {
                     </th>
                     <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[190px]">
                       <span className="inline-flex items-center gap-1">
-                        Pivot Size <PivotSizeInfo />
+                        PRICE ACTION <PivotSizeInfo />
                       </span>
                     </th>
                   </tr>
@@ -4298,7 +4298,7 @@ export default function BacktestPanel() {
                         </div>
                       </td>
                       <td className="px-2 py-3 w-80">
-                        {renderPatternColumnBadges(r.raw, renderCandleCheckBadges(r.raw)) ?? (
+                        {renderPatternColumnBadges(r.raw) ?? (
                           <span className="text-xs text-muted-foreground">—</span>
                         )}
                       </td>
@@ -4408,7 +4408,7 @@ export default function BacktestPanel() {
                         </div>
                       </td>
                       <td className="px-3 py-2 font-mono whitespace-nowrap">
-                        {renderPivotSizeCell(r.prevCPR, r.todayCPR, r.compressionRatio)}
+                        {renderCandleCheckBadges(r.raw) ?? <span className="text-muted-foreground/60 text-xs">—</span>}
                       </td>
                     </tr>
                     {expandedSymbols.has(`${r.source}-${r.symbol}-${r.entryDate}`) && (

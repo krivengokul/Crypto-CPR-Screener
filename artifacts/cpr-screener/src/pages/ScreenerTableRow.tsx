@@ -931,25 +931,17 @@ export function renderLevelBadges(r: CPRResult) {
  * is shown under GAP in the expanded SR ladder.
  */
 export function renderPatternColumnBadges(r: CPRResult, topRow?: ReactNode) {
-  const isInsideCPR = !!(r.InsideCPR || (r as any).insideCPR);
-  const isOutsideCPR = !!r.outCPR;
-  const showWide = r.strWideCPR && !isOutsideCPR;
-  const nothingMatched =
-    !r.cprRising &&
-    !r.cprFalling &&
-    !r.narrowCPR &&
-    !r.equalCPR &&
-    !showWide &&
-    !isInsideCPR &&
-    !isOutsideCPR;
-  const statusBadge = renderLevelStatusBadge(r, isInsideCPR, isOutsideCPR, showWide, nothingMatched);
+  // CENTRAL PIVOT column: row 1 = today CPR size (or custom topRow), row 2 = PivotPattern + Gap
+  const sizeRow =
+    topRow ??
+    renderPivotSizeCell(r.prevCPR, r.todayCPR, r.compressionRatio);
   return (
     <div className="flex flex-col gap-1 max-w-[304px]">
       <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-        {topRow ?? <span className="text-muted-foreground/60 text-xs">—</span>}
+        {sizeRow}
       </div>
       <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-        {statusBadge}
+        {renderPivotAndGapBadges(r)}
       </div>
     </div>
   );
@@ -1770,7 +1762,49 @@ function ScreenerTableRow({
           );
         })()}
         <td className="px-3 py-3 font-mono whitespace-nowrap">
-          {renderPivotSizeCell(r.prevCPR, r.todayCPR, r.compressionRatio)}
+          {(() => {
+              const ppBadge = exclusivePPDayBadge(r, {
+                isPPConsolidateA,
+                isPPConsolidateB,
+                isPPMomentumA,
+                isPPMomentumB,
+                isPPVolatileR1S1,
+                isPPVolA,
+                isPPVolB,
+              });
+              const pBadge = exclusivePDayBadge(r, {
+                isConsolidateA,
+                isConsolidateB,
+                isMomentumA,
+                isMomentumB,
+                isInsideR1S1,
+                isVolA,
+                isVolB,
+              });
+              const ppNode = ppBadge ? (
+                <span
+                  className={ppBadge.className}
+                  style={ppBadge.style}
+                  title={`Exclusive PP label: ${ppBadge.text}`}
+                >
+                  {ppBadge.text}
+                </span>
+              ) : null;
+              const pNode = pBadge ? (
+                <span
+                  className={pBadge.className}
+                  style={pBadge.style}
+                  title={`Exclusive P label: ${pBadge.text}`}
+                >
+                  {pBadge.text}
+                </span>
+              ) : null;
+              return (
+                renderPPandPBadgeColumns(r, ppNode, pNode) ?? (
+                  <span className="text-muted-foreground/60 text-xs">—</span>
+                )
+              );
+            })()}
         </td>
         <td className="px-4 py-3 whitespace-nowrap text-xs font-mono font-medium">
           {/* CPRBO-family badges — moved here from the Pattern column; shown above the % */}

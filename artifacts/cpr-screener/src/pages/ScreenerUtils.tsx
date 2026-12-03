@@ -514,11 +514,9 @@ export function renderCPRSizeBadge(
 }
 
 /**
- * Pattern column, first block: the PP- and P- exclusive badges side by side,
- * each with its CPR size badge straight below it, left-aligned — "ppSmall
- * 1.07%" under PP- (PP-day CPR width) and "pMed 1.96%" under P- (previous-day
- * CPR width). Today's size stays in the Pivot Size column. A side with no label
- * shows a muted dash above its size badge. Returns null when nothing can be shown. Shared by the Screener row and BacktestPanel.
+ * PRICE ACTION column: P- exclusive badge on row 1, PP- on row 2.
+ * Each row keeps its CPR width size badge (p… / pp…) beside the label when present.
+ * Shared by Screener and BacktestPanel.
  */
 export function renderPPandPBadgeColumns(
   r: Pick<CPRResult, "prevCPR" | "ppCPR">,
@@ -528,41 +526,48 @@ export function renderPPandPBadgeColumns(
   const ppSize = r.ppCPR ? renderCPRSizeBadge(r.ppCPR.widthPct, "pp") : null;
   const pSize = r.prevCPR ? renderCPRSizeBadge(r.prevCPR.widthPct, "p") : null;
   if (!ppNode && !pNode && !ppSize && !pSize) return null;
-  // Two side-by-side columns, left-aligned: each label sits straight above its
-  // own size badge (PP- over pp size, P- over p size).
-  const column = (label: React.ReactNode, size: React.ReactNode, key: string) =>
+  const row = (label: React.ReactNode, size: React.ReactNode, key: string) =>
     label || size ? (
-      <div key={key} className="flex flex-col items-start gap-0.5">
+      <div key={key} className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
         {label ?? <span className="text-muted-foreground/60 text-xs">—</span>}
         {size}
       </div>
     ) : null;
   return (
-    <div className="flex flex-row flex-wrap items-start gap-x-3 gap-y-1">
-      {column(ppNode, ppSize, "pp")}
-      {column(pNode, pSize, "p")}
+    <div className="flex flex-col items-start gap-1">
+      {row(pNode, pSize, "p")}
+      {row(ppNode, ppSize, "pp")}
     </div>
   );
 }
 
 /**
- * renderPivotSizeCell — today's CPR width-category badge only (Micro..Giant,
- * via getWidthCategory). Shared by the Screener table (ScreenerTableRow),
- * BacktestPanel's results tables and the Signal Desk card so the column looks
- * identical everywhere. The p / pp badges are in the Pattern column.
+ * renderPivotSizeCell — today's CPR width-category badge (Micro..Giant) with
+ * width % on the badge, plus compression ratio % beside it when available.
+ * Used in the CENTRAL PIVOT (ex-Pattern) column first row. Shared by Screener,
+ * BacktestPanel, and Signal Desk.
  */
 export function renderPivotSizeCell(
   _prevCPR: { widthPct: number },
   todayCPR: { widthPct: number },
-  _compressionRatio: number
+  compressionRatio: number
 ) {
-  // Only today's CPR size badge is shown here. The previous-day (p) and PP-day
-  // (pp) size badges live in the Pattern column; the compression % is no
-  // longer displayed. Signature kept so existing callers don't change.
   const todayCat = getWidthCategory(todayCPR.widthPct);
+  const showCompression =
+    typeof compressionRatio === "number" &&
+    Number.isFinite(compressionRatio) &&
+    compressionRatio > 0;
   return (
-    <div className="flex flex-col items-start gap-1">
+    <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
       {renderCompactCPRSizeBadge(todayCat, todayCPR.widthPct)}
+      {showCompression && (
+        <span
+          className="font-mono text-[10px] font-semibold text-muted-foreground"
+          title={`Compression ratio: ${compressionRatio.toFixed(4)}`}
+        >
+          {compressionRatio.toFixed(2)}%
+        </span>
+      )}
     </div>
   );
 }
