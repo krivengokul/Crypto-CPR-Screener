@@ -1863,42 +1863,46 @@ function ViewActionsRow({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-1">
-      <button
-        type="button"
-        onClick={() => setMode("edit")}
-        className="w-fit rounded-md border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-        title={`Edit View "${activeTarget.label}"`}
-      >
-        Edit
-      </button>
-      <button
-        type="button"
-        onClick={() => setMode("copy")}
-        className="w-fit rounded-md border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-        title={`Duplicate "${activeTarget.label}" (with its Level Check rules) as a new View`}
-      >
-        Copy
-      </button>
-      {/* Read-only 13/13 / P-13/13 status — plain muted text, no button styling */}
-      <span
-        className="text-[10px] leading-tight font-medium text-muted-foreground"
-        title={
-          activeTarget.requireFullMatch
-            ? "This View only matches when Level Check is a full 13/13"
-            : "This View matches on pattern condition alone (13/13 not required)"
-        }
-      >
-        13/13: {activeTarget.requireFullMatch ? "ON" : "OFF"}
-      </span>
-      {activeTarget.requirePrevFullMatch && (
+    <div className="flex flex-col items-start gap-1">
+      {/* Read-only 13/13 / P-13/13 status — plain muted text above the Edit / Copy row */}
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span
           className="text-[10px] leading-tight font-medium text-muted-foreground"
-          title="This View also requires Prev vs Prev Prev days CPR to pass a full 13/13 Level Check"
+          title={
+            activeTarget.requireFullMatch
+              ? "This View only matches when Level Check is a full 13/13"
+              : "This View matches on pattern condition alone (13/13 not required)"
+          }
         >
-          P-13/13: ON
+          13/13: {activeTarget.requireFullMatch ? "ON" : "OFF"}
         </span>
-      )}
+        {activeTarget.requirePrevFullMatch && (
+          <span
+            className="text-[10px] leading-tight font-medium text-muted-foreground"
+            title="This View also requires Prev vs Prev Prev days CPR to pass a full 13/13 Level Check"
+          >
+            P-13/13: ON
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-1">
+        <button
+          type="button"
+          onClick={() => setMode("edit")}
+          className="w-fit rounded-md border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+          title={`Edit View "${activeTarget.label}"`}
+        >
+          Edit
+        </button>
+        <button
+          type="button"
+          onClick={() => setMode("copy")}
+          className="w-fit rounded-md border border-border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+          title={`Duplicate "${activeTarget.label}" (with its Level Check rules) as a new View`}
+        >
+          Copy
+        </button>
+      </div>
     </div>
   );
 }
@@ -3961,7 +3965,7 @@ export default function BacktestPanel() {
                     <th className="px-2 py-2 w-28 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                       Symbol
                     </th>
-                    <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size · PivotPattern + Gap">
+                    <th className="px-2 py-3 w-px whitespace-nowrap text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size · PivotPattern + Gap">
                       <span className="inline-flex items-center gap-1">
                         CENTRAL PIVOT <PivotSizeInfo />
                       </span>
@@ -3969,7 +3973,7 @@ export default function BacktestPanel() {
                     <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[180px]">
                       View
                     </th>
-                    <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    <th className="px-3 py-2 min-w-[112px] whitespace-nowrap text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                       MATCH
                     </th>
                     <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[190px]">
@@ -4034,13 +4038,13 @@ export default function BacktestPanel() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-2 py-3 w-80">
+                        <td className="px-2 py-3 w-px whitespace-nowrap">
                           {renderCentralPivotColumn(r.raw)}
                         </td>
                         <td className="px-3 py-2 text-xs">
                           {renderMatchingViewName(r.raw, viewMatchScopeKey)}
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-3 py-2 min-w-[112px] whitespace-nowrap">
                           <div className="flex flex-col items-start gap-1">
                             {(() => {
                               const matchDef = matchingViewDef(r.raw, viewMatchScopeKey);
@@ -4319,7 +4323,7 @@ export default function BacktestPanel() {
                     <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                       Symbol
                     </th>
-                    <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size · PivotPattern + Gap">
+                    <th className="px-2 py-3 w-px whitespace-nowrap text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size · PivotPattern + Gap">
                       <span className="inline-flex items-center gap-1">
                         CENTRAL PIVOT <PivotSizeInfo />
                       </span>
@@ -4327,7 +4331,7 @@ export default function BacktestPanel() {
                     <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[180px]">
                       View
                     </th>
-                    <th className="px-3 py-2 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    <th className="px-3 py-2 min-w-[112px] whitespace-nowrap text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                       <button
                         type="button"
                         onClick={() =>
@@ -4407,13 +4411,13 @@ export default function BacktestPanel() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-2 py-3 w-80">
+                      <td className="px-2 py-3 w-px whitespace-nowrap">
                         {renderCentralPivotColumn(r.raw)}
                       </td>
                       <td className="px-3 py-2 text-xs">
                         {renderMatchingViewName(r.raw, viewMatchScopeKey)}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2 min-w-[112px] whitespace-nowrap">
                         <div className="flex flex-col items-start gap-1">
                         {(() => {
                           const ladder = ladderByRow.get(r);
