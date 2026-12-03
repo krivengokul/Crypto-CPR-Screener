@@ -4083,6 +4083,37 @@ export default function BacktestPanel() {
                                 </span>
                               );
                             })()}
+                            {(() => {
+                              // P-n/13: Prev vs Prev-Prev days Level Check of the matched View.
+                              const matchDef = matchingViewDef(r.raw, viewMatchScopeKey);
+                              const prevDefs = matchDef?.prevLevelCheckDefs;
+                              const pp = r.raw.ppCPR;
+                              if (!matchDef || !prevDefs || prevDefs.length === 0 || !pp) return null;
+                              const pm = getLadderMatchSummary(pp, r.raw.prevCPR, prevDefs);
+                              if (!pm.hasConditions) return null;
+                              const pDown =
+                                matchDef.direction === "Down" || (matchDef.direction as string) === "bearish";
+                              const pColor = pm.fullMatch
+                                ? pDown
+                                  ? "text-[#ff6bb5]"
+                                  : "text-green-400"
+                                : "text-orange-400";
+                              return (
+                                <span
+                                  className={`inline-flex items-center gap-1 font-mono text-xs font-medium ${pColor}`}
+                                  title={
+                                    pm.fullMatch
+                                      ? "Prev vs Prev-Prev days: all 13 levels matched"
+                                      : `Prev vs Prev-Prev broke through: ${pm.mismatchLabels.join(", ")}`
+                                  }
+                                >
+                                  P-{pm.matchingCount}/{pm.total}
+                                  {pm.fullMatch && matchDef.requirePrevFullMatch === true && (
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                  )}
+                                </span>
+                              );
+                            })()}
                           </div>
                         </td>
                         <td className="px-3 py-2 font-mono whitespace-nowrap">
@@ -4156,8 +4187,13 @@ export default function BacktestPanel() {
                           viewName={activeSignalName}
                           viewDirection={activeSignalDirection}
                           showLevelCheck
-                          levelCheckConditions={activeLevelCheckDefs}
-                          prevLevelCheckConditions={activeTarget?.prevLevelCheckDefs}
+                          levelCheckConditions={
+                            activeLevelCheckDefs ?? matchingViewDef(r.raw, viewMatchScopeKey)?.levelCheckDefs
+                          }
+                          prevLevelCheckConditions={
+                            activeTarget?.prevLevelCheckDefs ??
+                            matchingViewDef(r.raw, viewMatchScopeKey)?.prevLevelCheckDefs
+                          }
                           copyViewControl={
                             isViewOnly && activeTarget ? (
                               <ViewActionsRow
