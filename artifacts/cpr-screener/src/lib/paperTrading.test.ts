@@ -27,6 +27,10 @@ import {
   latchSessionR4OrS4,
   markStickySessionPass,
   entryTouchedThisSession,
+  matches2PHighGt2Cpr,
+  matchesAbovePdh,
+  matchesAbovePpHigh,
+  matchesPriceBreakoutActive,
 } from "./signalOutcome.ts";
 import { resolveSignalStatus } from "./signalStatus.ts";
 import { getSymbolCategoryCaption, isLevelWideBelow } from "./rowCategory.ts";
@@ -3031,4 +3035,50 @@ test("classifyVolBByCandle1Rule: an S2 wick alone does not make VOL-B; Candle 1 
   assert.equal(classifyVolBByCandle1Rule([c1, s2Wick], floor, ceiling, start, now, pivot, s2), "momB");
   const breakout = mk(3, 103, 106, 102.5, 105);
   assert.equal(classifyVolBByCandle1Rule([c1, s2Wick, breakout], floor, ceiling, start, now, pivot, s2), "volB");
+});
+
+test("matchesPriceBreakoutActive requires 2PHigh>2CPR, >PP-High, and >PDH together", () => {
+  const matching = {
+    currentPrice: 125,
+    prevCPR: { prevHigh: 120, tc: 105 },
+    todayCPR: { prevHigh: 118, tc: 110 },
+  };
+  assert.equal(matches2PHighGt2Cpr(matching), true);
+  assert.equal(matchesAbovePpHigh(matching), true);
+  assert.equal(matchesAbovePdh(matching), true);
+  assert.equal(matchesPriceBreakoutActive(matching), true);
+
+  // Fails if <= PP-High
+  assert.equal(
+    matchesPriceBreakoutActive({ ...matching, currentPrice: 120 }),
+    false,
+  );
+  // Fails if <= PDH
+  assert.equal(
+    matchesPriceBreakoutActive({
+      ...matching,
+      currentPrice: 119,
+      todayCPR: { prevHigh: 120, tc: 110 },
+      prevCPR: { prevHigh: 118, tc: 105 },
+    }),
+    false,
+  );
+  // Fails if 2PHigh <= 2CPR (lower high 115 <= higher tc 115)
+  assert.equal(
+    matchesPriceBreakoutActive({
+      currentPrice: 130,
+      prevCPR: { prevHigh: 120, tc: 115 },
+      todayCPR: { prevHigh: 115, tc: 110 },
+    }),
+    false,
+  );
+  // Fails when fields are missing
+  assert.equal(
+    matchesPriceBreakoutActive({
+      currentPrice: 130,
+      prevCPR: { tc: 105 },
+      todayCPR: { prevHigh: 118, tc: 110 },
+    }),
+    false,
+  );
 });

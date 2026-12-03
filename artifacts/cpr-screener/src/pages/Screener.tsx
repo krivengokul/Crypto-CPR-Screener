@@ -7,6 +7,10 @@ import {
   sessionReachedTarget,
   sessionReachedR4OrS4,
   sessionR4OrS4Hit,
+  matches2PHighGt2Cpr,
+  matchesAbovePdh,
+  matchesAbovePpHigh,
+  matchesPriceBreakoutActive,
 } from "@/lib/signalOutcome";
 import {
   TrendingUp,
@@ -192,29 +196,6 @@ function matchesPdlInPrevCpr(r: CPRResult): boolean {
 }
 
 /**
- * 2PHigh > 2CPR:
- *   min(PDH, PP-High) > max(prev TC, today TC)
- * PDH = todayCPR.prevHigh, PP-High = prevCPR.prevHigh.
- */
-function matches2PHighGt2Cpr(r: CPRResult): boolean {
-  const pdh = r.todayCPR?.prevHigh;
-  const ppHigh = r.prevCPR?.prevHigh;
-  const prevTc = r.prevCPR?.tc;
-  const todayTc = r.todayCPR?.tc;
-  if (
-    !Number.isFinite(pdh) ||
-    !Number.isFinite(ppHigh) ||
-    !Number.isFinite(prevTc) ||
-    !Number.isFinite(todayTc)
-  ) {
-    return false;
-  }
-  const lowerHigh = Math.min(pdh as number, ppHigh as number);
-  const higherTc = Math.max(prevTc as number, todayTc as number);
-  return lowerHigh > higherTc;
-}
-
-/**
  * 2PLow < 2CPR:
  *   max(PDL, PP-Low) < min(prev BC, today BC)
  * PDL = todayCPR.prevLow, PP-Low = prevCPR.prevLow.
@@ -302,6 +283,9 @@ function getRowStatus(r: CPRResult): {
     }
     if (entryTouchedThisSession(dir, entryFn(r), r.currentPrice, r.todayHigh, r.todayLow)) active = true;
     else ready = true;
+  }
+  if (matchesPriceBreakoutActive(r)) {
+    active = true;
   }
   // Session outcome is exclusive: Pass/Fail never also show as Active/Ready.
   if (pass) {
@@ -846,6 +830,13 @@ export default function Screener({
         patternId && row.prevCPR && row.todayCPR
           ? safeSignalStatus(row, patternId)
           : null;
+      const effectiveStatus = sessionExtreme
+        ? "pass"
+        : viewStatus === "pass" || viewStatus === "fail"
+          ? viewStatus
+          : matchesPriceBreakoutActive(row)
+            ? "active"
+            : viewStatus;
       setLegendToastFocus({
         symbol: row.symbol,
         source: row.source,
@@ -854,7 +845,7 @@ export default function Screener({
         pDayText,
         ppDayText,
         matchText,
-        status: sessionExtreme ? "pass" : viewStatus,
+        status: effectiveStatus,
         sessionExtreme: sessionExtreme ?? null,
       });
       if (row.source && row.symbol) {
@@ -1677,9 +1668,9 @@ export default function Screener({
       if (priceFilters.has("pdlin") && !matchesPdlInPrevCpr(r)) return false;
       if (priceFilters.has("pdhgtu1") && !(r.todayCPR.prevHigh > r.todayCPR.r1)) return false;
       if (priceFilters.has("pdlltl1") && !(r.todayCPR.prevLow < r.todayCPR.s1)) return false;
-      if (priceFilters.has("above") && !(r.currentPrice > r.todayCPR.prevHigh)) return false;
+      if (priceFilters.has("above") && !matchesAbovePdh(r)) return false;
       if (priceFilters.has("below") && !(r.currentPrice < r.todayCPR.prevLow)) return false;
-      if (priceFilters.has("abovepphigh") && !(Number.isFinite(r.prevCPR?.prevHigh) && r.currentPrice > r.prevCPR.prevHigh)) return false;
+      if (priceFilters.has("abovepphigh") && !matchesAbovePpHigh(r)) return false;
       if (priceFilters.has("belowpplow") && !(Number.isFinite(r.prevCPR?.prevLow) && r.currentPrice < r.prevCPR.prevLow)) return false;
       if (priceFilters.has("abovepu4") && !(r.currentPrice > r.prevCPR.r4)) return false;
       if (priceFilters.has("belowpl4") && !(r.currentPrice < r.prevCPR.s4)) return false;

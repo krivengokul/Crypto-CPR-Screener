@@ -392,3 +392,52 @@ export function effectiveSessionLow(
   );
   return vals.length ? Math.min(...vals) : undefined;
 }
+
+export interface PriceFilterRowShape {
+  currentPrice?: number;
+  prevCPR?: { prevHigh?: number; tc?: number } | null;
+  todayCPR?: { prevHigh?: number; tc?: number } | null;
+}
+
+/**
+ * 2PHigh > 2CPR:
+ *   min(PDH, PP-High) > max(prev TC, today TC)
+ */
+export function matches2PHighGt2Cpr(r: PriceFilterRowShape): boolean {
+  const pdh = r.todayCPR?.prevHigh;
+  const ppHigh = r.prevCPR?.prevHigh;
+  const prevTc = r.prevCPR?.tc;
+  const todayTc = r.todayCPR?.tc;
+  if (
+    !Number.isFinite(pdh) ||
+    !Number.isFinite(ppHigh) ||
+    !Number.isFinite(prevTc) ||
+    !Number.isFinite(todayTc)
+  ) {
+    return false;
+  }
+  return Math.min(pdh as number, ppHigh as number) > Math.max(prevTc as number, todayTc as number);
+}
+
+/** Price is currently strictly above yesterday's High (PDH). */
+export function matchesAbovePdh(r: PriceFilterRowShape): boolean {
+  const pdh = r.todayCPR?.prevHigh;
+  const px = r.currentPrice;
+  return Number.isFinite(pdh) && Number.isFinite(px) && (px as number) > (pdh as number);
+}
+
+/** Price is currently strictly above previous-to-previous High (PP-High). */
+export function matchesAbovePpHigh(r: PriceFilterRowShape): boolean {
+  const ppHigh = r.prevCPR?.prevHigh;
+  const px = r.currentPrice;
+  return Number.isFinite(ppHigh) && Number.isFinite(px) && (px as number) > (ppHigh as number);
+}
+
+/**
+ * Combined 3-filter breakout rule (`2PHigh>2CPR` + `>PP-High` + `>PDH`):
+ * rows matching all three qualify for the Active lime badge even when
+ * none of those Price filters are selected.
+ */
+export function matchesPriceBreakoutActive(r: PriceFilterRowShape): boolean {
+  return matches2PHighGt2Cpr(r) && matchesAbovePpHigh(r) && matchesAbovePdh(r);
+}

@@ -9,6 +9,7 @@ import {
   effectiveSessionHigh,
   effectiveSessionLow,
   entryTouchedThisSession,
+  matchesPriceBreakoutActive,
 } from "@/lib/signalOutcome";
 import type { CPRResult } from "@/lib/cpr"
 import { exclusivePDayBadge, exclusivePPDayBadge } from "@/lib/candleExclusiveBadges";
@@ -59,24 +60,26 @@ function renderRowStatusBadge(
       </span>
     );
   }
+  const priceBreakoutActive = matchesPriceBreakoutActive(r);
   const preferred =
     (activeSignal && matchingSignals.find((m) => m.id === activeSignal)) ||
     matchingSignals.find((m) => getView(m.id)?.getEntry) ||
     matchingSignals[0];
-  if (!preferred) return null;
-  const view = getView(preferred.id);
+  if (!preferred && !priceBreakoutActive) return null;
+  const view = preferred ? getView(preferred.id) : undefined;
   const entryFn = view?.getEntry;
   const targetFn = view?.getTarget;
   const slFn = view?.getStoploss;
-  const direction = preferred.direction || view?.direction || undefined;
+  const direction = preferred?.direction || view?.direction || undefined;
   const isUp = direction === "Up";
   const isDown = direction === "Down";
   let status: "pass" | "fail" | "active" | "ready" | null = null;
+  let entryTouched = false;
   const viewIdForSticky = preferred?.id ?? null;
   const sessHi = effectiveSessionHigh(r.todayHigh, r.currentPrice);
   const sessLo = effectiveSessionLow(r.todayLow, r.currentPrice);
   // Sticky Pass for this exact symbol + View this UTC day — never fall back to Active/Ready.
-  if (hasStickySessionPass(r.symbol, viewIdForSticky)) {
+  if (preferred && hasStickySessionPass(r.symbol, viewIdForSticky)) {
     status = "pass";
   } else if (
     targetFn &&
@@ -104,10 +107,16 @@ function renderRowStatusBadge(
         (typeof r.currentPrice === "number" && r.currentPrice >= sl));
     if (hitSlUp || hitSlDown) status = "fail";
   }
-  if (!status && entryFn) {
-    status = entryTouchedThisSession(direction ?? "", entryFn(r), r.currentPrice, r.todayHigh, r.todayLow)
-      ? "active"
-      : "ready";
+  if (!status) {
+    entryTouched = !!(
+      entryFn &&
+      entryTouchedThisSession(direction ?? "", entryFn(r), r.currentPrice, r.todayHigh, r.todayLow)
+    );
+    if (entryTouched || priceBreakoutActive) {
+      status = "active";
+    } else if (entryFn) {
+      status = "ready";
+    }
   }
   if (!status) return null;
   if (status === "pass") {
@@ -140,10 +149,16 @@ function renderRowStatusBadge(
     );
   }
   if (status === "active") {
+    const activeTitle =
+      entryTouched && priceBreakoutActive
+        ? "Entry touched · 2PHigh>2CPR + >PP-High + >PDH"
+        : priceBreakoutActive
+          ? "2PHigh>2CPR + >PP-High + >PDH"
+          : "Entry touched";
     return (
       <span
         className="mt-0.5 inline-flex w-fit shrink-0 items-center rounded border border-lime-500/40 bg-lime-500/10 px-1 py-0 text-[9px] font-mono font-semibold leading-tight text-lime-400 animate-pulse"
-        title="Entry touched"
+        title={activeTitle}
       >
         Active
       </span>
