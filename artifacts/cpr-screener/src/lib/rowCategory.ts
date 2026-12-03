@@ -96,6 +96,30 @@ export function isCompressedNarrowBelow(
   return r.compressed === true && r.narrowCPR === true && !inside && r.cprFalling === true;
 }
 
+/** Compressed + Wide-A (rising CPR): fold into "WIDE-A COMPRESS" and hide Wide-A. */
+export function isCompressedWideAbove(
+  r: Pick<CPRResult, "compressed" | "strWideCPR" | "cprRising"> & {
+    InsideCPR?: boolean;
+    insideCPR?: boolean;
+    outCPR?: boolean;
+  },
+): boolean {
+  const inside = !!(r.InsideCPR || r.insideCPR);
+  return r.compressed === true && r.strWideCPR === true && !inside && !r.outCPR && r.cprRising === true;
+}
+
+/** Compressed + Wide-B (falling CPR): fold into "WIDE-B COMPRESS" and hide Wide-B. */
+export function isCompressedWideBelow(
+  r: Pick<CPRResult, "compressed" | "strWideCPR" | "cprFalling"> & {
+    InsideCPR?: boolean;
+    insideCPR?: boolean;
+    outCPR?: boolean;
+  },
+): boolean {
+  const inside = !!(r.InsideCPR || r.insideCPR);
+  return r.compressed === true && r.strWideCPR === true && !inside && !r.outCPR && r.cprFalling === true;
+}
+
 /**
  * Expanded rows: which Narow/Wide + A/B merged badge the Level status logic
  * would show (mirrors narrowMerge/wideMerge in ScreenerUtils). These fold into
@@ -266,6 +290,19 @@ export function getSymbolCategoryCaption(
       segments: [
         { label: "NARROW-B", className: "text-[#ff6bb5]" },
         { label: "COMP", className: compClass },
+      ],
+    };
+  }
+  if (isCompressedWideAbove(r) || isCompressedWideBelow(r)) {
+    const compClass = CATEGORY_TEXT_COLORS.compressed ?? "text-amber-400/80";
+    const above = isCompressedWideAbove(r);
+    const name = above ? "WIDE-A" : "WIDE-B";
+    return {
+      label: `${name} COMPRESS`,
+      className: compClass,
+      segments: [
+        { label: name, className: above ? "text-green-400" : "text-[#ff6bb5]" },
+        { label: "COMPRESS", className: compClass },
       ],
     };
   }
