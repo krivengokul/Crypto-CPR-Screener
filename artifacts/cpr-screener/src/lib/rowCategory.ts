@@ -192,6 +192,17 @@ export function isLevelWideAbove(
   );
 }
 
+/** Level 4 Above + Narow-A: fold the badge into the "NARROW-A LEVEL4" caption. */
+export function isLevel4NarrowAbove(
+  r: Pick<CPRResult, "R1AbovePR4" | "narrowCPR" | "cprRising"> & {
+    InsideCPR?: boolean;
+    insideCPR?: boolean;
+  },
+): boolean {
+  const inside = !!(r.InsideCPR || r.insideCPR);
+  return r.R1AbovePR4 === true && r.narrowCPR === true && !inside && r.cprRising === true;
+}
+
 /** Level 4 Above + Wide-A: fold the badge into the "W-ABOVE LEVEL4" caption. */
 export function isLevel4WideAbove(
   r: Pick<CPRResult, "R1AbovePR4" | "strWideCPR" | "cprRising"> & {
@@ -264,6 +275,12 @@ export function getSymbolCategoryCaption(
   /** Render segments with no space between them (e.g. "Narrow-B(EXP)"). */
   tight?: boolean;
 } | null {
+  if (isLevel4NarrowAbove(r)) {
+    return {
+      label: "NARROW-A LEVEL4",
+      className: CATEGORY_TEXT_COLORS.R1AbovePR4 ?? "text-emerald-300/80",
+    };
+  }
   if (isLevelNarrowAbove(r)) {
     return {
       label: "NARROW ABOVE",
