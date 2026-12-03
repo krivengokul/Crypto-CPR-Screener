@@ -277,13 +277,10 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
 
   return (
     <div className="min-w-[220px]">
-      <div className="mb-1.5 flex flex-nowrap items-center justify-between gap-1.5 pl-2 text-left">
+      <div className="mb-1.5 pl-2 text-left">
         <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-          {title}
+          {title === "Level Check" ? "13/13 Level Check" : title} - {matchingCount}/{total} matching
         </p>
-        <span className="text-[9px] text-muted-foreground pr-1">
-          {matchingCount}/{total} matching
-        </span>
       </div>
       <div className="space-y-0.5 px-2">
         {visible.map((c) => (
