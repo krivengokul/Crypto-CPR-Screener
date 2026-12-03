@@ -114,7 +114,7 @@ function renderRowStatusBadge(
       entryFn &&
       entryTouchedThisSession(direction ?? "", entryFn(r), r.currentPrice, r.todayHigh, r.todayLow)
     );
-    if (priceBreakdownActive) {
+    if (priceBreakdownActive || (entryTouched && isDown && !priceBreakoutActive)) {
       status = "activedown";
     } else if (entryTouched || priceBreakoutActive) {
       status = "active";
@@ -156,7 +156,7 @@ function renderRowStatusBadge(
     return (
       <span
         className="mt-0.5 inline-flex w-fit shrink-0 items-center rounded border border-[#ff6bb5]/40 bg-[#ff6bb5]/10 px-1 py-0 text-[9px] font-mono font-semibold leading-tight text-[#ff6bb5] animate-pulse"
-        title="2PLow<2CPR + <PP-Low + <PDL"
+        title={priceBreakdownActive ? "2PLow<2CPR + <PP-Low + <PDL" : "Entry touched (Down View)"}
       >
         Active
       </span>

@@ -216,6 +216,7 @@ function getRowStatus(r: CPRResult): {
   let ready = false;
   let pass = false;
   let fail = false;
+  let viewActiveDown = false;
   // R4 / S4 session extreme — PASS even with no matching View. Persist the
   // terminal result for each matching View so a rescan cannot restore Active.
   const sessionPassed = sessionReachedR4OrS4(r);
@@ -263,14 +264,17 @@ function getRowStatus(r: CPRResult): {
         continue;
       }
     }
-    if (entryTouchedThisSession(dir, entryFn(r), r.currentPrice, r.todayHigh, r.todayLow)) active = true;
-    else ready = true;
+    if (entryTouchedThisSession(dir, entryFn(r), r.currentPrice, r.todayHigh, r.todayLow)) {
+      // Downward Views show the pink Active; Upward Views the lime Active.
+      if (dir === "Down") viewActiveDown = true;
+      else active = true;
+    } else ready = true;
   }
   if (matchesPriceBreakoutActive(r)) {
     active = true;
   }
   // Pink Active: 2PLow<2CPR + <PP-Low + <PDL (breakdown). Replaces the lime Active.
-  let activeDown = false;
+  let activeDown = viewActiveDown;
   if (matchesPriceBreakdownActive(r)) {
     activeDown = true;
     active = false;
@@ -824,7 +828,7 @@ export default function Screener({
         ? "pass"
         : viewStatus === "pass" || viewStatus === "fail"
           ? viewStatus
-          : matchesPriceBreakdownActive(row)
+          : matchesPriceBreakdownActive(row) || (viewStatus === "active" && direction === "Down")
             ? "activedown"
             : matchesPriceBreakoutActive(row)
               ? "active"
