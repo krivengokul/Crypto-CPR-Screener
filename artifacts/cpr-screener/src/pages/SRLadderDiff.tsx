@@ -19,9 +19,9 @@
  * value is still numerically inside [low, high].
  *
  * Example output for a line whose condition is satisfied/not:
- *   S4 between prev S4 and prev S3 — Matching
- *   TC between prev TC and prev PH — Not Matching (TC above prev PH)
- *   PL between prev PL and prev BC — Not Matching (prev S1 between prev PL and prev BC)
+ *   S4 between P-S4 and P-S3 — Matching
+ *   TC between P-TC and P-PH — Not Matching (TC above P-PH)
+ *   PL between P-PL and P-BC — Not Matching (P-S1 between P-PL and P-BC)
  */
 
 import { memo } from "react";
@@ -133,7 +133,7 @@ export function compareSRLadders(
 
     const selfLabel = levelLabel(cond.key);
     const subjectPrefix = subjectIsToday ? (labelPrefixes?.subject ?? "") : "Previous ";
-    const bandPrefix = subjectIsToday ? (labelPrefixes?.band ?? "prev ") : "";
+    const bandPrefix = subjectIsToday ? (labelPrefixes?.band ?? "P-") : "";
     // Name of the level under test in the "(X above Y)" detail.
     const selfName = subjectIsToday && labelPrefixes ? `${labelPrefixes.subject}${selfLabel}` : selfLabel;
     const [lowKey, highKey] =
