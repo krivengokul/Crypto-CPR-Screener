@@ -1124,6 +1124,7 @@ export function SRLadderPanel({
                     todayCPR={r.prevCPR}
                     conditions={prevLevelCheckConditions}
                     title="P-13/13 Level Check"
+                    labelPrefixes={{ subject: "P-", band: "PP-" }}
                   />
                 </div>
               ) : null}

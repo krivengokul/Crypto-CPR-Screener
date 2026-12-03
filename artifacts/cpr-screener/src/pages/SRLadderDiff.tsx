@@ -104,10 +104,19 @@ export type SRLevelCheck = {
  * callers (getLadderMatchSummary, SRLadderDiffPanel) all treat that as
  * "no Level Check to show" rather than guessing at a rule.
  */
+export interface LadderLabelPrefixes {
+  /** Prefix for the level under test, e.g. "P-" → "P-R4". */
+  subject: string;
+  /** Prefix for the band levels it is tested against, e.g. "PP-" → "PP-R2". */
+  band: string;
+}
+
 export function compareSRLadders(
   prevCPR: CPRLevels,
   todayCPR: CPRLevels,
-  conditions?: LevelCheckCondition[]
+  conditions?: LevelCheckCondition[],
+  /** Optional display prefixes (P-13/13 check shows "P-R4 between PP-R2 and PP-R3"). Display text only. */
+  labelPrefixes?: LadderLabelPrefixes
 ): SRLevelCheck[] {
   if (!conditions || conditions.length === 0) return [];
 
@@ -123,8 +132,10 @@ export function compareSRLadders(
     const valueInBand = subjectVal >= lower && subjectVal <= upper;
 
     const selfLabel = levelLabel(cond.key);
-    const subjectPrefix = subjectIsToday ? "" : "Previous ";
-    const bandPrefix = subjectIsToday ? "prev " : "";
+    const subjectPrefix = subjectIsToday ? (labelPrefixes?.subject ?? "") : "Previous ";
+    const bandPrefix = subjectIsToday ? (labelPrefixes?.band ?? "prev ") : "";
+    // Name of the level under test in the "(X above Y)" detail.
+    const selfName = subjectIsToday && labelPrefixes ? `${labelPrefixes.subject}${selfLabel}` : selfLabel;
     const [lowKey, highKey] =
       bandA <= bandB ? [cond.bandKeys[0], cond.bandKeys[1]] : [cond.bandKeys[1], cond.bandKeys[0]];
     const lowLabel = levelLabel(lowKey);
@@ -158,7 +169,7 @@ export function compareSRLadders(
       direction = subjectVal > upper ? "above" : "below";
       const crossed = direction === "above" ? highLabel : lowLabel;
       basicText = `${subjectPrefix}${selfLabel} between ${bandPrefix}${lowLabel} and ${bandPrefix}${highLabel} — Not Matching`;
-      text = `${basicText} (${selfLabel} ${direction} ${bandPrefix}${crossed})`;
+      text = `${basicText} (${selfName} ${direction} ${bandPrefix}${crossed})`;
     } else {
       // subjectVal is inside [lower, upper], but another band-day line
       // now sits between lowKey and highKey too — they're not adjacent
@@ -250,6 +261,7 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
   showMatching = true,
   conditions,
   title = "Level Check",
+  labelPrefixes,
 }: {
   prevCPR: CPRLevels;
   todayCPR: CPRLevels;
@@ -257,8 +269,10 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
   conditions?: LevelCheckCondition[];
   /** Heading (e.g. "P-13/13 Level Check" for the Prev vs Prev-Prev check). */
   title?: string;
+  /** Display prefixes for the level names, e.g. { subject: "P-", band: "PP-" } for the P-13/13 check. */
+  labelPrefixes?: LadderLabelPrefixes;
 }) {
-  const checks = compareSRLadders(prevCPR, todayCPR, conditions);
+  const checks = compareSRLadders(prevCPR, todayCPR, conditions, labelPrefixes);
   const { matchingCount, total } = summarizeSRLadderDiff(checks);
   const visible = showMatching ? checks : checks.filter((c) => !c.matching);
 
