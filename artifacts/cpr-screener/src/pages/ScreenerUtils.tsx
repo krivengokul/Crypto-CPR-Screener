@@ -514,29 +514,23 @@ export function renderCPRSizeBadge(
 }
 
 /**
- * PRICE ACTION column: P- exclusive badge on row 1, PP- on row 2.
- * Each row keeps its CPR width size badge (p… / pp…) beside the label when present.
- * Shared by Screener and BacktestPanel.
+ * PRICE ACTION: exclusive P- / PP- labels only (no size badges).
+ * P on row 1, PP on row 2.
  */
 export function renderPPandPBadgeColumns(
-  r: Pick<CPRResult, "prevCPR" | "ppCPR">,
+  _r: Pick<CPRResult, "prevCPR" | "ppCPR">,
   ppNode: React.ReactNode,
   pNode: React.ReactNode,
 ) {
-  const ppSize = r.ppCPR ? renderCPRSizeBadge(r.ppCPR.widthPct, "pp") : null;
-  const pSize = r.prevCPR ? renderCPRSizeBadge(r.prevCPR.widthPct, "p") : null;
-  if (!ppNode && !pNode && !ppSize && !pSize) return null;
-  const row = (label: React.ReactNode, size: React.ReactNode, key: string) =>
-    label || size ? (
-      <div key={key} className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-        {label ?? <span className="text-muted-foreground/60 text-xs">—</span>}
-        {size}
-      </div>
-    ) : null;
+  if (!ppNode && !pNode) return null;
   return (
     <div className="flex flex-col items-start gap-1">
-      {row(pNode, pSize, "p")}
-      {row(ppNode, ppSize, "pp")}
+      {pNode ? (
+        <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">{pNode}</div>
+      ) : null}
+      {ppNode ? (
+        <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">{ppNode}</div>
+      ) : null}
     </div>
   );
 }
@@ -568,6 +562,46 @@ export function renderPivotSizeCell(
           {compressionRatio.toFixed(2)}%
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * CENTRAL PIVOT row 2: only previous-day (p) and PP-day (pp) CPR size badges.
+ * No exclusive P-CON / PP-CON labels.
+ */
+export function renderPrevAndPPSizeBadges(
+  r: Pick<CPRResult, "prevCPR" | "ppCPR">,
+) {
+  const pSize = r.prevCPR ? renderCPRSizeBadge(r.prevCPR.widthPct, "p") : null;
+  const ppSize = r.ppCPR ? renderCPRSizeBadge(r.ppCPR.widthPct, "pp") : null;
+  if (!pSize && !ppSize) return null;
+  return (
+    <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+      {pSize}
+      {ppSize}
+    </div>
+  );
+}
+
+/**
+ * Full CENTRAL PIVOT column:
+ * row 1 — today CPR size + compression %
+ * row 2 — p + pp CPR size badges only
+ */
+export function renderCentralPivotColumn(
+  r: Pick<CPRResult, "prevCPR" | "ppCPR" | "todayCPR" | "compressionRatio">,
+) {
+  return (
+    <div className="flex flex-col gap-1 max-w-[304px]">
+      <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
+        {renderPivotSizeCell(r.prevCPR, r.todayCPR, r.compressionRatio)}
+      </div>
+      <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
+        {renderPrevAndPPSizeBadges(r) ?? (
+          <span className="text-muted-foreground/60 text-xs">—</span>
+        )}
+      </div>
     </div>
   );
 }

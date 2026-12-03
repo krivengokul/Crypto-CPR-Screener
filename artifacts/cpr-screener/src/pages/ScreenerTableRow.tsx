@@ -218,6 +218,7 @@ import {
   renderGapColumnBadges,
   renderPivotSizeCell,
   renderPPandPBadgeColumns,
+  renderCentralPivotColumn,
 } from "./ScreenerUtils";
 import { formatTradFiSubtitle } from "@/lib/tradfiDisplay";
 import {
@@ -930,21 +931,9 @@ export function renderLevelBadges(r: CPRResult) {
  * column once the leading badge is pulled out here. The composite GapBadge
  * is shown under GAP in the expanded SR ladder.
  */
-export function renderPatternColumnBadges(r: CPRResult, topRow?: ReactNode) {
-  // CENTRAL PIVOT column: row 1 = today CPR size (or custom topRow), row 2 = PivotPattern + Gap
-  const sizeRow =
-    topRow ??
-    renderPivotSizeCell(r.prevCPR, r.todayCPR, r.compressionRatio);
-  return (
-    <div className="flex flex-col gap-1 max-w-[304px]">
-      <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-        {sizeRow}
-      </div>
-      <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-        {renderPivotAndGapBadges(r)}
-      </div>
-    </div>
-  );
+export function renderPatternColumnBadges(r: CPRResult, _topRow?: ReactNode) {
+  // CENTRAL PIVOT: today size + compression, then p/pp size badges only
+  return renderCentralPivotColumn(r);
 }
 
 /**
@@ -1054,8 +1043,8 @@ export function ScreenerTableHeader({
         >
           Symbol <SortIcon k="symbol" />
         </th>
-        <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
-          Pattern
+        <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size + compression · p/pp size badges">
+          CENTRAL PIVOT
         </th>
         <th
           className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[180px]"
@@ -1082,7 +1071,7 @@ export function ScreenerTableHeader({
           className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[160px] cursor-pointer hover:text-foreground"
           onClick={() => toggleSort("compressionRatio")}
         >
-            PIVOT SIZE <SortIcon k="compressionRatio" />
+            PRICE ACTION <SortIcon k="compressionRatio" />
         </th>
         <th className="px-4 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider">
           PPWAY
@@ -1422,56 +1411,7 @@ function ScreenerTableRow({
           </div>
         </td>
         <td className="px-2 py-3 w-80">
-          <div className="flex flex-col gap-1 max-w-[304px]">
-            <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-            {(() => {
-              const ppBadge = exclusivePPDayBadge(r, {
-                isPPConsolidateA,
-                isPPConsolidateB,
-                isPPMomentumA,
-                isPPMomentumB,
-                isPPVolatileR1S1,
-                isPPVolA,
-                isPPVolB,
-              });
-              const pBadge = exclusivePDayBadge(r, {
-                isConsolidateA,
-                isConsolidateB,
-                isMomentumA,
-                isMomentumB,
-                isInsideR1S1,
-                isVolA,
-                isVolB,
-              });
-              const ppNode = ppBadge ? (
-                <span
-                  className={ppBadge.className}
-                  style={ppBadge.style}
-                  title={`Exclusive PP label: ${ppBadge.text}`}
-                >
-                  {ppBadge.text}
-                </span>
-              ) : null;
-              const pNode = pBadge ? (
-                <span
-                  className={pBadge.className}
-                  style={pBadge.style}
-                  title={`Exclusive P label: ${pBadge.text}`}
-                >
-                  {pBadge.text}
-                </span>
-              ) : null;
-              return (
-                renderPPandPBadgeColumns(r, ppNode, pNode) ?? (
-                  <span className="text-muted-foreground/60 text-xs">—</span>
-                )
-              );
-            })()}
-            </div>
-            <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-              {renderLevelStatusBadge(r, isInsideCPR, isOutsideCPR, showWide, nothingMatchedMain)}
-            </div>
-          </div>
+          {renderCentralPivotColumn(r)}
         </td>
         <td className="px-3 py-3">
           {renderMatchingSignals(r, matchingSignals, (viewId) => (

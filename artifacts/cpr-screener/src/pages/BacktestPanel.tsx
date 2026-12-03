@@ -85,6 +85,7 @@ import {
   getWidthCategory,
   renderGapColumnBadges,
   renderPivotSizeCell,
+  renderCentralPivotColumn,
   renderSSLLCategoryBadge,
   renderHHLLCategoryBadge,
   renderSSRRCategoryBadge,
@@ -3964,9 +3965,7 @@ export default function BacktestPanel() {
                           </div>
                         </td>
                         <td className="px-2 py-3 w-80">
-                          {renderPatternColumnBadges(r.raw) ?? (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          )}
+                          {renderCentralPivotColumn(r.raw)}
                         </td>
                         <td className="px-3 py-2 text-xs">
                           {renderMatchingViewName(r.raw, viewMatchScopeKey)}
@@ -4298,9 +4297,7 @@ export default function BacktestPanel() {
                         </div>
                       </td>
                       <td className="px-2 py-3 w-80">
-                        {renderPatternColumnBadges(r.raw) ?? (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
+                        {renderCentralPivotColumn(r.raw)}
                       </td>
                       <td className="px-3 py-2 text-xs">
                         {renderMatchingViewName(r.raw, viewMatchScopeKey)}
