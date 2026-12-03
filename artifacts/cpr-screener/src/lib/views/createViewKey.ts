@@ -49,12 +49,16 @@ export function resolveCreateViewKey(
   requireFullMatch?: boolean,
   ignoreKey?: string,
   levelCheckDefs?: LevelCheckCondition[],
+  requirePrevFullMatch?: boolean,
+  prevLevelCheckDefs?: LevelCheckCondition[],
 ): { key: string; conflict: boolean } {
   const raw = (baseKey || "").trim();
   if (!raw) return { key: raw, conflict: true };
   const base = stripDisambiguationSuffixes(raw);
   if (!base) return { key: raw, conflict: true };
   const fm = isRequireFullMatchOn(requireFullMatch);
+  const pfm = isRequireFullMatchOn(requirePrevFullMatch);
+  const normPrevDefs = pfm ? prevLevelCheckDefs : undefined;
 
   const findOther = (k: string) =>
     VIEWS.find((v) => v.key === k && (!ignoreKey || v.key !== ignoreKey));
@@ -65,12 +69,16 @@ export function resolveCreateViewKey(
     return stripDisambiguationSuffixes(v.key) === base;
   });
 
-  // Check if an exact duplicate already exists (same MATCH setting + same levelCheckDefs)
-  const exactDuplicate = familyViews.find(
-    (v) =>
+  // Check if an exact duplicate already exists (same 13/13 + P-13/13 MATCH settings and defs)
+  const exactDuplicate = familyViews.find((v) => {
+    const vPfm = isRequireFullMatchOn(v.requirePrevFullMatch);
+    return (
       isRequireFullMatchOn(v.requireFullMatch) === fm &&
-      areLevelCheckDefsEqual(v.levelCheckDefs, levelCheckDefs),
-  );
+      areLevelCheckDefsEqual(v.levelCheckDefs, levelCheckDefs) &&
+      vPfm === pfm &&
+      areLevelCheckDefsEqual(vPfm ? v.prevLevelCheckDefs : undefined, normPrevDefs)
+    );
+  });
   if (exactDuplicate) {
     return { key: exactDuplicate.key, conflict: true };
   }
@@ -80,6 +88,8 @@ export function resolveCreateViewKey(
   let preferred: string;
   if (existingBase && isRequireFullMatchOn(existingBase.requireFullMatch) !== fm) {
     preferred = fm ? `${base}-13` : `${base}-ANY`;
+  } else if (existingBase && isRequireFullMatchOn(existingBase.requirePrevFullMatch) !== pfm) {
+    preferred = pfm ? `${base}-P13` : `${base}-PANY`;
   } else {
     preferred = base;
   }
@@ -116,8 +126,17 @@ export function resolveEditViewKey(
   newKey: string,
   requireFullMatch?: boolean,
   levelCheckDefs?: LevelCheckCondition[],
+  requirePrevFullMatch?: boolean,
+  prevLevelCheckDefs?: LevelCheckCondition[],
 ): { key: string; conflict: boolean } {
-  const resolved = resolveCreateViewKey(newKey, requireFullMatch, oldKey, levelCheckDefs);
+  const resolved = resolveCreateViewKey(
+    newKey,
+    requireFullMatch,
+    oldKey,
+    levelCheckDefs,
+    requirePrevFullMatch,
+    prevLevelCheckDefs,
+  );
   if (resolved.conflict) return resolved;
   return { key: newKey !== oldKey ? resolved.key : oldKey, conflict: false };
 }

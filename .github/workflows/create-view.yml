@@ -77,6 +77,14 @@ on:
         description: "When true, View only matches rows with a full 13/13 Level Check. When false, never require 13/13. Leave blank for legacy default."
         required: false
         type: string
+      prevLevelCheckDefs:
+        description: "Optional base64 JSON array of {key, subject, bandKeys} for Prev vs Prev-Prev days CPR (ppCPR vs prevCPR)"
+        required: false
+        type: string
+      requirePrevFullMatch:
+        description: "When true, View also requires Prev vs Prev-Prev days CPR to pass a full 13/13 Level Check (P-13/13 MATCH)."
+        required: false
+        type: string
 
 # contents: write — lets the auto-generated GITHUB_TOKEN push the commit.
 # actions: write — lets it also trigger deploy.yml via `gh workflow run`
@@ -126,6 +134,8 @@ jobs:
           LEVEL_CHECK_DEFS_B64: ${{ inputs.levelCheckDefs }}
           ATTACH_KEY: ${{ inputs.attachKey }}
           REQUIRE_FULL_MATCH: ${{ inputs.requireFullMatch }}
+          PREV_LEVEL_CHECK_DEFS_B64: ${{ inputs.prevLevelCheckDefs }}
+          REQUIRE_PREV_FULL_MATCH: ${{ inputs.requirePrevFullMatch }}
 
       - name: Commit and push
         run: |

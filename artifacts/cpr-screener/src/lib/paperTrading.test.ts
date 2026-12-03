@@ -3082,3 +3082,36 @@ test("matchesPriceBreakoutActive requires 2PHigh>2CPR, >PP-High, and >PDH togeth
     false,
   );
 });
+
+test("resolveCreateViewKey & workflow resolveViewKey parity for P-13/13 MATCH", () => {
+  const P = "TEST-P13-PARITY-R4";
+  withTestViews(
+    P,
+    [{ key: P, fm: true, lc: LC_A }],
+    () => {
+      const wfViews = [{ key: P, requireFullMatch: true, levelCheckDefs: LC_A }];
+      const appSame = resolveCreateViewKey(P, true, undefined, LC_A, false, undefined);
+      const wfSame = resolveViewKeyForWorkflow(P, {
+        requireFullMatch: true,
+        levelCheckDefs: LC_A,
+        requirePrevFullMatch: false,
+        prevLevelCheckDefs: undefined,
+        views: wfViews,
+      });
+      assert.equal(appSame.conflict, true);
+      assert.deepEqual(wfSame, appSame);
+
+      const appP13 = resolveCreateViewKey(P, true, undefined, LC_A, true, LC_B);
+      const wfP13 = resolveViewKeyForWorkflow(P, {
+        requireFullMatch: true,
+        levelCheckDefs: LC_A,
+        requirePrevFullMatch: true,
+        prevLevelCheckDefs: LC_B,
+        views: wfViews,
+      });
+      assert.equal(appP13.conflict, false);
+      assert.equal(appP13.key, `${P}-P13`);
+      assert.deepEqual(wfP13, appP13);
+    },
+  );
+});

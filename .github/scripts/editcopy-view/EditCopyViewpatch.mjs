@@ -201,6 +201,7 @@ const sourceKey = process.env.SOURCE_KEY;
 let newKey = process.env.NEW_KEY ?? sourceKey;
 const newLabel = process.env.NEW_LABEL;
 const levelCheckDefsB64 = process.env.LEVEL_CHECK_DEFS_B64;
+const prevLevelCheckDefsB64 = process.env.PREV_LEVEL_CHECK_DEFS_B64;
 const attachKey = process.env.ATTACH_KEY && process.env.ATTACH_KEY.trim() !== "" ? process.env.ATTACH_KEY : sourceKey;
 const viewsFilePath = process.env.VIEWS_FILE_PATH ?? process.env.BACKTEST_FILE_PATH ?? "artifacts/cpr-screener/src/lib/views.ts";
 const viewsSidebarFilePathEnv = process.env.VIEWS_SIDEBAR_FILE_PATH ?? "artifacts/cpr-screener/src/lib/ViewsSidebar.tsx";
@@ -215,6 +216,7 @@ const overrides = {
   todayCPRSize: process.env.TODAY_CPR_SIZE,
   gapBadge: process.env.GAP_BADGE,
   requireFullMatch: process.env.REQUIRE_FULL_MATCH,
+  requirePrevFullMatch: process.env.REQUIRE_PREV_FULL_MATCH,
 };
 
 if (!sourceKey || !newKey || !newLabel) {
@@ -244,6 +246,32 @@ if (levelCheckDefsB64 && levelCheckDefsB64.trim() !== "") {
     }
   } catch (err) {
     console.error(`Couldn't decode LEVEL_CHECK_DEFS_B64: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+let prevLevelCheckDefs = null;
+if (prevLevelCheckDefsB64 && prevLevelCheckDefsB64.trim() !== "") {
+  try {
+    const json = Buffer.from(prevLevelCheckDefsB64, "base64").toString("utf-8");
+    prevLevelCheckDefs = JSON.parse(json);
+    if (!Array.isArray(prevLevelCheckDefs)) {
+      throw new Error("Decoded prevLevelCheckDefs is not an array.");
+    }
+    for (const cond of prevLevelCheckDefs) {
+      if (
+        typeof cond !== "object" ||
+        cond === null ||
+        typeof cond.key !== "string" ||
+        (cond.subject !== "today" && cond.subject !== "previous") ||
+        !Array.isArray(cond.bandKeys) ||
+        cond.bandKeys.length !== 2
+      ) {
+        throw new Error(`Malformed prevLevelCheckDefs entry: ${JSON.stringify(cond)}`);
+      }
+    }
+  } catch (err) {
+    console.error(`Couldn't decode PREV_LEVEL_CHECK_DEFS_B64: ${err.message}`);
     process.exit(1);
   }
 }
@@ -287,9 +315,9 @@ if (!sourceObj) {
   throw new Error(`No ViewDef entry with key "${sourceKey}" found.`);
 }
 
-function readRequireFullMatch(obj) {
+function readBooleanProp(obj, propName) {
   try {
-    const p = typeof obj.getProperty === "function" ? obj.getProperty("requireFullMatch") : undefined;
+    const p = typeof obj.getProperty === "function" ? obj.getProperty(propName) : undefined;
     const init = p?.getInitializer?.();
     if (!init) return false;
     const t = init.getText?.() ?? "";
@@ -300,9 +328,10 @@ function readRequireFullMatch(obj) {
 }
 
 const wantFullMatch = String(process.env.REQUIRE_FULL_MATCH || "").toLowerCase() === "true";
+const wantPrevFullMatch = String(process.env.REQUIRE_PREV_FULL_MATCH || "").toLowerCase() === "true";
 
-function parseLevelCheckDefsFromObj(obj) {
-  const text = getInitializerText(obj, "levelCheckDefs");
+function parseLevelCheckDefsFromObj(obj, propName = "levelCheckDefs") {
+  const text = getInitializerText(obj, propName);
   if (!text || text === "undefined" || text === "null") return null;
   try {
     return JSON.parse(text);
@@ -318,13 +347,22 @@ const existingViews = allViewObjs
   .filter((el) => !(isEdit && el === sourceObj))
   .map((el) => ({
     key: getStringPropertyValue(el, "key"),
-    requireFullMatch: readRequireFullMatch(el),
-    levelCheckDefs: parseLevelCheckDefsFromObj(el),
+    requireFullMatch: readBooleanProp(el, "requireFullMatch"),
+    levelCheckDefs: parseLevelCheckDefsFromObj(el, "levelCheckDefs"),
+    requirePrevFullMatch: readBooleanProp(el, "requirePrevFullMatch"),
+    prevLevelCheckDefs: parseLevelCheckDefsFromObj(el, "prevLevelCheckDefs"),
   }));
+
+const effectivePrevDefsForResolve =
+  prevLevelCheckDefs !== null
+    ? prevLevelCheckDefs
+    : parseLevelCheckDefsFromObj(sourceObj, "prevLevelCheckDefs");
 
 const resolvedKey = resolveViewKey(newKey, {
   requireFullMatch: wantFullMatch,
   levelCheckDefs,
+  requirePrevFullMatch: wantPrevFullMatch,
+  prevLevelCheckDefs: effectivePrevDefsForResolve,
   views: existingViews,
 });
 if (resolvedKey.conflict) {
@@ -443,6 +481,26 @@ const requireFullMatchProperty =
       ? `\n    requireFullMatch: false,`
       : "";
 
+let prevLevelCheckDefsJson = null;
+if (prevLevelCheckDefs !== null) {
+  prevLevelCheckDefsJson = JSON.stringify(prevLevelCheckDefs, null, 2);
+} else {
+  const existingPrevText = getInitializerText(sourceObj, "prevLevelCheckDefs");
+  if (existingPrevText && existingPrevText !== "undefined" && existingPrevText !== "null") {
+    prevLevelCheckDefsJson = existingPrevText;
+  }
+}
+const prevLevelCheckDefsProperty = prevLevelCheckDefsJson
+  ? `\n    prevLevelCheckDefs: ${prevLevelCheckDefsJson},`
+  : "";
+const requirePrevFullMatchRaw = overrides.requirePrevFullMatch?.trim()?.toLowerCase();
+const requirePrevFullMatchProperty =
+  requirePrevFullMatchRaw === "true"
+    ? `\n    requirePrevFullMatch: true,`
+    : requirePrevFullMatchRaw === "false"
+      ? `\n    requirePrevFullMatch: false,`
+      : "";
+
 const newViewLiteral = `{
     key: "${escapeForDoubleQuotedString(newKey)}",
     label: "${escapeForDoubleQuotedString(newLabel)}",
@@ -456,7 +514,7 @@ const newViewLiteral = `{
     getEntry: ${getEntryText},
     stoplossLabel: "${escapeForDoubleQuotedString(stoplossLabel)}",
     getStoploss: ${getStoplossText},
-    levelCheckDefs: ${levelCheckDefsJson},${requireFullMatchProperty}
+    levelCheckDefs: ${levelCheckDefsJson},${requireFullMatchProperty}${prevLevelCheckDefsProperty}${requirePrevFullMatchProperty}
   }`;
 
 const topCat = resolveTopLevelCategoryKey(allViewObjs, effectiveAttachKey);

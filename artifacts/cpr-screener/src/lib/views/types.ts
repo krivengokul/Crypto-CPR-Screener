@@ -50,6 +50,13 @@ export interface ViewDef {
    * Copy/Create Views with a conditionKey redirect still require 13/13.
    */
   requireFullMatch?: boolean;
+  /** Prev vs Prev-Prev days CPR (ppCPR vs prevCPR) Level Check conditions. */
+  prevLevelCheckDefs?: LevelCheckCondition[];
+  /**
+   * When true, this View also requires Prev vs Prev-Prev days CPR to score a
+   * full 13/13 match against prevLevelCheckDefs (`P-13/13 MATCH`).
+   */
+  requirePrevFullMatch?: boolean;
 }
 
 export interface ViewTreeNode {

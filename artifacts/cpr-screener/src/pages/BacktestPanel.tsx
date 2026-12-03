@@ -27,6 +27,7 @@ import {
   resolveCreateViewKey,
   deriveLevelCheckDefs,
   levelCheckFullyMatches,
+  prevLevelCheckFullyMatches,
   findTightestAdjacentBand,
   evaluateBacktestViewOutcome,
   getAttachPointOptions,
@@ -309,7 +310,10 @@ export function matchingViewDef(raw: CPRResult, selectedKey: string): ViewDef | 
   // View (whose conditionKey just redirects to its parent pattern) matched
   // every row under that pattern and its name showed on all of them.
   const full = candidates.find(
-    (view) => conditionMatches(view) && levelCheckFullyMatches(raw, view.levelCheckDefs)
+    (view) =>
+      conditionMatches(view) &&
+      levelCheckFullyMatches(raw, view.levelCheckDefs) &&
+      prevLevelCheckFullyMatches(raw, view.prevLevelCheckDefs)
   );
   if (full) return full;
 
@@ -321,12 +325,12 @@ export function matchingViewDef(raw: CPRResult, selectedKey: string): ViewDef | 
   // Only Views with their OWN condition and no conditionKey redirect are
   // eligible — Copy Views redirect to their parent pattern, so their
   // condition matches every row under it and they'd flood the column again.
-  // Views with requireFullMatch=true never appear here: only genuine 13/13
-  // (Pass 1) can surface them.
+  // Views with requireFullMatch=true or requirePrevFullMatch=true never
+  // appear here: only genuine 13/13 (Pass 1) can surface them.
   let best: ViewDef | null = null;
   let bestCount = -1;
   for (const view of candidates) {
-    if (view.requireFullMatch === true) continue;
+    if (view.requireFullMatch === true || view.requirePrevFullMatch === true) continue;
     if (view.conditionKey || !view.condition || !view.levelCheckDefs?.length) continue;
     if (!conditionMatches(view)) continue;
     const summary = getCachedLadderMatchSummary(raw, view.levelCheckDefs);
@@ -836,12 +840,75 @@ function targetFromLabel(label: string | undefined, direction: "Up" | "Down" | u
  * entry, including across category arrays) — see applyCopyViewPatch's
  * `if (isEdit)` branch there.
  */
+function encodeBase64Json(value: unknown): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  let binary = "";
+  bytes.forEach((b) => (binary += String.fromCharCode(b)));
+  return btoa(binary);
+}
+
+function MatchCheckboxes({
+  requireFullMatch,
+  onRequireFullMatchChange,
+  requirePrevFullMatch,
+  onRequirePrevFullMatchChange,
+  hasPrevPrevCPR,
+  disabled,
+  fullMatchTitle = "When ticked, this View only matches / fires when the row has a full 13/13 Level Check match.",
+}: {
+  requireFullMatch: boolean;
+  onRequireFullMatchChange: (checked: boolean) => void;
+  requirePrevFullMatch: boolean;
+  onRequirePrevFullMatchChange: (checked: boolean) => void;
+  hasPrevPrevCPR: boolean;
+  disabled: boolean;
+  fullMatchTitle?: string;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label
+        className="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none"
+        title={fullMatchTitle}
+      >
+        <input
+          type="checkbox"
+          checked={requireFullMatch}
+          onChange={(e) => onRequireFullMatchChange(e.target.checked)}
+          disabled={disabled}
+          className="h-3.5 w-3.5 rounded border-cyan-500/40 accent-cyan-500"
+        />
+        <span>13/13 MATCH</span>
+      </label>
+      <label
+        className={`flex items-center gap-1.5 text-[11px] text-muted-foreground select-none ${
+          hasPrevPrevCPR ? "cursor-pointer" : "opacity-50 cursor-not-allowed"
+        }`}
+        title={
+          hasPrevPrevCPR
+            ? "When ticked, this View also checks Prev vs Prev Prev days CPR for a full 13/13 Level Check match."
+            : "Prev Prev day CPR (ppCPR) is not available on this row."
+        }
+      >
+        <input
+          type="checkbox"
+          checked={requirePrevFullMatch}
+          onChange={(e) => onRequirePrevFullMatchChange(e.target.checked)}
+          disabled={disabled || !hasPrevPrevCPR}
+          className="h-3.5 w-3.5 rounded border-cyan-500/40 accent-cyan-500"
+        />
+        <span>P-13/13 MATCH</span>
+      </label>
+    </div>
+  );
+}
+
 function CopyViewControl({
   sourceKey,
   sourceLabel,
   prevCPR,
   todayCPR,
-  sourceConditions,
+  ppCPR,
+  sourceConditions: _sourceConditions,
   initialOpen = false,
   rowCandleCheck,
   rowGapBadge,
@@ -852,6 +919,7 @@ function CopyViewControl({
   sourceLabel: string;
   prevCPR: CPRLevels;
   todayCPR: CPRLevels;
+  ppCPR?: CPRLevels | null;
   sourceConditions?: LevelCheckCondition[];
   initialOpen?: boolean;
   /** Selected symbol's PP+P candle check; wins over the source View's when non-empty. */
@@ -891,6 +959,9 @@ function CopyViewControl({
   const [todayCPRSize, setTodayCPRSize] = useState(initialTodayCPRSize);
   const [gapBadge, setGapBadge] = useState(initialGapBadge);
   const [requireFullMatch, setRequireFullMatch] = useState(() => sourceView?.requireFullMatch === true);
+  const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(
+    () => sourceView?.requirePrevFullMatch === true && !!ppCPR
+  );
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
@@ -925,6 +996,7 @@ function CopyViewControl({
     setTodayCPRSize(initialTodayCPRSize);
     setGapBadge(initialGapBadge);
     setRequireFullMatch(sourceView?.requireFullMatch === true);
+    setRequirePrevFullMatch(sourceView?.requirePrevFullMatch === true && !!ppCPR);
     setError("");
     setCommand(null);
     setCreatedKey(null);
@@ -959,6 +1031,14 @@ function CopyViewControl({
       const trimmedPrevSize = prevCPRSize.trim();
       const trimmedTodaySize = todayCPRSize.trim();
 
+      if (requirePrevFullMatch && !ppCPR) {
+        setError("Prev Prev day CPR (ppCPR) is unavailable for this symbol.");
+        return;
+      }
+      const prevDerived = requirePrevFullMatch && ppCPR
+        ? deriveLevelCheckDefsForSymbol(sourceView?.prevLevelCheckDefs, ppCPR, prevCPR)
+        : undefined;
+
       // Validate and resolve the key against existing VIEWS without mutating
       // the in-memory VIEWS array.
       const result = copyBacktestView(sourceKey, viewKey, trimmedLabel, attachKey, derived, requireFullMatch, {
@@ -970,6 +1050,8 @@ function CopyViewControl({
         candleCheck: trimmedCandleCheck,
         prevCPRSize: trimmedPrevSize || undefined,
         todayCPRSize: trimmedTodaySize || undefined,
+        prevLevelCheckDefs: prevDerived,
+        requirePrevFullMatch,
       });
       if (!result.ok) {
         setError(
@@ -1010,9 +1092,9 @@ function CopyViewControl({
         ...(trimmedPrevSize ? ["-f prevCPRSize=" + q(trimmedPrevSize)] : []),
         ...(trimmedTodaySize ? ["-f todayCPRSize=" + q(trimmedTodaySize)] : []),
         "-f requireFullMatch=" + (requireFullMatch ? "true" : "false"),
-        "-f levelCheckDefs=" + btoa(
-          Array.from(new TextEncoder().encode(JSON.stringify(derived)), (b) => String.fromCharCode(b)).join("")
-        ),
+        "-f levelCheckDefs=" + encodeBase64Json(derived),
+        ...(requirePrevFullMatch ? ["-f requirePrevFullMatch=true"] : ["-f requirePrevFullMatch=false"]),
+        ...(prevDerived ? ["-f prevLevelCheckDefs=" + encodeBase64Json(prevDerived)] : []),
       ];
       setCommand(commandParts.join(" "));
       setCreatedKey(finalKey);
@@ -1218,20 +1300,15 @@ function CopyViewControl({
           </button>
         </div>
       )}
-      <div className="flex items-center justify-between gap-1.5 pt-0.5">
-        <label
-          className="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none"
-          title="When ticked, this View only matches / fires when the row has a full 13/13 Level Check match."
-        >
-          <input
-            type="checkbox"
-            checked={requireFullMatch}
-            onChange={(e) => setRequireFullMatch(e.target.checked)}
-            disabled={!!command}
-            className="h-3.5 w-3.5 rounded border-cyan-500/40 accent-cyan-500"
-          />
-          <span>13/13 MATCH</span>
-        </label>
+      <div className="flex items-end justify-between gap-1.5 pt-0.5">
+        <MatchCheckboxes
+          requireFullMatch={requireFullMatch}
+          onRequireFullMatchChange={setRequireFullMatch}
+          requirePrevFullMatch={requirePrevFullMatch}
+          onRequirePrevFullMatchChange={setRequirePrevFullMatch}
+          hasPrevPrevCPR={!!ppCPR}
+          disabled={!!command}
+        />
         <div className="flex justify-end gap-1.5">
           <button
             type="button"
@@ -1263,16 +1340,16 @@ function EditViewControl({
   activeTarget,
   prevCPR,
   todayCPR,
+  ppCPR,
   initialOpen = false,
   rowCandleCheck,
   rowGapBadge,
   onClose,
-  onUpdated,
-  onSaved,
 }: {
   activeTarget: ViewDef;
   prevCPR: CPRLevels;
   todayCPR: CPRLevels;
+  ppCPR?: CPRLevels | null;
   initialOpen?: boolean;
   /** Selected symbol's PP+P candle check; wins over the View's stored one when non-empty. */
   rowCandleCheck?: string;
@@ -1332,6 +1409,9 @@ function EditViewControl({
   const [gapBadge, setGapBadge] = useState(() => rowGapBadge?.trim() || (parsedKey.gapBadge ?? ""));
   // 13/13 MATCH: when ticked, View only fires for rows with a full Level Check match.
   const [requireFullMatch, setRequireFullMatch] = useState(() => activeTarget.requireFullMatch === true);
+  const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(
+    () => activeTarget.requirePrevFullMatch === true && !!ppCPR
+  );
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -1378,6 +1458,7 @@ function EditViewControl({
     setTodayCPRSize(normalizeCPRSizeKey(activeTarget.todayCPRSize ?? parsedKey.todayCPRSize) ?? "");
     setGapBadge(rowGapBadge?.trim() || (parsedKey.gapBadge ?? ""));
     setRequireFullMatch(activeTarget.requireFullMatch === true);
+    setRequirePrevFullMatch(activeTarget.requirePrevFullMatch === true && !!ppCPR);
     setError("");
     setCommand(null);
     setCopied(false);
@@ -1414,6 +1495,24 @@ function EditViewControl({
     const trimmedPrevSize = prevCPRSize.trim();
     const trimmedTodaySize = todayCPRSize.trim();
 
+    if (requirePrevFullMatch && !ppCPR) {
+      setError("Prev Prev day CPR (ppCPR) is unavailable for this symbol.");
+      return;
+    }
+    let prevDerived: LevelCheckCondition[] | undefined;
+    if (requirePrevFullMatch && ppCPR) {
+      try {
+        prevDerived = deriveLevelCheckDefsForSymbol(activeTarget.prevLevelCheckDefs, ppCPR, prevCPR);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? `Couldn't derive P-13/13 conditions for this symbol: ${err.message}`
+            : "Couldn't derive P-13/13 conditions for this symbol."
+        );
+        return;
+      }
+    }
+
     const res = editBacktestView(
       activeTarget.key,
       viewKey,
@@ -1429,6 +1528,8 @@ function EditViewControl({
       requireFullMatch,
       trimmedPrevSize || undefined,
       trimmedTodaySize || undefined,
+      prevDerived,
+      requirePrevFullMatch,
     );
 
     if (!res.ok) {
@@ -1447,15 +1548,12 @@ function EditViewControl({
       );
       return;
     }
-    const json = JSON.stringify(derived);
-    const jsonBytes = new TextEncoder().encode(json);
-    let binary = "";
-    jsonBytes.forEach((b) => (binary += String.fromCharCode(b)));
-    const b64 = btoa(binary);
+    const b64 = encodeBase64Json(derived);
+    const prevB64 = prevDerived ? encodeBase64Json(prevDerived) : "";
 
     const q = (s: string) => `"${s.replace(/"/g, "")}"`;
     const finalKey = res.updated?.key ?? viewKey;
-    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}`;
+    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
     setCommand(cmd);
   }
 
@@ -1661,20 +1759,16 @@ function EditViewControl({
           </button>
         </div>
       )}
-      <div className="flex items-center justify-between gap-1.5 pt-0.5">
-        <label
-          className="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none"
-          title="When ticked, this View only matches / fires when the row has a full 13/13 Level Check match. Unticked: View fires on its pattern condition alone."
-        >
-          <input
-            type="checkbox"
-            checked={requireFullMatch}
-            onChange={(e) => setRequireFullMatch(e.target.checked)}
-            disabled={!!command}
-            className="h-3.5 w-3.5 rounded border-cyan-500/40 accent-cyan-500"
-          />
-          <span>13/13 MATCH</span>
-        </label>
+      <div className="flex items-end justify-between gap-1.5 pt-0.5">
+        <MatchCheckboxes
+          requireFullMatch={requireFullMatch}
+          onRequireFullMatchChange={setRequireFullMatch}
+          requirePrevFullMatch={requirePrevFullMatch}
+          onRequirePrevFullMatchChange={setRequirePrevFullMatch}
+          hasPrevPrevCPR={!!ppCPR}
+          disabled={!!command}
+          fullMatchTitle="When ticked, this View only matches / fires when the row has a full 13/13 Level Check match. Unticked: View fires on its pattern condition alone."
+        />
         <div className="flex justify-end gap-1.5">
           <button
             type="button"
@@ -1705,8 +1799,9 @@ function ViewActionsRow({
   activeTarget,
   prevCPR,
   todayCPR,
-  activeLevelCheckDefs,
-  isFullMatch,
+  ppCPR,
+  activeLevelCheckDefs: _activeLevelCheckDefs,
+  isFullMatch: _isFullMatch,
   rowCandleCheck,
   rowGapBadge,
   onCopied,
@@ -1716,6 +1811,7 @@ function ViewActionsRow({
   activeTarget: ViewDef;
   prevCPR: CPRLevels;
   todayCPR: CPRLevels;
+  ppCPR?: CPRLevels | null;
   activeLevelCheckDefs?: LevelCheckCondition[];
   isFullMatch?: boolean;
   /** PP+P candle check of the SELECTED symbol's row (candleCheckFromRow) — prefills Edit/Copy dropdowns like Create View. */
@@ -1734,6 +1830,7 @@ function ViewActionsRow({
         activeTarget={activeTarget}
         prevCPR={prevCPR}
         todayCPR={todayCPR}
+        ppCPR={ppCPR}
         initialOpen={true}
         rowCandleCheck={rowCandleCheck}
         rowGapBadge={rowGapBadge}
@@ -1751,6 +1848,7 @@ function ViewActionsRow({
         sourceLabel={activeTarget.label}
         prevCPR={prevCPR}
         todayCPR={todayCPR}
+        ppCPR={ppCPR}
         sourceConditions={undefined}
         initialOpen={true}
         rowCandleCheck={rowCandleCheck}
@@ -1797,6 +1895,14 @@ function ViewActionsRow({
       >
         13/13 MATCH: {activeTarget.requireFullMatch ? "ON" : "OFF"}
       </span>
+      {activeTarget.requirePrevFullMatch && (
+        <span
+          className="inline-flex items-center rounded border border-cyan-500/40 bg-cyan-500/10 px-1 py-0.5 text-[9px] leading-tight font-medium text-cyan-300"
+          title="This View also requires Prev vs Prev Prev days CPR to pass a full 13/13 Level Check"
+        >
+          P-13/13 MATCH: ON
+        </span>
+      )}
     </div>
   );
 }
@@ -1806,11 +1912,12 @@ function CreateViewControl({
   patternLabel,
   prevCPR,
   todayCPR,
+  ppCPR,
   existingGapBadge,
   existingCandleCheck,
   genericSetup = false,
   rowSetupDefaults,
-  setupLabel,
+  setupLabel: _setupLabel,
   initialDirection = "Up",
   initialPrevCPRSize = "",
   initialTodayCPRSize = "",
@@ -1821,6 +1928,7 @@ function CreateViewControl({
   patternLabel: string;
   prevCPR: CPRLevels;
   todayCPR: CPRLevels;
+  ppCPR?: CPRLevels | null;
   /** Create from a row's generic category + exact level signature, not a named pattern. */
   genericSetup?: boolean;
   /** Prefill row-derived direction, sizes, and the exact level signature for any row-created View. */
@@ -1891,6 +1999,7 @@ function CreateViewControl({
     );
   }, [open, existingCandleCheck, existingGapBadge]);
   const [requireFullMatch, setRequireFullMatch] = useState(false);
+  const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(false);
   // Whether the person has typed into the View name box yet — until they
   // do, it tracks effectivePattern below so switching the attach point
   // off a TOP 15 bucket doesn't leave "top15gainers" sitting in the name
@@ -1984,6 +2093,7 @@ function CreateViewControl({
     setCopied(false);
     setOptionsReady(false);
     setRequireFullMatch(useRowDefaults);
+    setRequirePrevFullMatch(false);
     setOpen(true);
   }
 
@@ -1998,6 +2108,15 @@ function CreateViewControl({
     const trimmedCandleCheck = candleCheck.trim();
     const trimmedPrevSize = prevCPRSize.trim();
     const trimmedTodaySize = todayCPRSize.trim();
+
+    if (requirePrevFullMatch && !ppCPR) {
+      setError("Prev Prev day CPR (ppCPR) is unavailable for this symbol.");
+      return;
+    }
+    const prevDerived =
+      requirePrevFullMatch && ppCPR
+        ? deriveLevelCheckDefs({ prevCPR: ppCPR, todayCPR: prevCPR } as unknown as CPRResult)
+        : undefined;
 
     const result = createBacktestView(
       effectivePattern.key,
@@ -2014,6 +2133,8 @@ function CreateViewControl({
       requireFullMatch,
       trimmedPrevSize || undefined,
       trimmedTodaySize || undefined,
+      prevDerived,
+      requirePrevFullMatch,
     );
     if (!result.ok) {
       setError(
@@ -2039,15 +2160,12 @@ function CreateViewControl({
     // delimiters; JSON's own " characters collide with double-quote
     // wrapping, so the payload goes through as base64 instead).
     const q = (s: string) => `"${s.replace(/"/g, "")}"`;
-    const json = JSON.stringify(derived);
-    const jsonBytes = new TextEncoder().encode(json);
-    let binary = "";
-    jsonBytes.forEach((b) => (binary += String.fromCharCode(b)));
-    const b64 = btoa(binary);
+    const b64 = encodeBase64Json(derived);
+    const prevB64 = prevDerived ? encodeBase64Json(prevDerived) : "";
 
     const finalKey = result.created?.key ?? viewKey;
     setCommand(
-      `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}`
+      `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${requirePrevFullMatch ? " -f requirePrevFullMatch=true" : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`
     );
     setCreatedKey(finalKey);
   }
@@ -2278,20 +2396,16 @@ function CreateViewControl({
           </button>
         </div>
       )}
-      <div className="flex items-center justify-between gap-1.5 pt-0.5">
-        <label
-          className="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none"
-          title="When ticked, this View only matches / fires when the row has a full 13/13 Level Check match. Not editable."
-        >
-          <input
-            type="checkbox"
-            checked={requireFullMatch}
-            onChange={(e) => setRequireFullMatch(e.target.checked)}
-            disabled={!!command}
-            className="h-3.5 w-3.5 rounded border-cyan-500/40 accent-cyan-500"
-          />
-          <span>13/13 MATCH</span>
-        </label>
+      <div className="flex items-end justify-between gap-1.5 pt-0.5">
+        <MatchCheckboxes
+          requireFullMatch={requireFullMatch}
+          onRequireFullMatchChange={setRequireFullMatch}
+          requirePrevFullMatch={requirePrevFullMatch}
+          onRequirePrevFullMatchChange={setRequirePrevFullMatch}
+          hasPrevPrevCPR={!!ppCPR}
+          disabled={!!command}
+          fullMatchTitle="When ticked, this View only matches / fires when the row has a full 13/13 Level Check match. Not editable."
+        />
         <div className="flex justify-end gap-1.5">
           <button
             type="button"
@@ -3070,13 +3184,14 @@ export default function BacktestPanel() {
   }, [rows, rowViewDefByRow, activeLevelCheckDefs]);
 
   const renderAllRowViewActions = (
-    row: Pick<BacktestRow, "source" | "symbol" | "entryDate" | "prevCPR" | "todayCPR">,
+    row: Pick<BacktestRow, "source" | "symbol" | "entryDate" | "prevCPR" | "todayCPR" | "raw">,
     view: ViewDef,
   ) => (
     <ViewActionsRow
       activeTarget={view}
       prevCPR={row.prevCPR}
       todayCPR={row.todayCPR}
+      ppCPR={row.raw.ppCPR}
       activeLevelCheckDefs={view.levelCheckDefs}
       isFullMatch={
         getLadderMatchSummary(row.prevCPR, row.todayCPR, view.levelCheckDefs).fullMatch
@@ -3728,6 +3843,13 @@ export default function BacktestPanel() {
             <span className={activeTarget.requireFullMatch ? "text-cyan-400 font-medium" : "text-foreground font-medium"}>
               {activeTarget.requireFullMatch ? "ON" : "OFF"}
             </span>
+            {activeTarget.requirePrevFullMatch && (
+              <>
+                {" · "}
+                P-13/13 MATCH:{" "}
+                <span className="text-cyan-400 font-medium">ON</span>
+              </>
+            )}
           </div>
           <div>
             ({activeTarget.direction === "Up" || (activeTarget.direction as string) === "bullish"
@@ -4043,6 +4165,7 @@ export default function BacktestPanel() {
                                 rowGapBadge={computeGapBadge(r.raw)}
                                 prevCPR={r.prevCPR}
                                 todayCPR={r.todayCPR}
+                                ppCPR={r.raw.ppCPR}
                                 activeLevelCheckDefs={activeLevelCheckDefs}
                               />
                             ) : isAllViews ? (
@@ -4061,6 +4184,7 @@ export default function BacktestPanel() {
                                     patternLabel={rowPattern.label}
                                     prevCPR={r.prevCPR}
                                     todayCPR={r.todayCPR}
+                                    ppCPR={r.raw.ppCPR}
                                     existingGapBadge={computeGapBadge(r.raw)}
                                     existingCandleCheck={candleCheckFromRow(r.raw)}
                                   />
@@ -4403,6 +4527,7 @@ export default function BacktestPanel() {
                               rowGapBadge={computeGapBadge(r.raw)}
                               prevCPR={r.prevCPR}
                               todayCPR={r.todayCPR}
+                              ppCPR={r.raw.ppCPR}
                               activeLevelCheckDefs={activeLevelCheckDefs}
                               isFullMatch={ladderByRow.get(r)?.fullMatch}
                             />
@@ -4413,6 +4538,7 @@ export default function BacktestPanel() {
                               rowGapBadge={computeGapBadge(r.raw)}
                               prevCPR={r.prevCPR}
                               todayCPR={r.todayCPR}
+                              ppCPR={r.raw.ppCPR}
                               activeLevelCheckDefs={rowViewDefByRow.get(r)?.levelCheckDefs}
                               isFullMatch={ladderByRow.get(r)?.fullMatch}
                             />
@@ -4427,6 +4553,7 @@ export default function BacktestPanel() {
                                   patternLabel={rowPattern.label}
                                   prevCPR={r.prevCPR}
                                   todayCPR={r.todayCPR}
+                                  ppCPR={r.raw.ppCPR}
                                   existingGapBadge={computeGapBadge(r.raw)}
                                   existingCandleCheck={candleCheckFromRow(r.raw)}
                                   rowSetupDefaults

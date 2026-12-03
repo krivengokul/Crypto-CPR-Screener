@@ -118,13 +118,13 @@ export const TARGET_OPTIONS = [
 ];
 
 /**
- * Strip trailing disambiguation suffixes (-13, -ANY, -LC\d+) from a View key
+ * Strip trailing disambiguation suffixes (-13, -ANY, -P13, -PANY, -LC\d+) from a View key
  * to get the underlying composed structural key (e.g. entry-candleCheck-pattern-gap-target).
  */
 export function stripDisambiguationSuffixes(key: string): string {
   let prev = (key || "").trim();
   while (true) {
-    const next = prev.replace(/-(?:13|ANY|LC\d+)$/, "");
+    const next = prev.replace(/-(?:13|ANY|P13|PANY|LC\d+)$/, "");
     if (next === prev) break;
     prev = next;
   }

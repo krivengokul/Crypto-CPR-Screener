@@ -283,6 +283,22 @@ export function levelCheckFullyMatches(r: CPRResult, conditions: LevelCheckCondi
 }
 
 /**
+ * Prev vs Prev-Prev days CPR (ppCPR vs prevCPR) full 13/13 Level Check.
+ * Reuses levelCheckFullyMatches with prevCPR acting as "today" and ppCPR as "previous".
+ */
+export function prevLevelCheckFullyMatches(
+  r: CPRResult,
+  conditions: LevelCheckCondition[] | undefined,
+): boolean {
+  if (!conditions || conditions.length === 0) return true;
+  if (!r.ppCPR) return false;
+  return levelCheckFullyMatches(
+    { ...r, todayCPR: r.prevCPR, prevCPR: r.ppCPR } as CPRResult,
+    conditions,
+  );
+}
+
+/**
  * Derives all 13 LevelCheckCondition rows for a View from a single real
  * reconstructed CPRResult (e.g. whatever's currently on screen in the SR
  * Ladder panel when "Create View" is clicked) — see the algorithm
@@ -356,6 +372,12 @@ export function deriveLevelCheckDefs(r: CPRResult): LevelCheckCondition[] {
   }
 
   return defs;
+}
+
+/** Derive 13 Level Check conditions for Prev vs Prev-Prev days CPR (ppCPR vs prevCPR). */
+export function derivePrevLevelCheckDefs(r: CPRResult): LevelCheckCondition[] {
+  if (!r.ppCPR) return [];
+  return deriveLevelCheckDefs({ ...r, todayCPR: r.prevCPR, prevCPR: r.ppCPR } as CPRResult);
 }
 
 export interface CopyViewResult {
@@ -432,6 +454,8 @@ export interface CopyViewOverrides {
   candleCheck?: string;
   prevCPRSize?: string;
   todayCPRSize?: string;
+  prevLevelCheckDefs?: LevelCheckCondition[];
+  requirePrevFullMatch?: boolean;
 }
 
 /** Validate shared View ingredients without mutating the registry. */
@@ -509,16 +533,32 @@ export function copyBacktestView(
   requireFullMatch?: boolean,
   overrides?: CopyViewOverrides,
 ): CopyViewResult {
-  const resolved = resolveCreateViewKey(newKey, requireFullMatch, undefined, levelCheckDefs);
-  if (resolved.conflict) {
-    return { ok: false, reason: "duplicate-key" };
-  }
-  newKey = resolved.key;
-
   const sourceView = getView(sourceKey);
   if (!sourceView) {
     return { ok: false, reason: "source-not-found" };
   }
+
+  const effectiveReqPrevFull =
+    overrides?.requirePrevFullMatch !== undefined
+      ? overrides.requirePrevFullMatch
+      : sourceView.requirePrevFullMatch;
+  const rawPrevLevelChecks = overrides?.prevLevelCheckDefs ?? sourceView.prevLevelCheckDefs;
+  const clonedPrevLevelChecks: LevelCheckCondition[] | undefined = rawPrevLevelChecks
+    ? rawPrevLevelChecks.map(d => ({ ...d, bandKeys: [d.bandKeys[0], d.bandKeys[1]] }))
+    : undefined;
+
+  const resolved = resolveCreateViewKey(
+    newKey,
+    requireFullMatch,
+    undefined,
+    levelCheckDefs,
+    effectiveReqPrevFull,
+    clonedPrevLevelChecks,
+  );
+  if (resolved.conflict) {
+    return { ok: false, reason: "duplicate-key" };
+  }
+  newKey = resolved.key;
 
   const resolvedParentKey = attachKey ?? sourceView.parentKey ?? sourceKey;
   const conditionKey = sourceView.conditionKey ?? sourceView.key;
@@ -576,6 +616,8 @@ export function copyBacktestView(
       todayCPRSize: validated.trimmedTodayCPRSize || undefined,
       requireFullMatch:
         requireFullMatch !== undefined ? requireFullMatch : sourceView.requireFullMatch,
+      prevLevelCheckDefs: clonedPrevLevelChecks,
+      requirePrevFullMatch: effectiveReqPrevFull,
       ...(filterCondition
         ? { condition: filterCondition, standalone: true as const }
         : { conditionKey: patternKey }),
@@ -593,6 +635,8 @@ export function copyBacktestView(
     levelCheckDefs: clonedLevelChecks,
     requireFullMatch:
       requireFullMatch !== undefined ? requireFullMatch : sourceView.requireFullMatch,
+    prevLevelCheckDefs: clonedPrevLevelChecks,
+    requirePrevFullMatch: effectiveReqPrevFull,
   };
 
   // Do not mutate VIEWS in memory — Views are only live after the backend workflow commits & reloads.
@@ -741,10 +785,23 @@ export function editBacktestView(
   requireFullMatch?: boolean,
   prevCPRSize?: string,
   todayCPRSize?: string,
+  prevLevelCheckDefs?: LevelCheckCondition[],
+  requirePrevFullMatch?: boolean,
 ): { ok: boolean; reason?: string; updated?: ViewDef } {
   const idx = VIEWS.findIndex((v) => v.key === oldKey);
   if (idx === -1) return { ok: false, reason: "pattern-not-found" };
-  const resolved = resolveEditViewKey(oldKey, newKey, requireFullMatch, levelCheckDefs);
+  const old = VIEWS[idx];
+  const nextPrevFullMatch =
+    requirePrevFullMatch === true ? true : requirePrevFullMatch === false ? false : old.requirePrevFullMatch;
+  const nextPrevLevelCheckDefs = prevLevelCheckDefs ?? old.prevLevelCheckDefs;
+  const resolved = resolveEditViewKey(
+    oldKey,
+    newKey,
+    requireFullMatch,
+    levelCheckDefs,
+    nextPrevFullMatch,
+    nextPrevLevelCheckDefs,
+  );
   if (resolved.conflict) {
     return { ok: false, reason: "duplicate-key" };
   }
@@ -762,7 +819,6 @@ export function editBacktestView(
   });
   if (!validated.ok) return { ok: false, reason: validated.reason };
 
-  const old = VIEWS[idx];
   const patternKey =
     (attachKey && attachKey.trim()) ||
     old.parentKey ||
@@ -804,6 +860,8 @@ export function editBacktestView(
     todayCPRSize: validated.trimmedTodayCPRSize || undefined,
     requireFullMatch:
       requireFullMatch === true ? true : requireFullMatch === false ? false : old.requireFullMatch,
+    prevLevelCheckDefs: nextPrevLevelCheckDefs,
+    requirePrevFullMatch: nextPrevFullMatch,
     ...(filterCondition
       ? { condition: filterCondition, standalone: true as const }
       : { conditionKey: patternKey }),
@@ -827,8 +885,17 @@ export function createBacktestView(
   requireFullMatch?: boolean,
   prevCPRSize?: string,
   todayCPRSize?: string,
+  prevLevelCheckDefs?: LevelCheckCondition[],
+  requirePrevFullMatch?: boolean,
 ): CreateViewResult {
-  const resolved = resolveCreateViewKey(newKey, requireFullMatch, undefined, levelCheckDefs);
+  const resolved = resolveCreateViewKey(
+    newKey,
+    requireFullMatch,
+    undefined,
+    levelCheckDefs,
+    requirePrevFullMatch,
+    prevLevelCheckDefs,
+  );
   if (resolved.conflict) {
     return { ok: false, reason: "duplicate-key" };
   }
@@ -874,6 +941,10 @@ export function createBacktestView(
     prevCPRSize: validated.trimmedPrevCPRSize || undefined,
     todayCPRSize: validated.trimmedTodayCPRSize || undefined,
     requireFullMatch: requireFullMatch === true ? true : undefined,
+    prevLevelCheckDefs: prevLevelCheckDefs
+      ? prevLevelCheckDefs.map(d => ({ ...d, bandKeys: [d.bandKeys[0], d.bandKeys[1]] }))
+      : undefined,
+    requirePrevFullMatch: requirePrevFullMatch === true ? true : undefined,
     ...(filterCondition
       ? { condition: filterCondition, standalone: true }
       : { conditionKey: patternKey }),
@@ -1702,6 +1773,9 @@ export async function backtestSymbolOnDate(
   // shows each row's own N/13 in the Ladder Check column.
   if (target.requireFullMatch === true) {
     if (!levelCheckFullyMatches(result, target.levelCheckDefs)) return null;
+  }
+  if (target.requirePrevFullMatch === true) {
+    if (!prevLevelCheckFullyMatches(result, target.prevLevelCheckDefs)) return null;
   }
 
   // Badges for matched rows only (skip if already populated for candleCheck).

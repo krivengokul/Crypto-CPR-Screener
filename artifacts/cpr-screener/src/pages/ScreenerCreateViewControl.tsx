@@ -144,6 +144,9 @@ export default function ScreenerCreateViewControl({
   const [requireFullMatch, setRequireFullMatch] = useState(
     editingView ? editingView.requireFullMatch === true : (!!row.prevCPR && !!row.todayCPR),
   );
+  const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(
+    editingView ? editingView.requirePrevFullMatch === true && !!row.ppCPR : false,
+  );
   const [error, setError] = useState("");
   const [command, setCommand] = useState("");
   const [copied, setCopied] = useState(false);
@@ -151,6 +154,10 @@ export default function ScreenerCreateViewControl({
   const levelCheckDefs =
     row.prevCPR && row.todayCPR
       ? deriveLevelCheckDefs({ prevCPR: row.prevCPR, todayCPR: row.todayCPR } as CPRResult)
+      : [];
+  const prevLevelCheckDefs =
+    requirePrevFullMatch && row.ppCPR && row.prevCPR
+      ? deriveLevelCheckDefs({ prevCPR: row.ppCPR, todayCPR: row.prevCPR } as CPRResult)
       : [];
   const joinedSize = joinCPRSize(prevSize, todaySize);
   const viewKey = [
@@ -203,6 +210,9 @@ export default function ScreenerCreateViewControl({
         ? editingView.requireFullMatch === true
         : (!!row.prevCPR && !!row.todayCPR),
     );
+    setRequirePrevFullMatch(
+      editingView ? editingView.requirePrevFullMatch === true && !!row.ppCPR : false,
+    );
     setError("");
     setCommand("");
     setOpen(true);
@@ -231,6 +241,11 @@ export default function ScreenerCreateViewControl({
                   : `Could not ${editingView ? "edit" : "create"} a View from this row.`,
       );
     };
+    if (requirePrevFullMatch && !row.ppCPR) {
+      setError("Prev Prev day CPR (ppCPR) is unavailable on this row.");
+      return;
+    }
+    const prevDefsPayload = requirePrevFullMatch ? prevLevelCheckDefs : undefined;
     if (editingView) {
       const result = editBacktestView(
           editingView.key,
@@ -247,6 +262,8 @@ export default function ScreenerCreateViewControl({
           requireFullMatch,
           prevSize || undefined,
           todaySize || undefined,
+          prevDefsPayload,
+          requirePrevFullMatch,
       );
       if (!result.ok) {
         showSaveError(result.reason);
@@ -269,6 +286,8 @@ export default function ScreenerCreateViewControl({
           requireFullMatch,
           prevSize || undefined,
           todaySize || undefined,
+          prevDefsPayload,
+          requirePrevFullMatch,
       );
       if (!result.ok) {
         showSaveError(result.reason);
@@ -277,12 +296,17 @@ export default function ScreenerCreateViewControl({
       finalKey = result.created?.key ?? viewKey;
     }
 
-    const bytes = new TextEncoder().encode(JSON.stringify(levelCheckDefs));
-    let binary = "";
-    bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
-    const b64 = btoa(binary);
+    const encodeB64 = (v: unknown) => {
+      const bytes = new TextEncoder().encode(JSON.stringify(v));
+      let binary = "";
+      bytes.forEach((byte) => (binary += String.fromCharCode(byte)));
+      return btoa(binary);
+    };
+    const b64 = encodeB64(levelCheckDefs);
+    const prevB64 = prevDefsPayload ? encodeB64(prevDefsPayload) : "";
     const q = commandQuote;
-    const viewArgs = `-f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachPoint)}${candleCheck ? ` -f candleCheck=${q(candleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${prevSize ? ` -f prevCPRSize=${q(prevSize)}` : ""}${todaySize ? ` -f todayCPRSize=${q(todaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}`;
+    const prevArgs = `${editingView || requirePrevFullMatch ? ` -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}` : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    const viewArgs = `-f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachPoint)}${candleCheck ? ` -f candleCheck=${q(candleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${prevSize ? ` -f prevCPRSize=${q(prevSize)}` : ""}${todaySize ? ` -f todayCPRSize=${q(todaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${prevArgs}`;
     setCommand(
       editingView
         ? `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(editingView.key)} -f isEdit=true ${viewArgs}`
@@ -417,16 +441,34 @@ export default function ScreenerCreateViewControl({
               </button>
             </div>
           )}
-          <div className="flex items-center justify-between">
-            <label className="flex items-center gap-1 text-[10px] text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={requireFullMatch}
-                onChange={(event) => setRequireFullMatch(event.target.checked)}
-                disabled={disabled}
-              />
-              Exact Level Check ({levelCheckDefs.length}/13)
-            </label>
+          <div className="flex items-end justify-between">
+            <div className="flex flex-col gap-1">
+              <label className="flex items-center gap-1 text-[10px] text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={requireFullMatch}
+                  onChange={(event) => setRequireFullMatch(event.target.checked)}
+                  disabled={disabled}
+                />
+                Exact Level Check ({levelCheckDefs.length}/13)
+              </label>
+              <label
+                className={`flex items-center gap-1 text-[10px] text-muted-foreground ${row.ppCPR ? "" : "opacity-50"}`}
+                title={
+                  row.ppCPR
+                    ? "Also check Prev vs Prev Prev days CPR for a full 13/13 Level Check match"
+                    : "Prev Prev day CPR (ppCPR) is unavailable on this row"
+                }
+              >
+                <input
+                  type="checkbox"
+                  checked={requirePrevFullMatch}
+                  onChange={(event) => setRequirePrevFullMatch(event.target.checked)}
+                  disabled={disabled || !row.ppCPR}
+                />
+                P-13/13 MATCH
+              </label>
+            </div>
             <div className="flex gap-1">
               <button type="button" className="rounded px-2 py-1 text-[10px] hover:bg-muted/40" onClick={() => setOpen(false)}>
                 {command ? "Done" : "Cancel"}

@@ -16,7 +16,7 @@ import {
   type SSLLCategory,
   type RRHHCategory,
 } from "@/lib/cpr";
-import { levelCheckFullyMatches } from "@/lib/backtest";
+import { levelCheckFullyMatches, prevLevelCheckFullyMatches } from "@/lib/backtest";
 import { getView, passesView, VIEWS } from "@/lib/views";
 import { Views } from "@/lib/ViewsSidebar";
 import { getExpandedWidthMerge, isCompressedNarrowAbove, isCompressedNarrowBelow, isCompressedWideAbove, isCompressedWideBelow, isLevel4NarrowAbove, isLevel4NarrowBelow, isLevel4WideAbove, isLevel4WideBelow, isLevelWideBelow } from "@/lib/rowCategory";
@@ -788,8 +788,11 @@ export function passesPattern(r: CPRResult, pattern: string): boolean {
         ? false
         : Boolean(v.conditionKey && v.conditionKey !== pattern);
 
-  if (shouldRequireFullMatch) {
-    return levelCheckFullyMatches(r, v.levelCheckDefs);
+  if (shouldRequireFullMatch && !levelCheckFullyMatches(r, v.levelCheckDefs)) {
+    return false;
+  }
+  if (v.requirePrevFullMatch === true && !prevLevelCheckFullyMatches(r, v.prevLevelCheckDefs)) {
+    return false;
   }
   return true;
 }
