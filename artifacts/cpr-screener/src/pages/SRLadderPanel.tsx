@@ -544,6 +544,7 @@ function extractInnerLabel(badge?: ReactNode): { text: string | null; color: str
 }
 
 function CPRLevelChartView({
+  ppCPR,
   prevCPR,
   todayCPR,
   pivotPatternBadge,
@@ -556,6 +557,8 @@ function CPRLevelChartView({
   rrhhBadge,
   innerLevelLabels,
 }: {
+  /** PP-day (previous-to-previous) CPR — drawn as the leftmost segment, before the P segment. */
+  ppCPR?: CPRLevels;
   prevCPR: CPRLevels;
   todayCPR: CPRLevels;
   /**
@@ -607,29 +610,21 @@ function CPRLevelChartView({
   // fontSize 9 monospace, ~60-65px) plus a small buffer — not the old
   // 110px, which left ~50px of dead canvas between the last label and the
   // "Today S/R" ladder next to it.
-  const leftMargin = 30;
+  // Three equal segments left→right: PP, P (prev day), Today. Each segment
+  // is 63.75px — half of the old 127.5px per-day line length.
+  // The leftmost (PP) segment carries the left value labels.
+  const leftMargin = 36;
   const rightMargin = 82;
-  // Both the "prev" (left half) and "today" (right half) ladder lines are
-  // drawn 25% shorter than the old 340px-wide plot area (170px per side ->
-  // 127.5px per side) — the lines only need to be long enough to read the
-  // R4-S4 spread; the freed 25% comes off the plot area, not off
-  // rightMargin, so the "today" value labels keep the same clearance they
-  // always had. `width` is derived from the shrunk plot area (instead of
-  // being the fixed 452 the plot area used to be carved out of), which
-  // shrinks the whole chart's footprint by that same freed amount — that's
-  // what lets "Today S/R" and the Chart/Create View column shift left to
-  // close the gap (see the wrapper's w-[367px] in SRLadderPanel) instead of
-  // just leaving dead space and still overflowing into a horizontal
-  // scrollbar.
-  const LINE_LENGTH_SCALE = 0.75;
-  const fullPlotWidth = 452 - leftMargin - rightMargin; // original 340px plot area
-  const plotWidth = fullPlotWidth * LINE_LENGTH_SCALE; // 255px
-  const width = leftMargin + plotWidth + rightMargin; // 367px (was 452px)
-  const prevSegmentEnd = leftMargin + plotWidth * 0.5;
+  const SEG = 63.75;
+  const plotWidth = SEG * 3;
+  const width = leftMargin + plotWidth + rightMargin; // ~309px
+  const ppSegmentEnd = leftMargin + SEG;
+  const prevSegmentEnd = leftMargin + SEG * 2;
 
   const allValues = LEVEL_KEYS.flatMap((k) => [
     prevCPR[k as keyof CPRLevels] as number,
     todayCPR[k as keyof CPRLevels] as number,
+    ...(ppCPR ? [ppCPR[k as keyof CPRLevels] as number] : []),
   ]);
   const min = Math.min(...allValues);
   const max = Math.max(...allValues);
@@ -643,6 +638,7 @@ function CPRLevelChartView({
   const focusValues = focusKeys.flatMap((k) => [
     prevCPR[k as keyof CPRLevels] as number,
     todayCPR[k as keyof CPRLevels] as number,
+    ...(ppCPR ? [ppCPR[k as keyof CPRLevels] as number] : []),
   ]);
   const focusMin = Math.min(...focusValues);
   const focusMax = Math.max(...focusValues);
@@ -677,14 +673,16 @@ function CPRLevelChartView({
 
   // Text at fontSize 8/9 needs roughly 9-10px of vertical room to avoid
   // clashing (see the overlapping P-TC/P-BC/etc. labels this fixes).
+  const ppPC = ppCPR ? getPC(ppCPR) : NaN;
   const prevPC = getPC(prevCPR);
   const todayPC = getPC(todayCPR);
+  const hasPpPC = Number.isFinite(ppPC);
   const hasPrevPC = Number.isFinite(prevPC);
   const hasTodayPC = Number.isFinite(todayPC);
-  const prevLabelY = declutterLabelPositions(
+  const ppLabelY = declutterLabelPositions(
     [
-      ...LEVEL_KEYS.map((k) => ({ key: k as string, y: yFor(prevCPR[k as keyof CPRLevels] as number) })),
-      ...(hasPrevPC ? [{ key: PC_KEY as string, y: yFor(prevPC) }] : []),
+      ...(ppCPR ? LEVEL_KEYS.map((k) => ({ key: k as string, y: yFor(ppCPR[k as keyof CPRLevels] as number) })) : []),
+      ...(hasPpPC ? [{ key: PC_KEY as string, y: yFor(ppPC) }] : []),
     ],
     10
   );
@@ -717,14 +715,22 @@ function CPRLevelChartView({
   // carries two labels at once, a single "one label per level key" map
   // isn't enough — build a flat list of positioned entries instead so each
   // has its own x.
-  type InnerLabelEntry = { renderKey: string; levelKey: string; badge: ReactNode; x: number };
-  const leftLabelX = todaySegStart + (todaySegEnd - todaySegStart) * 0.25;
-  const rightLabelX = todaySegStart + (todaySegEnd - todaySegStart) * 0.75;
+  type InnerLabelEntry = {
+    renderKey: string;
+    levelKey: string;
+    badge: ReactNode;
+    x: number;
+    anchor?: "start" | "middle" | "end";
+  };
+  // Segments are now narrow (63.75px): pair labels hug the segment's left /
+  // right edges (start / end anchored) instead of sitting at 25% / 75%.
+  const leftLabelX = todaySegStart + 1;
+  const rightLabelX = todaySegEnd - 1;
   const innerLabelEntries: InnerLabelEntry[] = [
-    ...(hhllBadge ? [{ renderKey: "hhll", levelKey: "s1", badge: hhllBadge, x: leftLabelX }] : []),
-    ...(ssllBadge ? [{ renderKey: "ssll", levelKey: "s1", badge: ssllBadge, x: rightLabelX }] : []),
-    ...(rrssBadge ? [{ renderKey: "rrss", levelKey: "r1", badge: rrssBadge, x: leftLabelX }] : []),
-    ...(rrhhBadge ? [{ renderKey: "rrhh", levelKey: "r1", badge: rrhhBadge, x: rightLabelX }] : []),
+    ...(hhllBadge ? [{ renderKey: "hhll", levelKey: "s1", badge: hhllBadge, x: leftLabelX, anchor: "start" as const }] : []),
+    ...(ssllBadge ? [{ renderKey: "ssll", levelKey: "s1", badge: ssllBadge, x: rightLabelX, anchor: "end" as const }] : []),
+    ...(rrssBadge ? [{ renderKey: "rrss", levelKey: "r1", badge: rrssBadge, x: leftLabelX, anchor: "start" as const }] : []),
+    ...(rrhhBadge ? [{ renderKey: "rrhh", levelKey: "r1", badge: rrhhBadge, x: rightLabelX, anchor: "end" as const }] : []),
     ...Object.entries(innerLevelLabels ?? {}).map(([levelKey, badge]) => ({
       renderKey: `extra-${levelKey}`,
       levelKey,
@@ -752,31 +758,48 @@ function CPRLevelChartView({
         preserveAspectRatio="none"
         aria-label="Previous day and today support and resistance levels"
       >
+        {ppCPR &&
+          LEVEL_KEYS.map((k) => {
+            const ppv = ppCPR[k as keyof CPRLevels] as number;
+            const y = yFor(ppv);
+            const color = levelColor(k);
+            return (
+              <g key={`pp-${k}`}>
+                <line
+                  x1={leftMargin}
+                  x2={ppSegmentEnd}
+                  y1={y}
+                  y2={y}
+                  stroke={color}
+                  strokeWidth={0.5}
+                />
+                <text
+                  x={leftMargin - 4}
+                  y={(ppLabelY.get(k) as number) + 3}
+                  fontSize={8}
+                  fontFamily="monospace"
+                  fill={color}
+                  textAnchor="end"
+                >
+                  {fmt(ppv)}
+                </text>
+              </g>
+            );
+          })}
         {LEVEL_KEYS.map((k) => {
           const pv = prevCPR[k as keyof CPRLevels] as number;
           const y = yFor(pv);
           const color = levelColor(k);
           return (
-            <g key={`prev-${k}`}>
-              <line
-                x1={leftMargin}
-                x2={prevSegmentEnd}
-                y1={y}
-                y2={y}
-                stroke={color}
-                strokeWidth={0.5}
-              />
-              <text
-                x={leftMargin - 4}
-                y={(prevLabelY.get(k) as number) + 3}
-                fontSize={8}
-                fontFamily="monospace"
-                fill={color}
-                textAnchor="end"
-              >
-                P-{levelLabel(k)} {fmt(pv)}
-              </text>
-            </g>
+            <line
+              key={`prev-${k}`}
+              x1={ppSegmentEnd}
+              x2={prevSegmentEnd}
+              y1={y}
+              y2={y}
+              stroke={color}
+              strokeWidth={0.5}
+            />
           );
         })}
         {LEVEL_KEYS.map((k) => {
@@ -805,27 +828,38 @@ function CPRLevelChartView({
             </g>
           );
         })}
-        {hasPrevPC && (
-          <g key="prev-pc">
+        {hasPpPC && (
+          <g key="pp-pc">
             <line
               x1={leftMargin}
-              x2={prevSegmentEnd}
-              y1={yFor(prevPC)}
-              y2={yFor(prevPC)}
+              x2={ppSegmentEnd}
+              y1={yFor(ppPC)}
+              y2={yFor(ppPC)}
               stroke={PC_COLOR}
               strokeWidth={0.5}
             />
             <text
               x={leftMargin - 4}
-              y={(prevLabelY.get(PC_KEY) as number) + 3}
+              y={(ppLabelY.get(PC_KEY) as number) + 3}
               fontSize={8}
               fontFamily="monospace"
               fill={PC_COLOR}
               textAnchor="end"
             >
-              P-{PC_LABEL} {fmt(prevPC)}
+              {fmt(ppPC)}
             </text>
           </g>
+        )}
+        {hasPrevPC && (
+          <line
+            key="prev-pc"
+            x1={ppSegmentEnd}
+            x2={prevSegmentEnd}
+            y1={yFor(prevPC)}
+            y2={yFor(prevPC)}
+            stroke={PC_COLOR}
+            strokeWidth={0.5}
+          />
         )}
         {hasTodayPC && (
           <g key="today-pc">
@@ -860,11 +894,11 @@ function CPRLevelChartView({
               key={`inner-label-${entry.renderKey}`}
               x={entry.x}
               y={y + 3}
-              fontSize={9}
+              fontSize={7.5}
               fontFamily="monospace"
               fontWeight="bold"
               fill={label.color}
-              textAnchor="middle"
+              textAnchor={entry.anchor ?? "middle"}
             >
               {label.text}
             </text>
@@ -1051,8 +1085,9 @@ export function SRLadderPanel({
           by the same 85px is what actually shifts "Today S/R" and the
           Chart/Create View column left, rather than leaving the freed
           space as a dead gap and still overflowing horizontally. */}
-      <div className="w-[367px] shrink-0">
+      <div className="w-[309px] shrink-0">
         <CPRLevelChart
+          ppCPR={r.ppCPR}
           prevCPR={r.prevCPR}
           todayCPR={r.todayCPR}
           pivotPatternBadge={pivotPatternBadge}
