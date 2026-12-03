@@ -4425,6 +4425,42 @@ export default function BacktestPanel() {
                             </span>
                           );
                         })()}
+                        {(() => {
+                          // P-n/13: Prev vs Prev-Prev days Level Check, shown
+                          // under the 13/13 count when the graded View defines
+                          // prevLevelCheckDefs.
+                          const viewDef = isPatternOnly
+                            ? rowViewDefByRow.get(r)
+                            : activeTarget;
+                          const prevDefs = viewDef?.prevLevelCheckDefs;
+                          if (!prevDefs || prevDefs.length === 0) return null;
+                          const pp = r.raw.ppCPR;
+                          if (!pp) return null;
+                          const pm = getLadderMatchSummary(pp, r.raw.prevCPR, prevDefs);
+                          if (!pm.hasConditions) return null;
+                          const pDown =
+                            viewDef?.direction === "Down" || (viewDef?.direction as string) === "bearish";
+                          const pColor = pm.fullMatch
+                            ? pDown
+                              ? "text-[#ff6bb5]"
+                              : "text-green-400"
+                            : "text-orange-400";
+                          return (
+                            <span
+                              className={`inline-flex items-center gap-1 text-xs font-mono font-medium ${pColor}`}
+                              title={
+                                pm.fullMatch
+                                  ? "Prev vs Prev-Prev days: all 13 levels matched"
+                                  : `Prev vs Prev-Prev broke through: ${pm.mismatchLabels.join(", ")}`
+                              }
+                            >
+                              P-{pm.matchingCount}/{pm.total}
+                              {pm.fullMatch && viewDef?.requirePrevFullMatch ? (
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              ) : null}
+                            </span>
+                          );
+                        })()}
                         </div>
                       </td>
                       <td className="px-3 py-2">
