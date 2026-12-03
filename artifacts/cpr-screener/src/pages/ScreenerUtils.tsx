@@ -576,7 +576,7 @@ export function renderPivotSizeCell(
 }
 
 /**
- * CENTRAL PIVOT row 2: only previous-day (p) and PP-day (pp) CPR size badges.
+ * CENTRAL PIVOT row 2: PP-day (pp) size badge first, then previous-day (p).
  * No exclusive P-CON / PP-CON labels.
  */
 export function renderPrevAndPPSizeBadges(
@@ -587,8 +587,8 @@ export function renderPrevAndPPSizeBadges(
   if (!pSize && !ppSize) return null;
   return (
     <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
-      {pSize}
       {ppSize}
+      {pSize}
     </div>
   );
 }
@@ -596,7 +596,7 @@ export function renderPrevAndPPSizeBadges(
 /**
  * Full CENTRAL PIVOT column:
  * row 1 — today CPR size + compression %
- * row 2 — p + pp CPR size badges only
+ * row 2 — pp then p CPR size badges only
  */
 export function renderCentralPivotColumn(
   r: Pick<CPRResult, "prevCPR" | "ppCPR" | "todayCPR" | "compressionRatio">,
