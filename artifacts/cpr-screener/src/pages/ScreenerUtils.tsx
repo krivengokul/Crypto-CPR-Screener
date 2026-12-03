@@ -561,7 +561,7 @@ export function renderPivotSizeCell(
     }
   }
   return (
-    <div className="flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
+    <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
       {renderCompactCPRSizeBadge(todayCat, todayCPR.widthPct)}
       {showCompression && (
         <span
@@ -601,13 +601,13 @@ export function renderPrevAndPPSizeBadges(
 export function renderCentralPivotColumn(
   r: Pick<CPRResult, "prevCPR" | "ppCPR" | "todayCPR" | "compressionRatio">,
 ) {
-  // Column centered so the today-size row sits middle-aligned over p + pp badges.
+  // Left-aligned with the CENTRAL PIVOT header (row 1 size, row 2 pp then p).
   return (
-    <div className="flex flex-col items-center gap-1 max-w-[304px]">
-      <div className="flex flex-nowrap items-center justify-center gap-1 whitespace-nowrap">
+    <div className="flex flex-col items-start gap-1 max-w-[304px]">
+      <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
         {renderPivotSizeCell(r.prevCPR, r.todayCPR, r.compressionRatio)}
       </div>
-      <div className="flex flex-nowrap items-center justify-center gap-1.5 whitespace-nowrap">
+      <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
         {renderPrevAndPPSizeBadges(r) ?? (
           <span className="text-muted-foreground/60 text-xs">—</span>
         )}
