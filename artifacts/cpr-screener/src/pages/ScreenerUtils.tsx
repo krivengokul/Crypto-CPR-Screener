@@ -18,7 +18,7 @@ import {
 import { levelCheckFullyMatches } from "@/lib/backtest";
 import { getView, passesView, VIEWS } from "@/lib/views";
 import { Views } from "@/lib/ViewsSidebar";
-import { getExpandedWidthMerge, isCompressedNarrowAbove, isCompressedNarrowBelow, isCompressedWideAbove, isCompressedWideBelow, isLevel4NarrowAbove, isLevel4WideAbove, isLevel4WideBelow, isLevelWideBelow } from "@/lib/rowCategory";
+import { getExpandedWidthMerge, isCompressedNarrowAbove, isCompressedNarrowBelow, isCompressedWideAbove, isCompressedWideBelow, isLevel4NarrowAbove, isLevel4NarrowBelow, isLevel4WideAbove, isLevel4WideBelow, isLevelWideBelow } from "@/lib/rowCategory";
 import { getLadderMatchSummary } from "./SRLadderDiff";
 
 export type SortKey = "symbol" | "compressionRatio" | "currentPrice" | "change24h" | "quoteVolume" | "priceVsCpr" | "cprDistance" | "pdhPdlPct" | "ladderCheck";
@@ -1544,7 +1544,7 @@ export function renderLevelStatusRow1Badges(
   const hideWideAboveLevel4 = wideMerge === "A" && (isLevel4WideAbove(r) || isCompressedWideAbove(r));
   const hideWideBelowLevel4 = wideMerge === "B" && (isLevelWideBelow(r) || isLevel4WideBelow(r) || isCompressedWideBelow(r));
   const hideCompressedNarrowAbove = narrowMerge === "A" && (isCompressedNarrowAbove(r) || isLevel4NarrowAbove(r));
-  const hideCompressedNarrowBelow = narrowMerge === "B" && isCompressedNarrowBelow(r);
+  const hideCompressedNarrowBelow = narrowMerge === "B" && (isCompressedNarrowBelow(r) || isLevel4NarrowBelow(r));
   const expMerge = getExpandedWidthMerge(r);
   const hideExpNarrow = expMerge?.kind === "Narrow";
   const hideExpWide = expMerge?.kind === "Wide";
@@ -1642,7 +1642,7 @@ export function renderLevelStatusBadge(
   if (narrowMerge === "A" && (isCompressedNarrowAbove(r) || isLevel4NarrowAbove(r))) return null;
   if (narrowMerge === "A" && !r.LevelsAbove) return <span className={`${smallBadge} bg-green-500/10 text-green-400 border border-green-500/20`}>Narow-A</span>;
   if (narrowMerge === "A" && r.LevelsAbove) return null;
-  if (narrowMerge === "B" && isCompressedNarrowBelow(r)) return null;
+  if (narrowMerge === "B" && (isCompressedNarrowBelow(r) || isLevel4NarrowBelow(r))) return null;
   if (narrowMerge === "B" && !r.LevelsBelow) return <span className={`${smallBadge} bg-pink-500/10 text-[#ff6bb5] border border-pink-500/20`}>Narow-B</span>;
   if (narrowMerge === "B" && r.LevelsBelow) return null;
   if (wideMerge === "A" && (isLevel4WideAbove(r) || isCompressedWideAbove(r))) return null;

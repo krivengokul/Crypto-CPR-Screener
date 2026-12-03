@@ -203,6 +203,17 @@ export function isLevel4NarrowAbove(
   return r.R1AbovePR4 === true && r.narrowCPR === true && !inside && r.cprRising === true;
 }
 
+/** Below Level4 + Narow-B: fold the badge into the "NARROW-B LEVEL4" caption. */
+export function isLevel4NarrowBelow(
+  r: Pick<CPRResult, "S1BelowPS4" | "narrowCPR" | "cprFalling"> & {
+    InsideCPR?: boolean;
+    insideCPR?: boolean;
+  },
+): boolean {
+  const inside = !!(r.InsideCPR || r.insideCPR);
+  return r.S1BelowPS4 === true && r.narrowCPR === true && !inside && r.cprFalling === true;
+}
+
 /** Level 4 Above + Wide-A: fold the badge into the "W-ABOVE LEVEL4" caption. */
 export function isLevel4WideAbove(
   r: Pick<CPRResult, "R1AbovePR4" | "strWideCPR" | "cprRising"> & {
@@ -279,6 +290,12 @@ export function getSymbolCategoryCaption(
     return {
       label: "NARROW-A LEVEL4",
       className: CATEGORY_TEXT_COLORS.R1AbovePR4 ?? "text-emerald-300/80",
+    };
+  }
+  if (isLevel4NarrowBelow(r)) {
+    return {
+      label: "NARROW-B LEVEL4",
+      className: CATEGORY_TEXT_COLORS.BPS4 ?? "text-rose-300/80",
     };
   }
   if (isLevelNarrowAbove(r)) {
