@@ -11,6 +11,10 @@ import {
   matchesAbovePdh,
   matchesAbovePpHigh,
   matchesPriceBreakoutActive,
+  matches2PLowLt2Cpr,
+  matchesBelowPdl,
+  matchesBelowPpLow,
+  matchesPriceBreakdownActive,
 } from "@/lib/signalOutcome";
 import {
   TrendingUp,
@@ -196,29 +200,6 @@ function matchesPdlInPrevCpr(r: CPRResult): boolean {
 }
 
 /**
- * 2PLow < 2CPR:
- *   max(PDL, PP-Low) < min(prev BC, today BC)
- * PDL = todayCPR.prevLow, PP-Low = prevCPR.prevLow.
- */
-function matches2PLowLt2Cpr(r: CPRResult): boolean {
-  const pdl = r.todayCPR?.prevLow;
-  const ppLow = r.prevCPR?.prevLow;
-  const prevBc = r.prevCPR?.bc;
-  const todayBc = r.todayCPR?.bc;
-  if (
-    !Number.isFinite(pdl) ||
-    !Number.isFinite(ppLow) ||
-    !Number.isFinite(prevBc) ||
-    !Number.isFinite(todayBc)
-  ) {
-    return false;
-  }
-  const higherLow = Math.max(pdl as number, ppLow as number);
-  const lowerBc = Math.min(prevBc as number, todayBc as number);
-  return higherLow < lowerBc;
-}
-
-/**
  * Active / Ready status of a row — same rule as the per-row "Active Views"
  * pills and Signal Desk: a tradable View (has its own entry) the row matches
  * is Active once price has touched the entry line, otherwise Ready. A row is
@@ -226,6 +207,7 @@ function matches2PLowLt2Cpr(r: CPRResult): boolean {
  */
 function getRowStatus(r: CPRResult): {
   active: boolean;
+  activeDown: boolean;
   ready: boolean;
   pass: boolean;
   fail: boolean;
@@ -287,15 +269,23 @@ function getRowStatus(r: CPRResult): {
   if (matchesPriceBreakoutActive(r)) {
     active = true;
   }
+  // Pink Active: 2PLow<2CPR + <PP-Low + <PDL (breakdown). Replaces the lime Active.
+  let activeDown = false;
+  if (matchesPriceBreakdownActive(r)) {
+    activeDown = true;
+    active = false;
+  }
   // Session outcome is exclusive: Pass/Fail never also show as Active/Ready.
   if (pass) {
     active = false;
+    activeDown = false;
     ready = false;
   } else if (fail) {
     active = false;
+    activeDown = false;
     ready = false;
   }
-  return { active, ready, pass, fail };
+  return { active, activeDown, ready, pass, fail };
 }
 
 /** Status for one View on a row — same priority as STATUS column: Pass → Fail → Active → Ready. */
@@ -503,7 +493,7 @@ export default function Screener({
   const [previousCandleFilter, setPreviousCandleFilter] = useState<
     "all" | "consolidate-a" | "pp-consolidate-a" | "pp-consolidate-b" | "pp-momentum-a" | "pp-momentum-b" | "pp-volatile-r1s1" | "pp-vol-a" | "pp-vol-b" | "momentum-a" | "consolidate-b" | "momentum-b" | "inside-r1s1" | "vol-a" | "vol-b" | "p-cprbo"
   >("all");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "ready" | "pass" | "fail">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "activedown" | "ready" | "pass" | "fail">("all");
   // Independent of All/Active/Ready/Pass/Fail: drop rows already at target so the
   // working list stays Active/Ready (and Fail if any) without switching tabs.
   const [hidePass, setHidePass] = useState(false);
@@ -1343,6 +1333,7 @@ export default function Screener({
       if (statusFilter !== "all") {
         const st = getRowStatus(r);
         if (statusFilter === "active" && !st.active) return false;
+        if (statusFilter === "activedown" && !st.activeDown) return false;
         if (statusFilter === "ready" && !st.ready) return false;
         if (statusFilter === "pass" && !st.pass) return false;
         if (statusFilter === "fail" && !st.fail) return false;
@@ -1669,9 +1660,9 @@ export default function Screener({
       if (priceFilters.has("pdhgtu1") && !(r.todayCPR.prevHigh > r.todayCPR.r1)) return false;
       if (priceFilters.has("pdlltl1") && !(r.todayCPR.prevLow < r.todayCPR.s1)) return false;
       if (priceFilters.has("above") && !matchesAbovePdh(r)) return false;
-      if (priceFilters.has("below") && !(r.currentPrice < r.todayCPR.prevLow)) return false;
+      if (priceFilters.has("below") && !matchesBelowPdl(r)) return false;
       if (priceFilters.has("abovepphigh") && !matchesAbovePpHigh(r)) return false;
-      if (priceFilters.has("belowpplow") && !(Number.isFinite(r.prevCPR?.prevLow) && r.currentPrice < r.prevCPR.prevLow)) return false;
+      if (priceFilters.has("belowpplow") && !matchesBelowPpLow(r)) return false;
       if (priceFilters.has("abovepu4") && !(r.currentPrice > r.prevCPR.r4)) return false;
       if (priceFilters.has("belowpl4") && !(r.currentPrice < r.prevCPR.s4)) return false;
       if (priceFilters.has("2phighgt2cpr") && !matches2PHighGt2Cpr(r)) return false;
@@ -3649,6 +3640,18 @@ export default function Screener({
                       : "text-lime-400/70 hover:text-lime-300 border border-transparent"
                   }`}
                   title="Rows with a View whose entry line price has already reached"
+                >
+                  Active
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter(statusFilter === "activedown" ? "all" : "activedown")}
+                  className={`px-3 py-1 rounded text-xs font-semibold transition cursor-pointer ${
+                    statusFilter === "activedown"
+                      ? "bg-[#ff6bb5]/20 text-[#ff6bb5] border border-[#ff6bb5]/40"
+                      : "text-[#ff6bb5]/70 hover:text-[#ff6bb5] border border-transparent"
+                  }`}
+                  title="Rows matching 2PLow<2CPR + <PP-Low + <PDL"
                 >
                   Active
                 </button>

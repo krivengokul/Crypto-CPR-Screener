@@ -31,6 +31,8 @@ import {
   matchesAbovePdh,
   matchesAbovePpHigh,
   matchesPriceBreakoutActive,
+  matchesPriceBreakdownActive,
+  matches2PLowLt2Cpr,
 } from "./signalOutcome.ts";
 import { resolveSignalStatus } from "./signalStatus.ts";
 import { getSymbolCategoryCaption, isLevelWideBelow } from "./rowCategory.ts";
@@ -3113,5 +3115,45 @@ test("resolveCreateViewKey & workflow resolveViewKey parity for P-13/13 MATCH", 
       assert.equal(appP13.key, `${P}-P13`);
       assert.deepEqual(wfP13, appP13);
     },
+  );
+});
+
+test("matchesPriceBreakdownActive requires 2PLow<2CPR, <PP-Low, and <PDL together", () => {
+  const matching = {
+    currentPrice: 80,
+    prevCPR: { prevLow: 85, bc: 100 },
+    todayCPR: { prevLow: 88, bc: 95 },
+  };
+  assert.equal(matches2PLowLt2Cpr(matching), true);
+  assert.equal(matchesPriceBreakdownActive(matching), true);
+  // Fails if price >= PP-Low
+  assert.equal(matchesPriceBreakdownActive({ ...matching, currentPrice: 85 }), false);
+  // Fails if price >= PDL
+  assert.equal(
+    matchesPriceBreakdownActive({
+      ...matching,
+      currentPrice: 86,
+      prevCPR: { prevLow: 90, bc: 100 },
+      todayCPR: { prevLow: 85, bc: 95 },
+    }),
+    false,
+  );
+  // Fails if 2PLow >= 2CPR (higher low 96 >= lower bc 95)
+  assert.equal(
+    matchesPriceBreakdownActive({
+      currentPrice: 80,
+      prevCPR: { prevLow: 96, bc: 100 },
+      todayCPR: { prevLow: 90, bc: 95 },
+    }),
+    false,
+  );
+  // Fails when fields are missing
+  assert.equal(
+    matchesPriceBreakdownActive({
+      currentPrice: 80,
+      prevCPR: { bc: 100 },
+      todayCPR: { prevLow: 88, bc: 95 },
+    }),
+    false,
   );
 });

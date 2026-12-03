@@ -10,6 +10,7 @@ import {
   effectiveSessionLow,
   entryTouchedThisSession,
   matchesPriceBreakoutActive,
+  matchesPriceBreakdownActive,
 } from "@/lib/signalOutcome";
 import type { CPRResult } from "@/lib/cpr"
 import { exclusivePDayBadge, exclusivePPDayBadge } from "@/lib/candleExclusiveBadges";
@@ -61,11 +62,12 @@ function renderRowStatusBadge(
     );
   }
   const priceBreakoutActive = matchesPriceBreakoutActive(r);
+  const priceBreakdownActive = matchesPriceBreakdownActive(r);
   const preferred =
     (activeSignal && matchingSignals.find((m) => m.id === activeSignal)) ||
     matchingSignals.find((m) => getView(m.id)?.getEntry) ||
     matchingSignals[0];
-  if (!preferred && !priceBreakoutActive) return null;
+  if (!preferred && !priceBreakoutActive && !priceBreakdownActive) return null;
   const view = preferred ? getView(preferred.id) : undefined;
   const entryFn = view?.getEntry;
   const targetFn = view?.getTarget;
@@ -73,7 +75,7 @@ function renderRowStatusBadge(
   const direction = preferred?.direction || view?.direction || undefined;
   const isUp = direction === "Up";
   const isDown = direction === "Down";
-  let status: "pass" | "fail" | "active" | "ready" | null = null;
+  let status: "pass" | "fail" | "active" | "activedown" | "ready" | null = null;
   let entryTouched = false;
   const viewIdForSticky = preferred?.id ?? null;
   const sessHi = effectiveSessionHigh(r.todayHigh, r.currentPrice);
@@ -112,7 +114,9 @@ function renderRowStatusBadge(
       entryFn &&
       entryTouchedThisSession(direction ?? "", entryFn(r), r.currentPrice, r.todayHigh, r.todayLow)
     );
-    if (entryTouched || priceBreakoutActive) {
+    if (priceBreakdownActive) {
+      status = "activedown";
+    } else if (entryTouched || priceBreakoutActive) {
       status = "active";
     } else if (entryFn) {
       status = "ready";
@@ -145,6 +149,16 @@ function renderRowStatusBadge(
         title="Stop loss hit"
       >
         Fail
+      </span>
+    );
+  }
+  if (status === "activedown") {
+    return (
+      <span
+        className="mt-0.5 inline-flex w-fit shrink-0 items-center rounded border border-[#ff6bb5]/40 bg-[#ff6bb5]/10 px-1 py-0 text-[9px] font-mono font-semibold leading-tight text-[#ff6bb5] animate-pulse"
+        title="2PLow<2CPR + <PP-Low + <PDL"
+      >
+        Active
       </span>
     );
   }

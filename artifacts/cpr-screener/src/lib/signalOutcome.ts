@@ -441,3 +441,53 @@ export function matchesAbovePpHigh(r: PriceFilterRowShape): boolean {
 export function matchesPriceBreakoutActive(r: PriceFilterRowShape): boolean {
   return matches2PHighGt2Cpr(r) && matchesAbovePpHigh(r) && matchesAbovePdh(r);
 }
+
+export interface PriceBreakdownRowShape {
+  currentPrice?: number;
+  prevCPR?: { prevLow?: number; bc?: number } | null;
+  todayCPR?: { prevLow?: number; bc?: number } | null;
+}
+
+/**
+ * 2PLow < 2CPR:
+ *   max(PDL, PP-Low) < min(prev BC, today BC)
+ * PDL = todayCPR.prevLow, PP-Low = prevCPR.prevLow.
+ */
+export function matches2PLowLt2Cpr(r: PriceBreakdownRowShape): boolean {
+  const pdl = r.todayCPR?.prevLow;
+  const ppLow = r.prevCPR?.prevLow;
+  const prevBc = r.prevCPR?.bc;
+  const todayBc = r.todayCPR?.bc;
+  if (
+    !Number.isFinite(pdl) ||
+    !Number.isFinite(ppLow) ||
+    !Number.isFinite(prevBc) ||
+    !Number.isFinite(todayBc)
+  ) {
+    return false;
+  }
+  return Math.max(pdl as number, ppLow as number) < Math.min(prevBc as number, todayBc as number);
+}
+
+/** Price is currently strictly below yesterday's Low (PDL). */
+export function matchesBelowPdl(r: PriceBreakdownRowShape): boolean {
+  const pdl = r.todayCPR?.prevLow;
+  const px = r.currentPrice;
+  return Number.isFinite(pdl) && Number.isFinite(px) && (px as number) < (pdl as number);
+}
+
+/** Price is currently strictly below previous-to-previous Low (PP-Low). */
+export function matchesBelowPpLow(r: PriceBreakdownRowShape): boolean {
+  const ppLow = r.prevCPR?.prevLow;
+  const px = r.currentPrice;
+  return Number.isFinite(ppLow) && Number.isFinite(px) && (px as number) < (ppLow as number);
+}
+
+/**
+ * Combined 3-filter breakdown rule (`2PLow<2CPR` + `<PP-Low` + `<PDL`):
+ * rows matching all three qualify for the pink Active badge/tab even when
+ * none of those Price filters are selected. Mirror of matchesPriceBreakoutActive.
+ */
+export function matchesPriceBreakdownActive(r: PriceBreakdownRowShape): boolean {
+  return matches2PLowLt2Cpr(r) && matchesBelowPpLow(r) && matchesBelowPdl(r);
+}
