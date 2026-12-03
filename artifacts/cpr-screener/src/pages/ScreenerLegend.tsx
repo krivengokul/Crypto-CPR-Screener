@@ -39,7 +39,7 @@ export interface ScreenerLegendFocusToast {
   /** Level-check score, e.g. "11/13" or "—". */
   matchText: string;
   /** Per-symbol trade status for the focused View (same as STATUS column). */
-  status?: "pass" | "fail" | "active" | "ready" | null;
+  status?: "pass" | "fail" | "active" | "activedown" | "ready" | null;
   /**
    * Session R4/S4 extreme (same as Screener symbol cell). When set, Card 3
    * shows PASS · R4 / PASS · S4 instead of a generic Pass/Ready badge.
@@ -318,7 +318,7 @@ function StatusBadge({
   isDown,
   sessionExtreme,
 }: {
-  status?: "pass" | "fail" | "active" | "ready" | null;
+  status?: "pass" | "fail" | "active" | "activedown" | "ready" | null;
   isDown?: boolean;
   sessionExtreme?: "R4" | "S4" | "R4+S4" | null;
 }) {
@@ -356,6 +356,16 @@ function StatusBadge({
       </span>
     );
   }
+  if (status === "activedown") {
+    return (
+      <span
+        className="inline-flex shrink-0 items-center rounded border border-[#ff6bb5]/40 bg-[#ff6bb5]/10 px-1 py-0 text-[9px] font-mono font-semibold leading-tight text-[#ff6bb5] animate-pulse"
+        title="2PLow<2CPR + <PP-Low + <PDL"
+      >
+        Active
+      </span>
+    );
+  }
   if (status === "active") {
     return (
       <span
@@ -384,7 +394,7 @@ function SelectedViewTradeCard({
 }: {
   activeSignal: string;
   symbol?: string;
-  status?: "pass" | "fail" | "active" | "ready" | null;
+  status?: "pass" | "fail" | "active" | "activedown" | "ready" | null;
   sessionExtreme?: "R4" | "S4" | "R4+S4" | null;
 }) {
   const view = activeSignal ? getView(activeSignal) : undefined;

@@ -824,9 +824,11 @@ export default function Screener({
         ? "pass"
         : viewStatus === "pass" || viewStatus === "fail"
           ? viewStatus
-          : matchesPriceBreakoutActive(row)
-            ? "active"
-            : viewStatus;
+          : matchesPriceBreakdownActive(row)
+            ? "activedown"
+            : matchesPriceBreakoutActive(row)
+              ? "active"
+              : viewStatus;
       setLegendToastFocus({
         symbol: row.symbol,
         source: row.source,
