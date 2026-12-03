@@ -619,9 +619,12 @@ function CPRLevelChartView({
   const rightMargin = 4;
   const width = 309;
   const plotWidth = width - leftMargin - rightMargin;
-  const SEG = plotWidth / 3;
-  const ppSegmentEnd = leftMargin + SEG;
-  const prevSegmentEnd = leftMargin + SEG * 2;
+  // PP segment is half the length of an equal-thirds segment; the freed
+  // length is shared equally by the P and Today segments.
+  const PP_SEG = plotWidth / 6;
+  const SEG = (plotWidth - PP_SEG) / 2;
+  const ppSegmentEnd = leftMargin + PP_SEG;
+  const prevSegmentEnd = ppSegmentEnd + SEG;
 
   const allValues = LEVEL_KEYS.flatMap((k) => [
     prevCPR[k as keyof CPRLevels] as number,
