@@ -614,10 +614,12 @@ function CPRLevelChartView({
   // is 63.75px — half of the old 127.5px per-day line length.
   // The leftmost (PP) segment carries the left value labels.
   const leftMargin = 36;
-  const rightMargin = 82;
-  const SEG = 63.75;
-  const plotWidth = SEG * 3;
-  const width = leftMargin + plotWidth + rightMargin; // ~309px
+  // No right-hand value labels (values live in Today S/R), so lines run to
+  // nearly the full wrapper width (309px).
+  const rightMargin = 4;
+  const width = 309;
+  const plotWidth = width - leftMargin - rightMargin;
+  const SEG = plotWidth / 3;
   const ppSegmentEnd = leftMargin + SEG;
   const prevSegmentEnd = leftMargin + SEG * 2;
 
@@ -816,15 +818,6 @@ function CPRLevelChartView({
                 stroke={color}
                 strokeWidth={0.5}
               />
-              <text
-                x={leftMargin + plotWidth + 4}
-                y={(todayLabelY.get(k) as number) + 3}
-                fontSize={9}
-                fontFamily="monospace"
-                fill={color}
-              >
-                {levelLabel(k)} {fmt(tv)}
-              </text>
             </g>
           );
         })}
@@ -871,39 +864,8 @@ function CPRLevelChartView({
               stroke={PC_COLOR}
               strokeWidth={0.5}
             />
-            <text
-              x={leftMargin + plotWidth + 4}
-              y={(todayLabelY.get(PC_KEY) as number) + 3}
-              fontSize={9}
-              fontFamily="monospace"
-              fill={PC_COLOR}
-            >
-              {PC_LABEL} {fmt(todayPC)}
-            </text>
           </g>
         )}
-        {innerLabelEntries.map((entry) => {
-          if (!LEVEL_KEYS.some((k) => k === entry.levelKey)) return null;
-          const value = todayCPR[entry.levelKey as keyof CPRLevels] as number;
-          if (!isFinite(value)) return null;
-          const y = yFor(value);
-          const label = extractInnerLabel(entry.badge);
-          if (!label.text) return null;
-          return (
-            <text
-              key={`inner-label-${entry.renderKey}`}
-              x={entry.x}
-              y={y + 3}
-              fontSize={7.5}
-              fontFamily="monospace"
-              fontWeight="bold"
-              fill={label.color}
-              textAnchor={entry.anchor ?? "middle"}
-            >
-              {label.text}
-            </text>
-          );
-        })}
       </svg>
     </div>
   );
