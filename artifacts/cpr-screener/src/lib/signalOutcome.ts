@@ -541,3 +541,51 @@ export function matches2CprInHhLl(r: TwoCprInHhLlRowShape): boolean {
 
   return true;
 }
+
+/**
+ * PCPR-LL-HH (mirror of 2CPR-IN-HHLL):
+ *   • Previous CPR is fully inside the band between PDL and PP-Low
+ *     (min(prevBC, prevTC) ≥ min(PDL, PP-Low) and max ≤ max(PDL, PP-Low)).
+ *   • Today's CPR is fully inside the band between PDH and PP-High
+ *     (min(todayBC, todayTC) ≥ min(PDH, PP-High) and max ≤ max(PDH, PP-High)).
+ * PDH = todayCPR.prevHigh, PP-High = prevCPR.prevHigh,
+ * PDL = todayCPR.prevLow,  PP-Low  = prevCPR.prevLow.
+ */
+export function matchesPcprLlHh(r: TwoCprInHhLlRowShape): boolean {
+  const pdh = r.todayCPR?.prevHigh;
+  const ppHigh = r.prevCPR?.prevHigh;
+  const prevBc = r.prevCPR?.bc;
+  const prevTc = r.prevCPR?.tc;
+  const pdl = r.todayCPR?.prevLow;
+  const ppLow = r.prevCPR?.prevLow;
+  const todayBc = r.todayCPR?.bc;
+  const todayTc = r.todayCPR?.tc;
+  if (
+    !Number.isFinite(pdh) ||
+    !Number.isFinite(ppHigh) ||
+    !Number.isFinite(prevBc) ||
+    !Number.isFinite(prevTc) ||
+    !Number.isFinite(pdl) ||
+    !Number.isFinite(ppLow) ||
+    !Number.isFinite(todayBc) ||
+    !Number.isFinite(todayTc)
+  ) {
+    return false;
+  }
+  // Prev CPR inside PDL ↔ PP-Low
+  const llLo = Math.min(pdl as number, ppLow as number);
+  const llHi = Math.max(pdl as number, ppLow as number);
+  const prevCprLo = Math.min(prevBc as number, prevTc as number);
+  const prevCprHi = Math.max(prevBc as number, prevTc as number);
+  if (prevCprLo < llLo || prevCprHi > llHi) return false;
+
+  // Today CPR inside PDH ↔ PP-High
+  const hhLo = Math.min(pdh as number, ppHigh as number);
+  const hhHi = Math.max(pdh as number, ppHigh as number);
+  const todayCprLo = Math.min(todayBc as number, todayTc as number);
+  const todayCprHi = Math.max(todayBc as number, todayTc as number);
+  if (todayCprLo < hhLo || todayCprHi > hhHi) return false;
+
+  return true;
+}
+

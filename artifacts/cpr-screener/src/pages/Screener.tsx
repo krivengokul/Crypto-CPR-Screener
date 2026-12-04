@@ -13,6 +13,7 @@ import {
   matchesPriceBreakoutActive,
   matches2PLowLt2Cpr,
   matches2CprInHhLl,
+  matchesPcprLlHh,
   matchesBelowPdl,
   matchesBelowPpLow,
   matchesPriceBreakdownActive,
@@ -379,7 +380,7 @@ export interface ScreenerFocusSymbol {
   patternId?: string;
 }
 
-export type PriceFilterKey = "above" | "below" | "abovepphigh" | "belowpplow" | "abovepu4" | "belowpl4" | "pdhgtu1" | "pdlltl1" | "s1r1in" | "pdhin" | "pdlin" | "2phighgt2cpr" | "2plowlt2cpr" | "2cprinhhll";
+export type PriceFilterKey = "above" | "below" | "abovepphigh" | "belowpplow" | "abovepu4" | "belowpl4" | "pdhgtu1" | "pdlltl1" | "s1r1in" | "pdhin" | "pdlin" | "2phighgt2cpr" | "2plowlt2cpr" | "2cprinhhll" | "pcprllhh";
 
 export default function Screener({
   activeSignal = "levelsabove",
@@ -1675,6 +1676,7 @@ export default function Screener({
       if (priceFilters.has("2phighgt2cpr") && !matches2PHighGt2Cpr(r)) return false;
       if (priceFilters.has("2plowlt2cpr") && !matches2PLowLt2Cpr(r)) return false;
       if (priceFilters.has("2cprinhhll") && !matches2CprInHhLl(r)) return false;
+      if (priceFilters.has("pcprllhh") && !matchesPcprLlHh(r)) return false;
       return true;
     })
     .filter(
@@ -2938,6 +2940,17 @@ export default function Screener({
               title="2CPR-IN-HHLL: previous CPR fully inside PDH↔PP-High band, and today's CPR fully inside PDL↔PP-Low band."
             >
               {priceFilters.has("2cprinhhll") ? "✕ 2CPR-IN-HHLL" : "2CPR-IN-HHLL"}
+            </button>
+            <button
+              onClick={() => togglePriceFilter("pcprllhh")}
+              className={`text-xs px-2.5 py-1 rounded border transition-colors ${
+                priceFilters.has("pcprllhh")
+                  ? "border-teal-400 text-teal-300"
+                  : "border-[#22354a] text-slate-400 hover:text-white bg-[#151e2c]"
+              }`}
+              title="PCPR-LL-HH: previous CPR fully inside PDL↔PP-Low band, and today's CPR fully inside PDH↔PP-High band."
+            >
+              {priceFilters.has("pcprllhh") ? "✕ PCPR-LL-HH" : "PCPR-LL-HH"}
             </button>
           </div>
           )}
