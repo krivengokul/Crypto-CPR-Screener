@@ -1317,12 +1317,18 @@ function ScreenerTableRow({
         )?.id ?? "";
 
   const chartLinks = useChartLinks();
-  // Prefer exact Screener rowKey (source-symbol-today), else latest attachment for symbol
-  // (Backtest often saves under a different entryDate).
-  const attachedChart: StoredChartLink | null =
-    findChartLink(chartLinks, rowKey, chartViewKey) ||
-    findChartLink(chartLinks, rowKey) ||
-    findLatestChartLinkForSymbol(chartLinks, r.symbol, r.source);
+  // Camera only when this row matches at least one View today. Prefer exact
+  // rowKey (today), else latest attachment tied to one of those View keys
+  // (Backtest may have saved under a different entryDate).
+  const relatedViewKeys = [
+    ...viewLadders.map((v) => v.id).filter((id) => getView(id)?.kind === "view"),
+    ...(chartViewKey ? [chartViewKey] : []),
+  ].filter((k, i, arr) => k && arr.indexOf(k) === i);
+  const hasRelatedView = relatedViewKeys.length > 0;
+  const attachedChart: StoredChartLink | null = !hasRelatedView
+    ? null
+    : findChartLink(chartLinks, rowKey, chartViewKey) ||
+      findLatestChartLinkForSymbol(chartLinks, r.symbol, r.source, relatedViewKeys);
   // SSLLCategory badge (e.g. "SSLL-AA") — shown above the S1 line in the
   // expanded row's "Levels VIEW" chart, right side.
   const ssllBadge = renderSSLLCategoryBadge(r);

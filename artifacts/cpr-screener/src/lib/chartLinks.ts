@@ -430,17 +430,24 @@ export function findChartLink(
 
 /**
  * Latest chart link for a symbol (any entry date), optional source filter.
- * Screener rows use today's date in rowKey; attachments saved from Backtest
- * use the backtest entry date — this bridges that gap so the camera still shows.
+ * When `relatedViewKeys` is provided and non-empty, only links whose
+ * lastViewKey (or legacy viewKey:: prefix) matches one of those keys are
+ * considered — so Screener does not show a camera for symbols with no
+ * related View match today.
  */
 export function findLatestChartLinkForSymbol(
   links: Record<string, StoredChartLink>,
   symbol: string,
   source?: string,
+  relatedViewKeys?: string[],
 ): StoredChartLink | null {
   const sym = (symbol || "").toUpperCase().trim();
   if (!sym) return null;
   const src = (source || "").toLowerCase().trim();
+  const viewSet = new Set(
+    (relatedViewKeys || []).map((k) => (k || "").trim()).filter(Boolean),
+  );
+  const requireView = viewSet.size > 0;
   const usable = (link: StoredChartLink | undefined | null): link is StoredChartLink =>
     !!link && typeof link.url === "string" && link.url.trim().length > 0;
 
@@ -451,10 +458,15 @@ export function findLatestChartLinkForSymbol(
   for (const [key, link] of Object.entries(merged)) {
     if (!usable(link)) continue;
     const bare = key.includes("::") ? key.slice(key.lastIndexOf("::") + 2) : key;
+    const legacyView = key.includes("::") ? key.slice(0, key.lastIndexOf("::")) : "";
     const p = parseChartRowKey(bare);
     const recSym = (p.symbol || "").toUpperCase();
     if (!recSym || recSym !== sym) continue;
     if (src && p.source && p.source.toLowerCase() !== src) continue;
+    if (requireView) {
+      const vk = (link.lastViewKey || legacyView || "").trim();
+      if (!vk || !viewSet.has(vk)) continue;
+    }
     const date = p.entryDate || link.savedAt || "";
     if (!best || date > bestDate) {
       best = {
