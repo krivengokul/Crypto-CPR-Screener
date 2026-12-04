@@ -595,22 +595,41 @@ export function renderPrevAndPPSizeBadges(
 
 /**
  * Full CENTRAL PIVOT column:
- * row 1 — today CPR size + compression %
- * row 2 — pp then p CPR size badges only
+ * row 1 — p badge, then today CPR size badge
+ * row 2 — pp badge, then compression %
  */
 export function renderCentralPivotColumn(
   r: Pick<CPRResult, "prevCPR" | "ppCPR" | "todayCPR" | "compressionRatio">,
 ) {
-  // Left-aligned with the CENTRAL PIVOT header (row 1 size, row 2 pp then p).
+  const pSize = r.prevCPR ? renderCPRSizeBadge(r.prevCPR.widthPct, "p") : null;
+  const ppSize = r.ppCPR ? renderCPRSizeBadge(r.ppCPR.widthPct, "pp") : null;
+  const todayBadge = r.todayCPR
+    ? renderCompactCPRSizeBadge(getWidthCategory(r.todayCPR.widthPct), r.todayCPR.widthPct)
+    : null;
+  const ratio = r.compressionRatio;
+  const showCompression = typeof ratio === "number" && Number.isFinite(ratio);
+  // ≤50% (narrowing) and >200% (strong expansion) highlight green; mid-range muted.
+  const compressionClass =
+    showCompression && (ratio <= 50 || ratio > 200) ? "text-green-400" : "text-muted-foreground";
+  const dash = <span className="text-muted-foreground/60 text-xs">—</span>;
   return (
     <div className="flex flex-col items-start gap-1 max-w-[304px]">
-      <div className="flex flex-nowrap items-center gap-1 whitespace-nowrap">
-        {renderPivotSizeCell(r.prevCPR, r.todayCPR, r.compressionRatio)}
+      <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+        {pSize}
+        {todayBadge}
+        {!pSize && !todayBadge ? dash : null}
       </div>
       <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
-        {renderPrevAndPPSizeBadges(r) ?? (
-          <span className="text-muted-foreground/60 text-xs">—</span>
+        {ppSize}
+        {showCompression && (
+          <span
+            className={`font-mono text-xs font-semibold leading-none ${compressionClass}`}
+            title={`Compression ratio (today width % ÷ prev width %): ${ratio.toFixed(4)}% — green when ≤50% or >200%`}
+          >
+            {ratio.toFixed(2)}%
+          </span>
         )}
+        {!ppSize && !showCompression ? dash : null}
       </div>
     </div>
   );
