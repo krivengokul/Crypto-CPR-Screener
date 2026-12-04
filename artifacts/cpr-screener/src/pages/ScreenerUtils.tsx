@@ -550,7 +550,7 @@ export function renderPivotSizeCell(
   const todayCat = getWidthCategory(todayCPR.widthPct);
   const showCompression =
     typeof compressionRatio === "number" && Number.isFinite(compressionRatio);
-  // Compression = today width / prev width × 100. ≤50% (narrowing) and >200%
+  // Compression = today width % / prev width % × 100 (percent-of-price widths, as in the badges). ≤50% (narrowing) and >200%
   // (strong expansion) highlight green; mid-range stays muted.
   let compressionClass = "text-muted-foreground";
   if (showCompression) {
@@ -566,7 +566,7 @@ export function renderPivotSizeCell(
       {showCompression && (
         <span
           className={`font-mono text-xs font-semibold leading-none ${compressionClass}`}
-          title={`Compression ratio (today÷prev width): ${compressionRatio.toFixed(4)}% — green when ≤50% or >200%`}
+          title={`Compression ratio (today width % ÷ prev width %): ${compressionRatio.toFixed(4)}% — green when ≤50% or >200%`}
         >
           {compressionRatio.toFixed(2)}%
         </span>

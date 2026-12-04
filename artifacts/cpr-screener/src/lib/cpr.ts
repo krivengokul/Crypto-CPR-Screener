@@ -1508,8 +1508,14 @@ export function analyzeCPR(
   const outCPR           = todayCPR.tc > prevCPR.tc && todayCPR.bc < prevCPR.bc;
   const strWideCPR       = !equalCPR && todayCPR.widthPct > prevCPR.widthPct;
   const narrowCPR        = !equalCPR && todayCPR.widthPct < prevCPR.widthPct;
-  const compressionRatio = prevCPR.width > 0 ? (todayCPR.width / prevCPR.width) * 100 : 100;
-  const cprNarrowing     = compressionRatio < 50;
+  // Displayed / sorted compression ratio: today's CPR width % ÷ prev CPR width %
+  // (the same percent-of-price widths the size badges show), so the number agrees
+  // with the badges even when the pivot moved between the two days.
+  const compressionRatio = prevCPR.widthPct > 0 ? (todayCPR.widthPct / prevCPR.widthPct) * 100 : 100;
+  // cprNarrowing (a screening rule) keeps its original absolute-width basis so
+  // changing the displayed ratio above does not change which symbols match.
+  const absWidthRatio    = prevCPR.width > 0 ? (todayCPR.width / prevCPR.width) * 100 : 100;
+  const cprNarrowing     = absWidthRatio < 50;
   const bothTight        = todayCPR.widthPct < 0.5 && prevCPR.widthPct < 0.5;
 
   const PL12CL23 = (todayCPR.s2 < prevCPR.s1 && todayCPR.s3 > prevCPR.s2);
