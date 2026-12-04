@@ -1398,6 +1398,8 @@ export const OUTCPR_TOUCH_VIEWS: ViewDef[] = [
   },
   { key: "OUT-B-A-HA-SB-EU3L3", label: "B-A-HA-SB-EU3L3", parentKey: "OUT-B-A-HA-SB", kind: "pattern", condition: (r) => r.EU3L3, order: 0 },
   { key: "OUT-B-A-HA-SB-EL3U4", label: "B-A-HA-SB-EL3U4", parentKey: "OUT-B-A-HA-SB", kind: "pattern", condition: (r) => r.EL3U4, order: 1 },
+  // "OUT-" prefixed: plain "B-A-HA-SB-EU4L4" already exists elsewhere (OVA-/INCPR- copies).
+  { key: "OUT-B-A-HA-SB-EU4L4", label: "B-A-HA-SB-EU4L4", parentKey: "OUT-B-A-HA-SB", kind: "pattern", condition: (r) => r.EU4L4, order: 2 },
 
   // --- A-B-RA-LB (order 4) ---
   {
