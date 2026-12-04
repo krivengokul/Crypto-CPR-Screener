@@ -1,5 +1,5 @@
 import { Fragment, memo, type ReactNode } from "react";
-import { ExternalLink, CheckCircle2, Tag } from "lucide-react";
+import { Camera, ExternalLink, CheckCircle2, Tag } from "lucide-react";
 import {
   sessionReachedTarget,
   sessionR4OrS4Hit,
@@ -14,6 +14,7 @@ import {
 } from "@/lib/signalOutcome";
 import type { CPRResult } from "@/lib/cpr"
 import { exclusivePDayBadge, exclusivePPDayBadge } from "@/lib/candleExclusiveBadges";
+import { useChartLinks, findChartLink, findLatestChartLinkForSymbol, type StoredChartLink } from "@/lib/chartLinks";
 import type { ReclaimSideState } from "@/lib/15MCandleCheck";
 import { getView } from "@/lib/views";
 import ScreenerCreateViewControl from "./ScreenerCreateViewControl";
@@ -1314,6 +1315,14 @@ function ScreenerTableRow({
           firstDefinedView ??
           viewLadders.find((v) => getView(v.id)?.kind === "view")
         )?.id ?? "";
+
+  const chartLinks = useChartLinks();
+  // Prefer exact Screener rowKey (source-symbol-today), else latest attachment for symbol
+  // (Backtest often saves under a different entryDate).
+  const attachedChart: StoredChartLink | null =
+    findChartLink(chartLinks, rowKey, chartViewKey) ||
+    findChartLink(chartLinks, rowKey) ||
+    findLatestChartLinkForSymbol(chartLinks, r.symbol, r.source);
   // SSLLCategory badge (e.g. "SSLL-AA") — shown above the S1 line in the
   // expanded row's "Levels VIEW" chart, right side.
   const ssllBadge = renderSSLLCategoryBadge(r);
@@ -1363,6 +1372,18 @@ function ScreenerTableRow({
         >
           <div className="flex items-start gap-1.5">
             <span className="text-muted-foreground text-xs mt-0.5">{isExpanded ? "▼" : "▶"}</span>
+            {attachedChart && (
+              <a
+                href={attachedChart.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={(e) => e.stopPropagation()}
+                className="mt-0.5 inline-flex shrink-0 items-center justify-center rounded border border-sky-500/40 bg-sky-500/15 p-0.5 text-sky-300 hover:bg-sky-500/25 hover:text-sky-200"
+                title={`TradingView snapshot attached${attachedChart.savedAt ? `\nSaved: ${attachedChart.savedAt}` : ""}\nClick to open`}
+              >
+                <Camera className="w-2.5 h-2.5" />
+              </a>
+            )}
             {(() => {
               if (!dir) return null;
               const isUp = dir === "Up" || (dir as string) === "up";

@@ -2,6 +2,11 @@ import { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue, Fr
 import { pivotcategories, Views, VIEW_LABEL_BY_ID } from "@/lib/ViewsSidebar";
 import { getView, VIEWS, computeGapBadge } from "@/lib/views";
 import {
+  getAllChartLinkRecords,
+  getLocalCache,
+  saveToLocalCache,
+} from "@/lib/chartLinks";
+import {
   entryTouchedThisSession,
   latchViewSessionPass,
   sessionReachedTarget,
@@ -505,6 +510,38 @@ export default function Screener({
   const [hidePass, setHidePass] = useState(false);
   /** When ON (default) and today is Sat/Sun, hide Binance TRADFI + COMMOD rows. */
   const [hideTradfiWeekend, setHideTradfiWeekend] = useState(() => readHideTradfiWeekend());
+
+  // Hydrate chart-link cache from Firestore + local so Screener cameras see
+  // attachments saved under Backtest entry dates (not only today's rowKey).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const records = await getAllChartLinkRecords();
+        if (cancelled || !records.length) return;
+        const existing = getLocalCache();
+        for (const rec of records) {
+          if (cancelled) return;
+          const key = rec.rowKey || rec.id;
+          if (!key || !rec.url) continue;
+          const prev = existing[key];
+          if (!prev?.url || (rec.savedAt && rec.savedAt > (prev.savedAt || ""))) {
+            saveToLocalCache(key, {
+              url: rec.url,
+              savedAt: rec.savedAt || "",
+              lastViewKey: rec.viewKey || prev?.lastViewKey,
+            });
+          }
+        }
+      } catch {
+        // offline — row cameras still use whatever local cache has
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     const onChange = (e: Event) => {
       const detail = (e as CustomEvent<{ on?: boolean }>).detail;

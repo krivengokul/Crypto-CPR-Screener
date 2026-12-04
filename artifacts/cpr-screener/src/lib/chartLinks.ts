@@ -428,7 +428,45 @@ export function findChartLink(
   return null;
 }
 
+/**
+ * Latest chart link for a symbol (any entry date), optional source filter.
+ * Screener rows use today's date in rowKey; attachments saved from Backtest
+ * use the backtest entry date — this bridges that gap so the camera still shows.
+ */
+export function findLatestChartLinkForSymbol(
+  links: Record<string, StoredChartLink>,
+  symbol: string,
+  source?: string,
+): StoredChartLink | null {
+  const sym = (symbol || "").toUpperCase().trim();
+  if (!sym) return null;
+  const src = (source || "").toLowerCase().trim();
+  const usable = (link: StoredChartLink | undefined | null): link is StoredChartLink =>
+    !!link && typeof link.url === "string" && link.url.trim().length > 0;
 
+  const merged: Record<string, StoredChartLink> = { ...links, ...memoryChartLinkCache };
+  let best: StoredChartLink | null = null;
+  let bestDate = "";
+
+  for (const [key, link] of Object.entries(merged)) {
+    if (!usable(link)) continue;
+    const bare = key.includes("::") ? key.slice(key.lastIndexOf("::") + 2) : key;
+    const p = parseChartRowKey(bare);
+    const recSym = (p.symbol || "").toUpperCase();
+    if (!recSym || recSym !== sym) continue;
+    if (src && p.source && p.source.toLowerCase() !== src) continue;
+    const date = p.entryDate || link.savedAt || "";
+    if (!best || date > bestDate) {
+      best = {
+        url: link.url,
+        savedAt: link.savedAt || "",
+        lastViewKey: link.lastViewKey,
+      };
+      bestDate = date;
+    }
+  }
+  return best;
+}
 
 export type HistoricalChartLink = StoredChartLinkRecord & {
   entryDate?: string;
