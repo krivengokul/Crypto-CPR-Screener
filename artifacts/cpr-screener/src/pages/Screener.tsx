@@ -12,6 +12,7 @@ import {
   matchesAbovePpHigh,
   matchesPriceBreakoutActive,
   matches2PLowLt2Cpr,
+  matches2CprInHhLl,
   matchesBelowPdl,
   matchesBelowPpLow,
   matchesPriceBreakdownActive,
@@ -378,7 +379,7 @@ export interface ScreenerFocusSymbol {
   patternId?: string;
 }
 
-export type PriceFilterKey = "above" | "below" | "abovepphigh" | "belowpplow" | "abovepu4" | "belowpl4" | "pdhgtu1" | "pdlltl1" | "s1r1in" | "pdhin" | "pdlin" | "2phighgt2cpr" | "2plowlt2cpr";
+export type PriceFilterKey = "above" | "below" | "abovepphigh" | "belowpplow" | "abovepu4" | "belowpl4" | "pdhgtu1" | "pdlltl1" | "s1r1in" | "pdhin" | "pdlin" | "2phighgt2cpr" | "2plowlt2cpr" | "2cprinhhll";
 
 export default function Screener({
   activeSignal = "levelsabove",
@@ -1673,6 +1674,7 @@ export default function Screener({
       if (priceFilters.has("belowpl4") && !(r.currentPrice < r.prevCPR.s4)) return false;
       if (priceFilters.has("2phighgt2cpr") && !matches2PHighGt2Cpr(r)) return false;
       if (priceFilters.has("2plowlt2cpr") && !matches2PLowLt2Cpr(r)) return false;
+      if (priceFilters.has("2cprinhhll") && !matches2CprInHhLl(r)) return false;
       return true;
     })
     .filter(
@@ -2925,6 +2927,17 @@ export default function Screener({
               title="2PLow < 2CPR: max(PDL, PP-Low) is below min(prev BC, today BC). Higher of the two previous lows sits below the lower of the two CPR bottoms."
             >
               {priceFilters.has("2plowlt2cpr") ? "✕ 2PLow<2CPR" : "2PLow<2CPR"}
+            </button>
+            <button
+              onClick={() => togglePriceFilter("2cprinhhll")}
+              className={`text-xs px-2.5 py-1 rounded border transition-colors ${
+                priceFilters.has("2cprinhhll")
+                  ? "border-cyan-400 text-cyan-300"
+                  : "border-[#22354a] text-slate-400 hover:text-white bg-[#151e2c]"
+              }`}
+              title="2CPR-IN-HHLL: previous CPR fully inside PDH↔PP-High band, and today's CPR fully inside PDL↔PP-Low band."
+            >
+              {priceFilters.has("2cprinhhll") ? "✕ 2CPR-IN-HHLL" : "2CPR-IN-HHLL"}
             </button>
           </div>
           )}
