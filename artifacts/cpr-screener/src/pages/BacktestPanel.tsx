@@ -4208,7 +4208,7 @@ export default function BacktestPanel() {
                                 r.viewOutcome.daysToHit !== null &&
                                 r.viewOutcome.daysToHit !== undefined && (
                                   <span className="text-[11px] text-muted-foreground/70">
-                                    {r.viewOutcome.daysToHit === 0 ? "(entry day)" : "(next day)"}
+                                    {r.viewOutcome.daysToHit === 0 ? "(Entry day)" : "(Next day)"}
                                   </span>
                                 )}
                               </div>
@@ -4606,7 +4606,7 @@ export default function BacktestPanel() {
                               if (days === null || days === undefined) return null;
                               return (
                                 <span className="text-[11px] text-muted-foreground/70">
-                                  {days === 0 ? "(entry day)" : "(next day)"}
+                                  {days === 0 ? "(Entry day)" : "(Next day)"}
                                 </span>
                               );
                             })()}
