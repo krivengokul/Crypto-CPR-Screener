@@ -36,6 +36,8 @@ import {
   CPRBO_CATEGORY_KEY,
   PDHBO_CATEGORY_KEY,
   PDLBO_CATEGORY_KEY,
+  PASS_R4_CATEGORY_KEY,
+  PASS_S4_CATEGORY_KEY,
   SYMBOL_LIST_ONLY_CATEGORY_KEYS,
   type BacktestRow,
   type BacktestViewOutcome,
@@ -2704,7 +2706,7 @@ export default function BacktestPanel() {
   const viewTree = useMemo(() => buildViewTree(), [VIEWS.length]);
 
   const isAllViews = selectedKey === ALL_VIEWS_KEY;
-  const isCategory = isAllViews || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY].includes(selectedKey) || viewTree.some((c) => c.key === selectedKey);
+  const isCategory = isAllViews || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY, PASS_R4_CATEGORY_KEY, PASS_S4_CATEGORY_KEY].includes(selectedKey) || viewTree.some((c) => c.key === selectedKey);
 
   let activePatternInfo: {
     category: ViewTreeNode;
@@ -2768,6 +2770,10 @@ export default function BacktestPanel() {
     ? "PDHBO"
     : selectedKey === PDLBO_CATEGORY_KEY
     ? "PDLBO"
+    : selectedKey === PASS_R4_CATEGORY_KEY
+    ? "PASS-R4"
+    : selectedKey === PASS_S4_CATEGORY_KEY
+    ? "PASS-S4"
     : isCategory
     ? activeCategory?.label
     : isPatternOnly && activePatternInfo
@@ -2833,6 +2839,10 @@ export default function BacktestPanel() {
     ? "PDHBO"
     : selectedKey === PDLBO_CATEGORY_KEY
     ? "PDLBO"
+    : selectedKey === PASS_R4_CATEGORY_KEY
+    ? "PASS-R4"
+    : selectedKey === PASS_S4_CATEGORY_KEY
+    ? "PASS-S4"
     : isCategory
     ? activeCategory?.label
     : isPatternOnly && activePatternInfo
@@ -3476,6 +3486,9 @@ export default function BacktestPanel() {
                   const showCPRBOOption = !q || hit("CPRBO") || hit("first 15m") || hit("first 15 minute");
                   const showPDHBOOption = !q || hit("PDHBO") || hit("PrevHigh") || hit("previous high");
                   const showPDLBOOption = !q || hit("PDLBO") || hit("PrevLow") || hit("previous low");
+                  const showPassR4Option = !q || hit("PASS-R4") || hit("PASS R4") || hit("R4");
+                  const showPassS4Option = !q || hit("PASS-S4") || hit("PASS S4") || hit("S4");
+
                   const blocks = categoryTree
                     .map(({ cat, directPatterns, subCats }) => {
                       const catLabelHit = hit(cat.label);
@@ -3626,7 +3639,7 @@ export default function BacktestPanel() {
 
                       const visiblePatterns = subCats.filter(patternIsVisible);
                       const visible = !q || catLabelHit || directHits.length > 0 || visiblePatterns.length > 0 ||
-                        (cat.key === "top15losers" && (showCPRBOOption || showPDHBOOption || showPDLBOOption));
+                        (cat.key === "top15losers" && (showCPRBOOption || showPDHBOOption || showPDLBOOption || showPassR4Option || showPassS4Option));
                       if (!visible) return null;
                       const isExpanded = !!q || expandedCats.has(cat.key);
 
@@ -3702,6 +3715,26 @@ export default function BacktestPanel() {
                           >
                             <span className="text-muted-foreground shrink-0">↳</span><span>PDLBO</span>
                             <span className="ml-auto text-[10px] text-muted-foreground">session boundary PrevLow body</span>
+                          </button>
+                        )}
+                        {cat.key === "top15losers" && showPassR4Option && (
+                          <button type="button" role="option" aria-selected={selectedKey === PASS_R4_CATEGORY_KEY}
+                            onClick={() => selectAndClose(PASS_R4_CATEGORY_KEY, cat.key)}
+                            className={`w-full flex items-center gap-2 text-left px-2 py-1.5 mb-0.5 rounded-md text-xs font-medium ${selectedKey === PASS_R4_CATEGORY_KEY ? "bg-emerald-500/20 text-emerald-300" : "text-foreground/80 hover:bg-muted/40"}`}
+                            title="PASS-R4: entry-day high reached or exceeded that day's CPR R4. Uses the selected historical date(s)."
+                          >
+                            <span className="text-muted-foreground shrink-0">↳</span><span>PASS-R4</span>
+                            <span className="ml-auto text-[10px] text-muted-foreground">session high ≥ R4</span>
+                          </button>
+                        )}
+                        {cat.key === "top15losers" && showPassS4Option && (
+                          <button type="button" role="option" aria-selected={selectedKey === PASS_S4_CATEGORY_KEY}
+                            onClick={() => selectAndClose(PASS_S4_CATEGORY_KEY, cat.key)}
+                            className={`w-full flex items-center gap-2 text-left px-2 py-1.5 mb-0.5 rounded-md text-xs font-medium ${selectedKey === PASS_S4_CATEGORY_KEY ? "bg-pink-500/20 text-pink-300" : "text-foreground/80 hover:bg-muted/40"}`}
+                            title="PASS-S4: entry-day low reached or went below that day's CPR S4. Uses the selected historical date(s)."
+                          >
+                            <span className="text-muted-foreground shrink-0">↳</span><span>PASS-S4</span>
+                            <span className="ml-auto text-[10px] text-muted-foreground">session low ≤ S4</span>
                           </button>
                         )}
                         </Fragment>

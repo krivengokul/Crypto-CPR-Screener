@@ -51,6 +51,10 @@ export type BacktestSource = "binance";
 export const CPRBO_CATEGORY_KEY = "cprbo";
 export const PDHBO_CATEGORY_KEY = "pdhbo";
 export const PDLBO_CATEGORY_KEY = "pdlbo";
+/** Historical session reached R4 (entry-day high ≥ todayCPR.R4). */
+export const PASS_R4_CATEGORY_KEY = "pass-r4";
+/** Historical session reached S4 (entry-day low ≤ todayCPR.S4). */
+export const PASS_S4_CATEGORY_KEY = "pass-s4";
 
 export interface BacktestCPRSizeFilter {
   prev?: CPRSizeKey | "";
@@ -2298,6 +2302,20 @@ export async function categoryScanSymbolOnDate(
     prevHigh: result.todayCPR.prevHigh,
     prevLow: result.todayCPR.prevLow,
   };
+  // PASS-R4 / PASS-S4: entry-day OHLC vs that day's CPR extremes (historical).
+  // todayCPR is built from D-1; the session that can touch R4/S4 is entry day D.
+  const entryDayCandle = window.get(entryDateISO) ?? null;
+  const passR4 =
+    !!entryDayCandle &&
+    Number.isFinite(result.todayCPR?.r4) &&
+    Number.isFinite(entryDayCandle.high) &&
+    (entryDayCandle.high as number) >= (result.todayCPR.r4 as number);
+  const passS4 =
+    !!entryDayCandle &&
+    Number.isFinite(result.todayCPR?.s4) &&
+    Number.isFinite(entryDayCandle.low) &&
+    (entryDayCandle.low as number) <= (result.todayCPR.s4 as number);
+
   const matchesCategory = categoryKey === CPRBO_CATEGORY_KEY
     ? boundaryCandidate !== null && (await findCPRBOSymbols(
         [boundaryCandidate],
@@ -2313,6 +2331,10 @@ export async function categoryScanSymbolOnDate(
         [boundaryCandidate],
         Date.parse(`${entryDateISO}T00:00:00.000Z`),
       )).symbols.has(`${source}:${symbol}`)
+    : categoryKey === PASS_R4_CATEGORY_KEY
+    ? passR4
+    : categoryKey === PASS_S4_CATEGORY_KEY
+    ? passS4
     : passesPatternFn(result, categoryKey);
   if (!matchesCategory) return null; // didn't match the category's base condition
 
@@ -2735,6 +2757,8 @@ export const SYMBOL_LIST_ONLY_CATEGORY_KEYS = new Set([
   CPRBO_CATEGORY_KEY,
   PDHBO_CATEGORY_KEY,
   PDLBO_CATEGORY_KEY,
+  PASS_R4_CATEGORY_KEY,
+  PASS_S4_CATEGORY_KEY,
 ]);
 
 // OUTER PATTERNS — a synthetic census category (it isn't in views.ts's tree)
