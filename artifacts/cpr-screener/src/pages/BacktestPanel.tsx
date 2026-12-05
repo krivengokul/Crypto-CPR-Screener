@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useDeferredValue, Fragment } from "react";
+import { setPendingWorkflowCommand } from "@/lib/pendingWorkflowCommand";
 import {
   RefreshCw,
   CheckCircle2,
@@ -2168,9 +2169,12 @@ function CreateViewControl({
     const prevB64 = prevDerived ? encodeBase64Json(prevDerived) : "";
 
     const finalKey = result.created?.key ?? viewKey;
-    setCommand(
-      `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${requirePrevFullMatch ? " -f requirePrevFullMatch=true" : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`
-    );
+    const workflowCommand = `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${requirePrevFullMatch ? " -f requirePrevFullMatch=true" : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    setCommand(workflowCommand);
+    setPendingWorkflowCommand({
+      title: "View created for this session",
+      command: workflowCommand,
+    });
     setCreatedKey(finalKey);
   }
 

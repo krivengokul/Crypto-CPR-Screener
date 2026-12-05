@@ -30,6 +30,7 @@ import { sessionReachedTarget } from "@/lib/signalOutcome";
 import { toast } from "@/hooks/use-toast";
 import { BuildFooter } from "@/components/BuildFooter";
 import { CurrentTimeStamp } from "@/components/CurrentTimeStamp";
+import { PendingWorkflowCommandDialog } from "@/components/PendingWorkflowCommandDialog";
 import PatternStats from "@/pages/PatternStats";
 import SignalsJournal from "./pages/SignalsJournal";
 import ViewsSidebar, { SCREENER_PATTERN_IDS, VIEW_LABEL_BY_ID, type SidebarMode } from "@/lib/ViewsSidebar";
@@ -592,6 +593,7 @@ function App() {
             <BuildFooter />
           </div>
         </div>
+        <PendingWorkflowCommandDialog />
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>

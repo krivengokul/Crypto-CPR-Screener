@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Zap } from "lucide-react";
+import { setPendingWorkflowCommand } from "@/lib/pendingWorkflowCommand";
 import {
   createBacktestView,
   deriveLevelCheckDefs,
@@ -355,11 +356,14 @@ export default function ScreenerCreateViewControl({
     const q = commandQuote;
     const prevArgs = `${editingView || requirePrevFullMatch ? ` -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}` : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
     const viewArgs = `-f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachPoint)}${candleCheck ? ` -f candleCheck=${q(candleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${prevSize ? ` -f prevCPRSize=${q(prevSize)}` : ""}${todaySize ? ` -f todayCPRSize=${q(todaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${prevArgs}`;
-    setCommand(
-      editingView
-        ? `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(editingView.key)} -f isEdit=true ${viewArgs}`
-        : `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(attachPoint)} ${viewArgs}`,
-    );
+    const workflowCommand = editingView
+      ? `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(editingView.key)} -f isEdit=true ${viewArgs}`
+      : `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(attachPoint)} ${viewArgs}`;
+    setCommand(workflowCommand);
+    setPendingWorkflowCommand({
+      title: editingView ? "View update is ready to save" : "View created for this session",
+      command: workflowCommand,
+    });
     setError("");
   }
 
