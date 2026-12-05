@@ -1466,11 +1466,13 @@ function ScreenerTableRow({
               existingViewKey={viewId}
             />
           ))}
-          {!hasSpecificMatchingView && (
-            <div className="mb-1">
-              <ScreenerCreateViewControl row={r} fallbackPatternKey={activePattern} />
-            </div>
-          )}
+          <div className={`mb-1 ${hasSpecificMatchingView ? "invisible h-0" : ""}`}>
+            <ScreenerCreateViewControl
+              row={r}
+              fallbackPatternKey={activePattern}
+              showTrigger={!hasSpecificMatchingView}
+            />
+          </div>
           {/* Combined pattern code (e.g. B-B-BB-BB-L4U4) — moved here from the Pattern column; PP/P badges now live in Pattern row 1. */}
           {getCombinedPatternCode(r).combined && (
             <div className="mt-1 flex flex-nowrap items-center gap-1 whitespace-nowrap">
