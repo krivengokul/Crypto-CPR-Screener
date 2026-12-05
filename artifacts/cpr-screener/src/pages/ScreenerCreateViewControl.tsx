@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Zap } from "lucide-react";
 import {
   createBacktestView,
@@ -150,6 +151,13 @@ export default function ScreenerCreateViewControl({
   const [error, setError] = useState("");
   const [command, setCommand] = useState("");
   const [copied, setCopied] = useState(false);
+  const [popoverPosition, setPopoverPosition] = useState<{
+    left: number;
+    top: number;
+    maxHeight: number;
+  } | null>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
 
   const levelCheckDefs =
     row.prevCPR && row.todayCPR
@@ -215,8 +223,46 @@ export default function ScreenerCreateViewControl({
     );
     setError("");
     setCommand("");
+    setPopoverPosition(null);
     setOpen(true);
   }
+
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      if (!trigger) return;
+      const rect = trigger.getBoundingClientRect();
+      const margin = 8;
+      const gap = 4;
+      const popoverWidth = Math.min(window.innerWidth * 0.9, 360);
+      const availableBelow = Math.max(0, window.innerHeight - rect.bottom - margin - gap);
+      const availableAbove = Math.max(0, rect.top - margin - gap);
+      const naturalHeight = popoverRef.current?.scrollHeight ?? 440;
+      const placeBelow =
+        availableBelow >= Math.min(naturalHeight, 420) ||
+        availableBelow >= availableAbove;
+      const maxHeight = Math.max(120, placeBelow ? availableBelow : availableAbove);
+      const visibleHeight = Math.min(naturalHeight, maxHeight);
+
+      setPopoverPosition({
+        left: Math.max(margin, Math.min(rect.left, window.innerWidth - popoverWidth - margin)),
+        top: placeBelow
+          ? rect.bottom + gap
+          : Math.max(margin, rect.top - gap - visibleHeight),
+        maxHeight,
+      });
+    };
+
+    updatePosition();
+    window.addEventListener("resize", updatePosition);
+    window.addEventListener("scroll", updatePosition, true);
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      window.removeEventListener("scroll", updatePosition, true);
+    };
+  }, [open, command, error]);
 
   function createView() {
     const attachPoint = editingView ? attachKey : patternKey;
@@ -332,17 +378,28 @@ export default function ScreenerCreateViewControl({
 
   return (
     <div className="relative" onClick={(event) => event.stopPropagation()}>
-      {!open ? (
-        <button
-          type="button"
-          onClick={openForm}
-          className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-border px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-          title={editingView ? `Edit View "${editingView.label}"` : "Create a View with this row's CPR sizes, candle/gap badges, direction, and level signature"}
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => (open ? setOpen(false) : openForm())}
+        aria-expanded={open}
+        className={`inline-flex items-center gap-1 whitespace-nowrap rounded border border-border px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground ${open ? "invisible" : ""}`}
+        title={editingView ? `Edit View "${editingView.label}"` : "Create a View with this row's CPR sizes, candle/gap badges, direction, and level signature"}
+      >
+        {editingView ? "Edit" : <><Zap className="h-2.5 w-2.5 text-amber-400" aria-hidden />Create View</>}
+      </button>
+      {open && createPortal(
+        <div
+          ref={popoverRef}
+          className="fixed z-[100] flex w-[min(90vw,360px)] flex-col gap-1.5 overflow-y-auto rounded-md border border-border bg-popover p-2 text-left shadow-xl"
+          style={{
+            left: popoverPosition?.left ?? 8,
+            top: popoverPosition?.top ?? 8,
+            maxHeight: popoverPosition?.maxHeight ?? "calc(100vh - 16px)",
+            visibility: popoverPosition ? "visible" : "hidden",
+          }}
+          onClick={(event) => event.stopPropagation()}
         >
-          {editingView ? "Edit" : <><Zap className="h-2.5 w-2.5 text-amber-400" aria-hidden />Create View</>}
-        </button>
-      ) : (
-        <div className="absolute left-0 top-full z-50 mt-1 flex w-[min(90vw,360px)] flex-col gap-1.5 rounded-md border border-border bg-popover p-2 text-left shadow-xl">
           <strong className="text-[10px] uppercase tracking-wide text-muted-foreground">
             {editingView ? `Edit View · ${editingView.label}` : `Create View · ${patternLabel}`}
           </strong>
@@ -450,7 +507,7 @@ export default function ScreenerCreateViewControl({
                   onChange={(event) => setRequireFullMatch(event.target.checked)}
                   disabled={disabled}
                 />
-                Exact Level Check ({levelCheckDefs.length}/13)
+                13/13 MATCH
               </label>
               <label
                 className={`flex items-center gap-1 text-[10px] text-muted-foreground ${row.ppCPR ? "" : "opacity-50"}`}
@@ -480,7 +537,8 @@ export default function ScreenerCreateViewControl({
               )}
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
