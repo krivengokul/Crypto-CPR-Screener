@@ -2338,7 +2338,10 @@ export async function categoryScanSymbolOnDate(
     : passesPatternFn(result, categoryKey);
   if (!matchesCategory) return null; // didn't match the category's base condition
 
-  if (!isPFilterCategory) {
+  // PASS-R4 / PASS-S4 only need daily OHLC vs R4/S4 — skip expensive 15m P-flags.
+  const isPassR4S4 =
+    categoryKey === PASS_R4_CATEGORY_KEY || categoryKey === PASS_S4_CATEGORY_KEY;
+  if (!isPFilterCategory && !isPassR4S4) {
     await populateAllPFilterFlags(result, symbol, source, entryDateISO);
   }
 
@@ -2614,13 +2617,21 @@ export async function runCategoryScan(
 ): Promise<CategoryScanRow[]> {
   // Single source of truth — see getSymbolUniverse above. No per-call
   // duplication of the fetch/filter/sort logic.
-  const symbols: string[] = await getSymbolUniverse(source, entryDateISO);
+  onProgress?.(0, 1, "loading universe…");
+  const symbols: string[] = await getSymbolUniverse(source, entryDateISO, onProgress);
+  onProgress?.(0, Math.max(symbols.length, 1), "prefetch…");
 
   const rows: CategoryScanRow[] = [];
   await prefetchHistories(symbols, source, onProgress);
 
-  // P-* categories need 15m on the full universe; others only post-match.
-  const batchSize = P_FILTER_CATEGORY_KEYS.has(categoryKey) || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY].includes(categoryKey) ? 12 : 40;
+  // P-* / CPRBO need small batches (15m). PASS-R4/S4 are daily-only — use larger batches.
+  const isPassR4S4 =
+    categoryKey === PASS_R4_CATEGORY_KEY || categoryKey === PASS_S4_CATEGORY_KEY;
+  const batchSize = P_FILTER_CATEGORY_KEYS.has(categoryKey) || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY].includes(categoryKey)
+    ? 12
+    : isPassR4S4
+    ? 60
+    : 40;
 
   for (let i = 0; i < symbols.length; i += batchSize) {
     const batch = symbols.slice(i, i + batchSize);
