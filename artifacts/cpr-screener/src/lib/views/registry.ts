@@ -8,6 +8,49 @@ export function getView(key: string): ViewDef | undefined {
   return VIEWS.find((v) => v.key === key);
 }
 
+/** Bumped when a View is registered/updated in this browser session (Create/Copy/Edit). */
+let sessionViewsVersion = 0;
+const sessionViewsListeners = new Set<() => void>();
+
+export function getSessionViewsVersion(): number {
+  return sessionViewsVersion;
+}
+
+/** Subscribe to in-session View list changes (Backtest dropdown / Run). */
+export function subscribeSessionViews(listener: () => void): () => void {
+  sessionViewsListeners.add(listener);
+  return () => {
+    sessionViewsListeners.delete(listener);
+  };
+}
+
+function notifySessionViewsChanged() {
+  sessionViewsVersion += 1;
+  sessionViewsListeners.forEach((fn) => {
+    try {
+      fn();
+    } catch {
+      /* ignore */
+    }
+  });
+}
+
+/**
+ * Add or replace a View in the in-memory VIEWS list for this session so
+ * Run Backtest / dropdowns see it without a hard refresh or waiting for
+ * GitHub Pages deploy. The workflow still persists to the repo for next load.
+ */
+export function registerSessionView(view: ViewDef): void {
+  if (!view?.key) return;
+  const idx = VIEWS.findIndex((v) => v.key === view.key);
+  if (idx >= 0) {
+    VIEWS[idx] = view;
+  } else {
+    VIEWS.push(view);
+  }
+  notifySessionViewsChanged();
+}
+
 const activeEvaluationKeys = new Set<string>();
 
 export function passesView(r: CPRResult, key: string): boolean {

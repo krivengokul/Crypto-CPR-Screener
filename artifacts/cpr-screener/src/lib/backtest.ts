@@ -18,6 +18,7 @@ import {
   areLevelCheckDefsEqual,
   resolveCreateViewKey,
   resolveEditViewKey,
+  registerSessionView,
 } from "./views";
 import type { CPRSizeKey } from "./views/cprSizes";
 import { gradeTargetHit } from "./backtestOutcome";
@@ -626,6 +627,7 @@ export function copyBacktestView(
         ? { condition: filterCondition, standalone: true as const }
         : { conditionKey: patternKey }),
     };
+    registerSessionView(newViewDef);
     return { ok: true, cloned: newViewDef };
   }
 
@@ -643,7 +645,7 @@ export function copyBacktestView(
     requirePrevFullMatch: effectiveReqPrevFull,
   };
 
-  // Do not mutate VIEWS in memory — Views are only live after the backend workflow commits & reloads.
+  registerSessionView(newViewDef);
   return { ok: true, cloned: newViewDef };
 }
 
@@ -954,7 +956,9 @@ export function createBacktestView(
       : { conditionKey: patternKey }),
   };
 
-  // Do not mutate VIEWS in memory — Views are only live after the backend workflow commits & reloads.
+  // Register for this browser session so Run Backtest / dropdowns see the View
+  // immediately (no hard refresh). Workflow still persists to the repo for deploys.
+  registerSessionView(newViewDef);
   return { ok: true, created: newViewDef };
 }
 

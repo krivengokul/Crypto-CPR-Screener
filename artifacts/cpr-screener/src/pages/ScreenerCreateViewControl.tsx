@@ -433,7 +433,7 @@ export default function ScreenerCreateViewControl({
           {command && (
             <div className="flex flex-col gap-1">
               <span className="text-[10px] text-muted-foreground">
-                {editingView ? "Not changed in this session." : "Not added to this session."} Run this command to save it to the backend (reload after deploy):
+                {editingView ? "Updated for this session." : "Added for this session (Run Backtest works now)."} Run this command to save it permanently:
               </span>
               <code className="break-all whitespace-pre-wrap rounded bg-muted/40 p-1 text-[9px]">{command}</code>
               <button type="button" className="self-end rounded border border-border px-2 py-1 text-[10px]" onClick={copyCommand}>

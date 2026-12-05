@@ -48,6 +48,8 @@ import {
 } from "@/lib/backtest";
 import {
   buildViewTree,
+  getSessionViewsVersion,
+  subscribeSessionViews,
   childrenOf,
   getView,
   passesView,
@@ -1290,7 +1292,7 @@ function CopyViewControl({
       {command && (
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-muted-foreground">
-            Not added to this session. Run this in a terminal with <code>gh</code> installed to save it to the backend (reload after deploy):
+            Added for this session (Run Backtest works now). Run this in a terminal with <code>gh</code> installed to save it permanently:
           </span>
           <code className="w-full whitespace-pre-wrap break-all rounded-md bg-muted/40 px-2 py-1 text-[10px] text-foreground">{command}</code>
           <button
@@ -1747,7 +1749,7 @@ function EditViewControl({
       {command && (
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-muted-foreground">
-            Not changed in this session. Run this in a terminal with <code>gh</code> installed to save it to the backend (reload after deploy):
+            Updated for this session. Run this in a terminal with <code>gh</code> installed to save it permanently:
           </span>
           <code className="w-full whitespace-pre-wrap break-all rounded-md bg-muted/40 px-2 py-1 text-[10px] text-foreground">
             {command}
@@ -2384,7 +2386,7 @@ function CreateViewControl({
       {command && (
         <div className="flex flex-col gap-1">
           <span className="text-[10px] text-muted-foreground">
-            Not added to this session. Run this in a terminal with <code>gh</code> installed to save it to the backend (reload after deploy):
+            Added for this session (Run Backtest works now). Run this in a terminal with <code>gh</code> installed to save it permanently:
           </span>
           <code className="w-full whitespace-pre-wrap break-all rounded-md bg-muted/40 px-2 py-1 text-[10px] text-foreground">
             {command}
@@ -2703,7 +2705,9 @@ export default function BacktestPanel() {
 
   const SUBCATEGORY_SEP = "::";
 
-  const viewTree = useMemo(() => buildViewTree(), [VIEWS.length]);
+  const [sessionViewsVersion, setSessionViewsVersion] = useState(() => getSessionViewsVersion());
+  useEffect(() => subscribeSessionViews(() => setSessionViewsVersion(getSessionViewsVersion())), []);
+  const viewTree = useMemo(() => buildViewTree(), [VIEWS.length, sessionViewsVersion]);
 
   const isAllViews = selectedKey === ALL_VIEWS_KEY;
   const isCategory = isAllViews || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY, PASS_R4_CATEGORY_KEY, PASS_S4_CATEGORY_KEY].includes(selectedKey) || viewTree.some((c) => c.key === selectedKey);
@@ -3175,7 +3179,7 @@ export default function BacktestPanel() {
       rows.forEach((r) => map.set(r, matchingViewDef(r.raw, viewMatchScopeKey)));
     }
     return map;
-  }, [rows, isPatternOnly, viewMatchScopeKey, VIEWS.length]);
+  }, [rows, isPatternOnly, viewMatchScopeKey, VIEWS.length, sessionViewsVersion]);
   const levelCheckDefsFor = (r: BacktestRow) =>
     rowViewDefByRow.get(r)?.levelCheckDefs ?? activeLevelCheckDefs;
 
