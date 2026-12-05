@@ -1349,7 +1349,11 @@ async function fetchBinanceHistory(symbol: string): Promise<Map<string, OHLC> | 
  * so a candle that was live at fetch time is re-read once it's actually
  * closed. Still only one network call per symbol per day, not per request.
  */
-async function getHistory(symbol: string, source: BacktestSource): Promise<Map<string, OHLC> | null> {
+async function getHistory(
+  symbol: string,
+  source: BacktestSource,
+  opts?: { allowStaleToday?: boolean },
+): Promise<Map<string, OHLC> | null> {
   const cache = historyCacheFor(source);
   const today = utcDateKey(Date.now());
   const cached = cache.get(symbol);
@@ -1363,8 +1367,19 @@ async function getHistory(symbol: string, source: BacktestSource): Promise<Map<s
   // live Screener has moved on. Only short-circuit here once today's
   // candle (if present in the cached map) is no longer live; otherwise
   // fall through and refetch so intraday price moves are picked up.
+  //
+  // Historical entry dates (allowStaleToday): closed days in the map will
+  // not change. After prefetch, a 60s TTL must not force a serial re-fetch
+  // of the whole universe mid-scan (that made PASS-R4/S4 crawl).
   if (cached === null) return null; // cached failure — still "resolved", don't re-hammer it
   if (cached !== undefined && isHistoryFresh(cached)) return cached.map;
+  if (
+    opts?.allowStaleToday &&
+    cached !== undefined &&
+    cached.fetchedOnUTCDate === today
+  ) {
+    return cached.map;
+  }
 
   const key = `${source}:${symbol}`;
   const existing = inFlight.get(key);
@@ -1664,7 +1679,10 @@ export async function reconstructCPRForDate(
   // Expand HISTORY_LIMIT so entry dates older than ~1 week still have D-1/D-2/D-3
   // daily candles in the fetch window (default limit is only 10 days).
   ensureHistoryCoverage(entryDateISO);
-  const window = await getHistory(symbol, source);
+  // Past entry dates only need closed candles — reuse prefetch even if today's
+  // live candle TTL has expired (avoids serial re-fetch mid-scan).
+  const historical = entryDateISO < utcTodayISO();
+  const window = await getHistory(symbol, source, { allowStaleToday: historical });
   if (!window) return null;
 
   // ADK FIX (backtest count < live count): the old version looked up the
@@ -2622,11 +2640,12 @@ export async function runCategoryScan(
   onProgress?.(0, Math.max(symbols.length, 1), "prefetch…");
 
   const rows: CategoryScanRow[] = [];
-  await prefetchHistories(symbols, source, onProgress);
-
-  // P-* / CPRBO need small batches (15m). PASS-R4/S4 are daily-only — use larger batches.
   const isPassR4S4 =
     categoryKey === PASS_R4_CATEGORY_KEY || categoryKey === PASS_S4_CATEGORY_KEY;
+  // PASS scans only need a few closed daily candles; keep prefetch concurrency high.
+  await prefetchHistories(symbols, source, onProgress, isPassR4S4 ? 50 : undefined);
+
+  // P-* / CPRBO need small batches (15m). PASS-R4/S4 are daily-only — use larger batches.
   const batchSize = P_FILTER_CATEGORY_KEYS.has(categoryKey) || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY].includes(categoryKey)
     ? 12
     : isPassR4S4
