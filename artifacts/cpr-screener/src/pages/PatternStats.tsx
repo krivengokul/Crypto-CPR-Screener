@@ -61,7 +61,7 @@ import {
 } from "@/lib/15MCandleCheck";
 import { passesPattern, computeInnerLevelPattern, INNER_LEVEL_PATTERN_KEYS, normalizeViewDirection, getChartUrl, openChartInNewTab, renderCPRSizeBadge, type ViewDirection } from "./ScreenerUtils";
 import { pivotcategories } from "@/lib/ViewsSidebar";
-import { buildViewTree, VIEWS, type ViewTreeNode } from "@/lib/views";
+import { buildViewTree, VIEWS, getView, type ViewTreeNode, type ViewDef } from "@/lib/views";
 import { isMicroTinyOrMiniCPRSize } from "@/lib/views/cprSizes";
 import {
   getAllChartLinkRecords,
@@ -168,6 +168,14 @@ const CHARTS_OPTION: CategoryOption = {
   icon: BarChart3,
 };
 
+const SIGNALS_CATEGORY_KEY = "signals";
+const SIGNALS_OPTION: CategoryOption = {
+  id: SIGNALS_CATEGORY_KEY,
+  label: "Signals",
+  subtitle: "All Views with pattern code and saved chart-link cameras.",
+  icon: Target,
+};
+
 const PREVIOUS_DAY_CATEGORY_KEY = "previous-day";
 const PREVIOUS_DAY_OPTION: CategoryOption = {
   id: PREVIOUS_DAY_CATEGORY_KEY,
@@ -190,6 +198,7 @@ const CATEGORY_FILTER_OPTIONS: CategoryOption[] = [
   INNER_PATTERNS_OPTION,
   VIEWS_OPTION,
   CHARTS_OPTION,
+  SIGNALS_OPTION,
   PREVIOUS_DAY_OPTION,
 ];
 
@@ -1366,6 +1375,195 @@ const CPR_RELATION_LABEL = {
  * (Pivot floor); CON-B/MOM-B read the Pivot of the TC-side source
  * (Pivot-Ceiling reference).
  */
+
+/** Pattern / parent code for a View (e.g. E-B-RA-BB-EL3U3). */
+function getViewPatternCode(view: ViewDef): string {
+  let curr = view.parentKey;
+  while (curr) {
+    const parent = getView(curr) ?? VIEWS.find((v) => v.key === curr);
+    if (!parent) return curr;
+    if (parent.kind === "view") {
+      curr = parent.parentKey;
+      continue;
+    }
+    // Prefer concrete pattern/subpattern keys over broad categories.
+    if (parent.kind === "pattern" || parent.kind === "category") {
+      return parent.label || parent.key;
+    }
+    return parent.label || parent.key;
+  }
+  return view.parentKey || "—";
+}
+
+function SignalsSection({
+  chartRecords,
+  loading,
+  error,
+  onRefresh,
+}: {
+  chartRecords: StoredChartLinkRecord[] | null;
+  loading: boolean;
+  error: string | null;
+  onRefresh: () => void;
+}) {
+  const [viewSearch, setViewSearch] = useState("");
+  const [patternSearch, setPatternSearch] = useState("");
+  const normalizedView = viewSearch.trim().toLowerCase();
+  const normalizedPattern = patternSearch.trim().toLowerCase();
+
+  const signalRows = useMemo(() => {
+    const views = VIEWS.filter((v) => v.kind === "view");
+    const records = chartRecords ?? [];
+    return views
+      .map((view) => {
+        const pattern = getViewPatternCode(view);
+        const charts = records.filter((r) => {
+          const vk = (r.viewKey || r.lastViewKey || "").trim();
+          if (!vk) return false;
+          if (vk === view.key) return true;
+          if (view.label && vk === view.label) return true;
+          // Composite / legacy keys: any segment equals the View key
+          return vk.split("::").some((seg) => seg === view.key);
+        });
+        return { view, pattern, charts };
+      })
+      .filter((row) => {
+        if (normalizedView) {
+          const hay = `${row.view.key} ${row.view.label}`.toLowerCase();
+          if (!hay.includes(normalizedView)) return false;
+        }
+        if (normalizedPattern) {
+          if (!row.pattern.toLowerCase().includes(normalizedPattern)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => a.view.key.localeCompare(b.view.key));
+  }, [chartRecords, normalizedView, normalizedPattern]);
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-white">Signals ({signalRows.length})</h2>
+          <p className="text-[11px] text-slate-500">
+            All Views in the system · pattern parent · saved chart cameras
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={loading}
+          className="inline-flex items-center gap-1.5 rounded-md border border-[#22354a] bg-[#151e2c] px-2.5 py-1 text-[11px] text-slate-300 hover:border-teal-500/40 hover:text-teal-200 disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
+          Refresh charts
+        </button>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        <label className="min-w-[180px] flex-1">
+          <span className="mb-1 block text-[10px] uppercase tracking-wider text-slate-500">View code</span>
+          <input
+            value={viewSearch}
+            onChange={(e) => setViewSearch(e.target.value)}
+            placeholder="Search view key / name"
+            className="w-full rounded-md border border-[#22354a] bg-[#0c131f] px-2 py-1.5 text-[12px] text-slate-200 placeholder:text-slate-600 focus:border-teal-500/50 focus:outline-none"
+          />
+        </label>
+        <label className="min-w-[160px] flex-1">
+          <span className="mb-1 block text-[10px] uppercase tracking-wider text-slate-500">Pattern</span>
+          <input
+            value={patternSearch}
+            onChange={(e) => setPatternSearch(e.target.value)}
+            placeholder="Search pattern"
+            className="w-full rounded-md border border-[#22354a] bg-[#0c131f] px-2 py-1.5 text-[12px] text-slate-200 placeholder:text-slate-600 focus:border-teal-500/50 focus:outline-none"
+          />
+        </label>
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">{error}</div>
+      )}
+
+      {loading && !chartRecords ? (
+        <div className="flex flex-1 items-center justify-center text-slate-400">
+          <Loader2 className="mr-2 h-5 w-5 animate-spin text-teal-400" />
+          Loading chart links…
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-[#1b263b]">
+          <table className="w-full min-w-[720px] border-collapse text-left text-[12px]">
+            <thead className="sticky top-0 z-10 bg-[#0d1422] text-[10px] uppercase tracking-wider text-slate-500">
+              <tr className="border-b border-[#1b263b]">
+                <th className="px-3 py-2 font-semibold">View code</th>
+                <th className="px-3 py-2 font-semibold">Pattern</th>
+                <th className="px-3 py-2 font-semibold">Chart</th>
+              </tr>
+            </thead>
+            <tbody>
+              {signalRows.length === 0 ? (
+                <tr>
+                  <td colSpan={3} className="px-3 py-8 text-center text-slate-500">
+                    No Views match the current filters.
+                  </td>
+                </tr>
+              ) : (
+                signalRows.map(({ view, pattern, charts }) => (
+                  <tr key={view.key} className="border-b border-[#151e2c] hover:bg-[#121a28]/80">
+                    <td className="max-w-[360px] px-3 py-2 align-top">
+                      <div className="min-w-0" title={view.key}>
+                        <span className="block truncate font-medium text-slate-100">{view.label || view.key}</span>
+                        <span className="mt-0.5 block truncate font-mono text-[10px] text-slate-500">{view.key}</span>
+                      </div>
+                    </td>
+                    <td className="max-w-[220px] px-3 py-2 align-top">
+                      <span className="font-mono text-[11px] text-fuchsia-300/90" title={pattern}>
+                        {pattern}
+                      </span>
+                    </td>
+                    <td className="px-3 py-2 align-top">
+                      {charts.length === 0 ? (
+                        <span className="text-slate-600">—</span>
+                      ) : (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {charts.map((record) => {
+                            const details = parseChartRowKey(record.rowKey);
+                            const tip = [
+                              details.symbol || record.rowKey,
+                              details.date,
+                              record.savedAt ? `Saved ${formatChartSavedAt(record.savedAt)}` : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" · ");
+                            return (
+                              <button
+                                key={`${record.rowKey}-${record.url}`}
+                                type="button"
+                                title={tip}
+                                onClick={() => openChartInNewTab(record.url)}
+                                className="inline-flex h-5 items-center gap-1 rounded border border-sky-500/40 bg-sky-500/20 px-1 text-sky-400 shadow-sm shadow-sky-950/40 transition-all hover:border-sky-300 hover:bg-sky-500/35 hover:text-sky-200"
+                              >
+                                <Camera className="h-2.5 w-2.5 shrink-0" />
+                                <span className="max-w-[72px] truncate font-mono text-[9px] text-sky-100/90">
+                                  {details.symbol || "chart"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function describeLevelSource(
   curName: string,
   baseName: string,
@@ -3531,7 +3729,7 @@ export default function PatternStats() {
   const [chartEndDateFilter, setChartEndDateFilter] = useState("");
 
   useEffect(() => {
-    if (categoryFilter !== CHARTS_CATEGORY_KEY) return;
+    if (categoryFilter !== CHARTS_CATEGORY_KEY && categoryFilter !== SIGNALS_CATEGORY_KEY) return;
 
     let cancelled = false;
     setChartRecordsLoading(true);
@@ -3746,7 +3944,7 @@ export default function PatternStats() {
           </div>
         </div>
 
-        {categoryFilter !== CHARTS_CATEGORY_KEY && rows && !hasStaleResults && (
+        {categoryFilter !== CHARTS_CATEGORY_KEY && categoryFilter !== SIGNALS_CATEGORY_KEY && rows && !hasStaleResults && (
           <div className="flex flex-wrap items-center gap-2">
             <StatChip icon={Layers} label="Patterns" value={scopedRows?.length ?? 0} />
             <StatChip icon={Sigma} label="Distinct matches" value={totalMatches} tone="emerald" />
@@ -3762,9 +3960,11 @@ export default function PatternStats() {
             <Filter className="h-3.5 w-3.5" />
             {categoryFilter === CHARTS_CATEGORY_KEY
               ? "Saved charts"
-              : categoryFilter === PREVIOUS_DAY_CATEGORY_KEY
-                ? "Previous day 15m"
-                : "Filter scan"}
+              : categoryFilter === SIGNALS_CATEGORY_KEY
+                ? "Signals"
+                : categoryFilter === PREVIOUS_DAY_CATEGORY_KEY
+                  ? "Previous day 15m"
+                  : "Filter scan"}
           </div>
 
           <label className="block">
@@ -3776,8 +3976,8 @@ export default function PatternStats() {
             />
           </label>
 
-          {/* Dates hidden for Previous Day (its panel has its own entry date). */}
-          {categoryFilter !== PREVIOUS_DAY_CATEGORY_KEY && (
+          {/* Dates hidden for Previous Day, Signals (no scan dates). */}
+          {categoryFilter !== PREVIOUS_DAY_CATEGORY_KEY && categoryFilter !== SIGNALS_CATEGORY_KEY && (
             categoryFilter === CHARTS_CATEGORY_KEY ? (
               <>
                 <DateField
@@ -3808,7 +4008,7 @@ export default function PatternStats() {
             )
           )}
 
-            {categoryFilter === PREVIOUS_DAY_CATEGORY_KEY ? null : categoryFilter === CHARTS_CATEGORY_KEY ? (
+            {categoryFilter === PREVIOUS_DAY_CATEGORY_KEY || categoryFilter === SIGNALS_CATEGORY_KEY ? null : categoryFilter === CHARTS_CATEGORY_KEY ? (
               <button
                 type="button"
                 className="flex items-center gap-2 rounded-lg bg-gradient-to-r from-emerald-400 to-teal-400 px-4 py-1.5 text-sm font-bold text-[#04140f] shadow-md shadow-emerald-900/40 transition hover:from-emerald-300 hover:to-teal-300 disabled:cursor-not-allowed disabled:opacity-60"
@@ -3853,6 +4053,13 @@ export default function PatternStats() {
       <div className="flex-1 overflow-y-auto p-4">
         {categoryFilter === PREVIOUS_DAY_CATEGORY_KEY ? (
           <PreviousDaySection />
+        ) : categoryFilter === SIGNALS_CATEGORY_KEY ? (
+          <SignalsSection
+            chartRecords={chartRecords}
+            loading={chartRecordsLoading}
+            error={chartRecordsError}
+            onRefresh={() => setChartReloadKey((k) => k + 1)}
+          />
         ) : categoryFilter === CHARTS_CATEGORY_KEY ? (
           <ChartLinksSection
             records={chartRecords}
