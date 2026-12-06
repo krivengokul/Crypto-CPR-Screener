@@ -1641,19 +1641,19 @@ function SignalsSection({
                                         type="button"
                                         title={tip}
                                         onClick={() => openChartInNewTab(record.url)}
-                                        className="inline-flex flex-col items-start rounded border border-sky-500/40 bg-sky-500/20 px-1.5 py-0.5 text-sky-400 shadow-sm shadow-sky-950/40 transition-all hover:border-sky-300 hover:bg-sky-500/35 hover:text-sky-200"
+                                        className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/20 px-1.5 py-0.5 text-sky-400 shadow-sm shadow-sky-950/40 transition-all hover:border-sky-300 hover:bg-sky-500/35 hover:text-sky-200"
                                       >
-                                        <span className="inline-flex items-center gap-1">
-                                          <Camera className="h-2.5 w-2.5 shrink-0" />
-                                          <span className="max-w-[96px] truncate font-mono text-[9px] text-sky-100/90">
-                                            {details.symbol || "chart"}
+                                        <Camera className="h-2.5 w-2.5 shrink-0" />
+                                        <span className="flex flex-col items-start text-left">
+                                          <span className="max-w-[96px] truncate font-mono text-[9px] leading-tight text-sky-100/90">
+                                            {(details.symbol || "chart").replace(/USDT$/i, "")}
                                           </span>
+                                          {dateLabel ? (
+                                            <span className="font-mono text-[8px] leading-tight text-sky-300/70">
+                                              {dateLabel}
+                                            </span>
+                                          ) : null}
                                         </span>
-                                        {dateLabel ? (
-                                          <span className="font-mono text-[8px] leading-tight text-sky-300/70">
-                                            {dateLabel}
-                                          </span>
-                                        ) : null}
                                       </button>
                                     );
                                   })}
