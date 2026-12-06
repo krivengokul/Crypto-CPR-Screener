@@ -1615,6 +1615,13 @@ function SignalsSection({
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   {charts.map((record) => {
                                     const details = parseChartRowKey(record.rowKey);
+                                    // Trade date from rowKey; fall back to the saved date (YYYY-MM-DD).
+                                    const rawDate =
+                                      details.date ||
+                                      (record.savedAt && /^\d{4}-\d{2}-\d{2}/.test(record.savedAt)
+                                        ? record.savedAt.slice(0, 10)
+                                        : "");
+                                    const dateLabel = rawDate || "";
                                     const tip = [
                                       details.symbol || record.rowKey,
                                       details.date,
@@ -1628,12 +1635,19 @@ function SignalsSection({
                                         type="button"
                                         title={tip}
                                         onClick={() => openChartInNewTab(record.url)}
-                                        className="inline-flex h-5 items-center gap-1 rounded border border-sky-500/40 bg-sky-500/20 px-1 text-sky-400 shadow-sm shadow-sky-950/40 transition-all hover:border-sky-300 hover:bg-sky-500/35 hover:text-sky-200"
+                                        className="inline-flex flex-col items-start rounded border border-sky-500/40 bg-sky-500/20 px-1.5 py-0.5 text-sky-400 shadow-sm shadow-sky-950/40 transition-all hover:border-sky-300 hover:bg-sky-500/35 hover:text-sky-200"
                                       >
-                                        <Camera className="h-2.5 w-2.5 shrink-0" />
-                                        <span className="max-w-[72px] truncate font-mono text-[9px] text-sky-100/90">
-                                          {details.symbol || "chart"}
+                                        <span className="inline-flex items-center gap-1">
+                                          <Camera className="h-2.5 w-2.5 shrink-0" />
+                                          <span className="max-w-[96px] truncate font-mono text-[9px] text-sky-100/90">
+                                            {details.symbol || "chart"}
+                                          </span>
                                         </span>
+                                        {dateLabel ? (
+                                          <span className="font-mono text-[8px] leading-tight text-sky-300/70">
+                                            {dateLabel}
+                                          </span>
+                                        ) : null}
                                       </button>
                                     );
                                   })}
