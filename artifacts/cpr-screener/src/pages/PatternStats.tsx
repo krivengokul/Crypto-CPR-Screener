@@ -1649,7 +1649,7 @@ function SignalsSection({
                                             {(details.symbol || "chart").replace(/USDT$/i, "")}
                                           </span>
                                           {dateLabel ? (
-                                            <span className="font-mono text-[8px] leading-tight text-sky-300/70">
+                                            <span className="font-mono text-[8px] leading-tight text-sky-100/90">
                                               {dateLabel}
                                             </span>
                                           ) : null}
