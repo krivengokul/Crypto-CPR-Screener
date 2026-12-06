@@ -1621,7 +1621,13 @@ function SignalsSection({
                                       (record.savedAt && /^\d{4}-\d{2}-\d{2}/.test(record.savedAt)
                                         ? record.savedAt.slice(0, 10)
                                         : "");
-                                    const dateLabel = rawDate || "";
+                                    // "Oct 02, 26" format (UTC date parts; no timezone shift).
+                                    const dateLabel = (() => {
+                                      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDate);
+                                      if (!m) return rawDate;
+                                      const mon = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(m[2]) - 1];
+                                      return mon ? `${mon} ${m[3]}, ${m[1].slice(2)}` : rawDate;
+                                    })();
                                     const tip = [
                                       details.symbol || record.rowKey,
                                       details.date,
