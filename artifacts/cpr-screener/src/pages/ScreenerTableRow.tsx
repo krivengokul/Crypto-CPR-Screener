@@ -1,4 +1,4 @@
-import { Fragment, memo, type ReactNode } from "react";
+import { Fragment, memo, useSyncExternalStore, type ReactNode } from "react";
 import { Camera, ExternalLink, CheckCircle2, Tag } from "lucide-react";
 import {
   sessionReachedTarget,
@@ -16,7 +16,7 @@ import type { CPRResult } from "@/lib/cpr"
 import { exclusivePDayBadge, exclusivePPDayBadge } from "@/lib/candleExclusiveBadges";
 import { useChartLinks, findChartLink, findLatestChartLinkForSymbol, type StoredChartLink } from "@/lib/chartLinks";
 import type { ReclaimSideState } from "@/lib/15MCandleCheck";
-import { getView } from "@/lib/views";
+import { getSessionViewsVersion, getView, subscribeSessionViews } from "@/lib/views";
 import ScreenerCreateViewControl from "./ScreenerCreateViewControl";
 
 
@@ -1224,6 +1224,11 @@ function ScreenerTableRow({
   onRowFocus,
   isFocused,
 }: ScreenerTableRowProps) {
+  useSyncExternalStore(
+    subscribeSessionViews,
+    getSessionViewsVersion,
+    getSessionViewsVersion,
+  );
   const activePattern = rawActivePattern ?? activeSignal ?? "";
   // Hoisted so the same up/down call drives both the per-row dot in the
   // Symbol column AND the new "Levels VIEW" name badge below — one row
