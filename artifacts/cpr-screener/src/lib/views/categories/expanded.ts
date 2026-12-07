@@ -665,12 +665,14 @@ export const EXPANDED_VIEWS: ViewDef[] = [
         requireFullMatch: true,
       },
     {
-        key: "R1-PPCB-A-E-AA-E-EU2L3-RH-ABGap-S1",
-        label: "S303L-TAREV-R1TOS1",
+        key: "R1-VA-pSmall+Large-A-E-AA-E-EU2L3-RH-ABGap-S1",
+        label: "5PM-S297L-TAREV-R1TOS1-11PM",
         parentKey: "A-E-AA-E-EU2L3",
-        condition: (r) => passesView(r, "A-E-AA-E-EU2L3") && matchesGapBadge(r, "RH-ABGap") && matchesCandleCheck(r, "PPCB"),
+        condition: (r) => passesView(r, "A-E-AA-E-EU2L3") && matchesGapBadge(r, "RH-ABGap") && matchesCandleCheck(r, "VA") && matchesCPRSize(r, "small", undefined) && matchesCPRSize(r, undefined, "large"),
         standalone: true,
-        candleCheck: "PPCB",
+        candleCheck: "VA",
+        prevCPRSize: "small",
+        todayCPRSize: "large",
         kind: "view",
         direction: "Down",
         targetLabel: "L1 (today's S1)",
@@ -786,6 +788,7 @@ export const EXPANDED_VIEWS: ViewDef[] = [
       }
     ],
         requireFullMatch: true,
+        requirePrevFullMatch: false,
       },
     {
         key: "R1-PPCB+CB-A-E-AA-E-EU2L3-RH-ABGap-R4-LC2",
