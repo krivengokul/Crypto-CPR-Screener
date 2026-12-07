@@ -1,9 +1,11 @@
 import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
+import { X } from "lucide-react";
 import {
   clearPendingWorkflowCommand,
   getPendingWorkflowCommand,
   subscribePendingWorkflowCommand,
+  type PendingWorkflowCommand,
 } from "@/lib/pendingWorkflowCommand";
 
 export function PendingWorkflowCommandDialog() {
@@ -14,9 +16,14 @@ export function PendingWorkflowCommandDialog() {
   );
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const [dismissedPending, setDismissedPending] = useState<PendingWorkflowCommand | null>(null);
 
-  if (!pending) return null;
+  if (!pending || dismissedPending === pending) return null;
   const command = pending.command;
+
+  function dismissDialog() {
+    setDismissedPending(pending);
+  }
 
   async function copyCommand() {
     try {
@@ -36,13 +43,24 @@ export function PendingWorkflowCommandDialog() {
         aria-labelledby="pending-workflow-command-title"
         className="flex max-h-[90vh] w-full max-w-2xl flex-col gap-3 rounded-xl border border-border bg-popover p-4 text-foreground shadow-2xl"
       >
-        <div>
-          <h2 id="pending-workflow-command-title" className="text-sm font-semibold">
-            {pending.title}
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            The view is available for this browser session. Run this command in PowerShell or Command Prompt to save it to the repository permanently.
-          </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h2 id="pending-workflow-command-title" className="text-sm font-semibold">
+              {pending.title}
+            </h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              The view is available for this browser session. Run this command in PowerShell or Command Prompt to save it to the repository permanently.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={dismissDialog}
+            aria-label="Close dialog"
+            title="Close"
+            className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
         <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted/40 p-3 font-mono text-xs">
           {command}
