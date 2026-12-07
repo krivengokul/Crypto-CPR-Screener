@@ -19,6 +19,7 @@ import {
   candleCheckFromRow,
   computeGapBadge,
   getView,
+  getViewCreatedAt,
   joinCPRSize,
   normalizeCPRSizeKey,
   parseComposedViewKey,
@@ -275,6 +276,7 @@ export default function ScreenerCreateViewControl({
     }
     const trimmedLabel = label.trim() || viewKey;
     let finalKey = viewKey;
+    let createdAtFromResult: string | undefined;
     const showSaveError = (reason: string | undefined) => {
       setError(
         reason === "duplicate-key"
@@ -319,6 +321,7 @@ export default function ScreenerCreateViewControl({
         return;
       }
       finalKey = result.updated?.key ?? viewKey;
+      createdAtFromResult = result.updated?.createdAt;
     } else {
       const result = createBacktestView(
           attachPoint,
@@ -343,7 +346,12 @@ export default function ScreenerCreateViewControl({
         return;
       }
       finalKey = result.created?.key ?? viewKey;
+      createdAtFromResult = result.created?.createdAt;
     }
+    const createdAt =
+      createdAtFromResult ??
+      (editingView ? getViewCreatedAt(editingView) : undefined) ??
+      new Date().toISOString();
 
     const encodeB64 = (v: unknown) => {
       const bytes = new TextEncoder().encode(JSON.stringify(v));
@@ -355,7 +363,7 @@ export default function ScreenerCreateViewControl({
     const prevB64 = prevDefsPayload ? encodeB64(prevDefsPayload) : "";
     const q = commandQuote;
     const prevArgs = `${editingView || requirePrevFullMatch ? ` -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}` : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
-    const viewArgs = `-f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachPoint)}${candleCheck ? ` -f candleCheck=${q(candleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${prevSize ? ` -f prevCPRSize=${q(prevSize)}` : ""}${todaySize ? ` -f todayCPRSize=${q(todaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${prevArgs}`;
+    const viewArgs = `-f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachPoint)}${candleCheck ? ` -f candleCheck=${q(candleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${prevSize ? ` -f prevCPRSize=${q(prevSize)}` : ""}${todaySize ? ` -f todayCPRSize=${q(todaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${prevArgs}`;
     const workflowCommand = editingView
       ? `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(editingView.key)} -f isEdit=true ${viewArgs}`
       : `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(attachPoint)} ${viewArgs}`;

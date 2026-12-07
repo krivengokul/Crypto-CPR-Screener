@@ -53,6 +53,7 @@ import {
   subscribeSessionViews,
   childrenOf,
   getView,
+  getViewCreatedAt,
   passesView,
   topLevelCategoryOf,
   VIEWS,
@@ -1088,6 +1089,7 @@ function CopyViewControl({
         "-f sourceKey=" + q(sourceKey),
         "-f newKey=" + q(finalKey),
         "-f newLabel=" + q(trimmedLabel),
+        "-f createdAt=" + q(result.cloned?.createdAt ?? new Date().toISOString()),
         "-f direction=" + q(direction),
         "-f entry=" + q(entry),
         "-f target=" + q(target),
@@ -1558,7 +1560,8 @@ function EditViewControl({
 
     const q = (s: string) => `"${s.replace(/"/g, "")}"`;
     const finalKey = res.updated?.key ?? viewKey;
-    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    const createdAt = res.updated?.createdAt ?? getViewCreatedAt(activeTarget) ?? new Date().toISOString();
+    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
     setCommand(cmd);
     setPendingWorkflowCommand({
       title: "View update is ready to save",
@@ -2173,7 +2176,7 @@ function CreateViewControl({
     const prevB64 = prevDerived ? encodeBase64Json(prevDerived) : "";
 
     const finalKey = result.created?.key ?? viewKey;
-    const workflowCommand = `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${requirePrevFullMatch ? " -f requirePrevFullMatch=true" : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    const workflowCommand = `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(result.created?.createdAt ?? new Date().toISOString())} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${requirePrevFullMatch ? " -f requirePrevFullMatch=true" : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
     setCommand(workflowCommand);
     setPendingWorkflowCommand({
       title: "View created for this session",

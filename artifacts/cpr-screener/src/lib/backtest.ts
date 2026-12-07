@@ -20,6 +20,7 @@ import {
   resolveEditViewKey,
   registerSessionView,
   replaceSessionView,
+  getViewCreatedAt,
 } from "./views";
 import type { CPRSizeKey } from "./views/cprSizes";
 import { gradeTargetHit } from "./backtestOutcome";
@@ -606,6 +607,7 @@ export function copyBacktestView(
     const newViewDef: ViewDef = {
       ...sourceRest,
       key: newKey,
+      createdAt: new Date().toISOString(),
       label: newLabel,
       parentKey: patternKey,
       kind: "view",
@@ -635,6 +637,7 @@ export function copyBacktestView(
   const newViewDef: ViewDef = {
     ...sourceView,
     key: newKey,
+    createdAt: new Date().toISOString(),
     label: newLabel,
     parentKey: resolvedParentKey,
     conditionKey,
@@ -851,6 +854,7 @@ export function editBacktestView(
   const updatedDef: ViewDef = {
     ...oldRest,
     key: newKey,
+    createdAt: old.createdAt ?? getViewCreatedAt(old) ?? new Date().toISOString(),
     label: newLabel,
     parentKey: patternKey,
     direction: validated.isUp ? "Up" : "Down",
@@ -933,6 +937,7 @@ export function createBacktestView(
 
   const newViewDef: ViewDef = {
     key: newKey,
+    createdAt: new Date().toISOString(),
     label: newLabel,
     parentKey: resolvedParentKey,
     kind: "view",

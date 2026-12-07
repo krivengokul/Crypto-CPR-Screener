@@ -202,6 +202,7 @@ let newKey = process.env.NEW_KEY ?? sourceKey;
 const newLabel = process.env.NEW_LABEL;
 const levelCheckDefsB64 = process.env.LEVEL_CHECK_DEFS_B64;
 const prevLevelCheckDefsB64 = process.env.PREV_LEVEL_CHECK_DEFS_B64;
+const createdAtInput = (process.env.CREATED_AT || "").trim();
 const attachKey = process.env.ATTACH_KEY && process.env.ATTACH_KEY.trim() !== "" ? process.env.ATTACH_KEY : sourceKey;
 const viewsFilePath = process.env.VIEWS_FILE_PATH ?? process.env.BACKTEST_FILE_PATH ?? "artifacts/cpr-screener/src/lib/views.ts";
 const viewsSidebarFilePathEnv = process.env.VIEWS_SIDEBAR_FILE_PATH ?? "artifacts/cpr-screener/src/lib/ViewsSidebar.tsx";
@@ -222,6 +223,10 @@ const overrides = {
 if (!sourceKey || !newKey || !newLabel) {
   console.error("SOURCE_KEY, NEW_KEY, and NEW_LABEL must all be set.");
   process.exit(1);
+}
+
+if (createdAtInput && !Number.isFinite(Date.parse(createdAtInput))) {
+  throw new Error(`Invalid createdAt timestamp: "${createdAtInput}"`);
 }
 
 let levelCheckDefs = null;
@@ -500,9 +505,13 @@ const requirePrevFullMatchProperty =
     : requirePrevFullMatchRaw === "false"
       ? `\n    requirePrevFullMatch: false,`
       : "";
+const createdAt =
+  (isEdit ? getStringPropertyValue(sourceObj, "createdAt") : undefined) ??
+  (createdAtInput ? new Date(createdAtInput).toISOString() : new Date().toISOString());
 
 const newViewLiteral = `{
     key: "${escapeForDoubleQuotedString(newKey)}",
+    createdAt: "${createdAt}",
     label: "${escapeForDoubleQuotedString(newLabel)}",
     parentKey: "${escapeForDoubleQuotedString(effectiveAttachKey)}",
     ${conditionField}${candleCheckProperty}${prevCPRSizeProperty}${todayCPRSizeProperty}

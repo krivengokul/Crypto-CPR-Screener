@@ -61,7 +61,15 @@ import {
 } from "@/lib/15MCandleCheck";
 import { passesPattern, computeInnerLevelPattern, INNER_LEVEL_PATTERN_KEYS, normalizeViewDirection, getChartUrl, openChartInNewTab, renderCPRSizeBadge, type ViewDirection } from "./ScreenerUtils";
 import { pivotcategories } from "@/lib/ViewsSidebar";
-import { buildViewTree, VIEWS, getView, type ViewTreeNode, type ViewDef } from "@/lib/views";
+import {
+  buildViewTree,
+  VIEWS,
+  getView,
+  getViewCreatedAt,
+  sortViewsByCreatedAt,
+  type ViewTreeNode,
+  type ViewDef,
+} from "@/lib/views";
 import { isMicroTinyOrMiniCPRSize } from "@/lib/views/cprSizes";
 import {
   getAllChartLinkRecords,
@@ -1395,6 +1403,58 @@ function getViewPatternCode(view: ViewDef): string {
   return view.parentKey || "—";
 }
 
+function SignalChartLinks({ charts }: { charts: StoredChartLinkRecord[] }) {
+  if (charts.length === 0) return <span className="text-slate-600">—</span>;
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {charts.map((record) => {
+        const details = parseChartRowKey(record.rowKey);
+        const rawDate =
+          details.date ||
+          (record.savedAt && /^\d{4}-\d{2}-\d{2}/.test(record.savedAt)
+            ? record.savedAt.slice(0, 10)
+            : "");
+        const dateLabel = (() => {
+          const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDate);
+          if (!match) return rawDate;
+          const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][
+            Number(match[2]) - 1
+          ];
+          return month ? `${month} ${match[3]}, ${match[1].slice(2)}` : rawDate;
+        })();
+        const tip = [
+          details.symbol || record.rowKey,
+          details.date,
+          record.savedAt ? `Saved ${formatChartSavedAt(record.savedAt)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · ");
+
+        return (
+          <button
+            key={`${record.rowKey}-${record.url}`}
+            type="button"
+            title={tip}
+            onClick={() => openChartInNewTab(record.url)}
+            className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/20 px-1.5 py-0.5 text-sky-400 shadow-sm shadow-sky-950/40 transition-all hover:border-sky-300 hover:bg-sky-500/35 hover:text-sky-200"
+          >
+            <Camera className="h-2.5 w-2.5 shrink-0" />
+            <span className="flex flex-col items-start text-left">
+              <span className="max-w-[96px] truncate font-mono text-[9px] leading-tight text-sky-100/90">
+                {(details.symbol || "chart").replace(/USDT$/i, "")}
+              </span>
+              {dateLabel ? (
+                <span className="font-mono text-[8px] leading-tight text-sky-100/90">{dateLabel}</span>
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function SignalsSection({
   chartRecords,
   loading,
@@ -1406,6 +1466,8 @@ function SignalsSection({
   error: string | null;
   onRefresh: () => void;
 }) {
+  const [sortMode, setSortMode] = useState<"pattern" | "createdAt">("pattern");
+  const [createdAtDirection, setCreatedAtDirection] = useState<"asc" | "desc">("desc");
   const [viewSearch, setViewSearch] = useState("");
   const [patternSearch, setPatternSearch] = useState("");
   /** Patterns in this set are collapsed. Empty = all groups expanded (default). */
@@ -1458,6 +1520,10 @@ function SignalsSection({
       chartCount: rows.reduce((n, r) => n + r.charts.length, 0),
     }));
   }, [signalRows]);
+  const createdDateRows = useMemo(
+    () => sortViewsByCreatedAt(signalRows, createdAtDirection),
+    [signalRows, createdAtDirection],
+  );
 
   const allPatternKeys = useMemo(() => patternGroups.map((g) => g.pattern), [patternGroups]);
 
@@ -1483,27 +1549,76 @@ function SignalsSection({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-white">
-            Signals ({signalRows.length} views · {patternGroups.length} patterns)
+            {sortMode === "pattern"
+              ? `Signals (${signalRows.length} views · ${patternGroups.length} patterns)`
+              : `Signals (${signalRows.length} views)`}
           </h2>
           <p className="text-[11px] text-slate-500">
-            Grouped by pattern · all groups expanded by default · camera = saved chart link
+            {sortMode === "pattern"
+              ? "Grouped by pattern · all groups expanded by default · camera = saved chart link"
+              : `Flat View list · created date ${createdAtDirection === "asc" ? "oldest first" : "newest first"}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={expandAll}
-            className="rounded-md border border-[#22354a] bg-[#151e2c] px-2 py-1 text-[11px] text-slate-300 hover:border-teal-500/40 hover:text-teal-200"
-          >
-            Expand all
-          </button>
-          <button
-            type="button"
-            onClick={collapseAll}
-            className="rounded-md border border-[#22354a] bg-[#151e2c] px-2 py-1 text-[11px] text-slate-300 hover:border-teal-500/40 hover:text-teal-200"
-          >
-            Collapse all
-          </button>
+          <div className="flex items-center rounded-md border border-[#22354a] bg-[#0c131f] p-0.5">
+            {([
+              ["pattern", "Group by pattern"],
+              ["createdAt", "Created date"],
+            ] as const).map(([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={sortMode === mode}
+                onClick={() => setSortMode(mode)}
+                className={`rounded px-2 py-1 text-[11px] ${
+                  sortMode === mode
+                    ? "bg-teal-500/20 text-teal-200"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {sortMode === "createdAt" ? (
+            <div className="flex items-center rounded-md border border-[#22354a] bg-[#0c131f] p-0.5">
+              {([
+                ["asc", "Oldest first"],
+                ["desc", "Newest first"],
+              ] as const).map(([direction, label]) => (
+                <button
+                  key={direction}
+                  type="button"
+                  aria-pressed={createdAtDirection === direction}
+                  onClick={() => setCreatedAtDirection(direction)}
+                  className={`rounded px-2 py-1 text-[11px] ${
+                    createdAtDirection === direction
+                      ? "bg-teal-500/20 text-teal-200"
+                      : "text-slate-400 hover:text-slate-200"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={expandAll}
+                className="rounded-md border border-[#22354a] bg-[#151e2c] px-2 py-1 text-[11px] text-slate-300 hover:border-teal-500/40 hover:text-teal-200"
+              >
+                Expand all
+              </button>
+              <button
+                type="button"
+                onClick={collapseAll}
+                className="rounded-md border border-[#22354a] bg-[#151e2c] px-2 py-1 text-[11px] text-slate-300 hover:border-teal-500/40 hover:text-teal-200"
+              >
+                Collapse all
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={onRefresh}
@@ -1549,124 +1664,123 @@ function SignalsSection({
       ) : (
         <div className="min-h-0 flex-1 overflow-auto rounded-xl border border-[#1b263b]">
           <table className="w-full min-w-[720px] border-collapse text-left text-[12px]">
-            <thead className="sticky top-0 z-10 bg-[#0d1422] text-[10px] uppercase tracking-wider text-slate-500">
-              <tr className="border-b border-[#1b263b]">
-                <th className="px-3 py-2 font-semibold">Pattern / View code</th>
-                <th className="w-[120px] px-3 py-2 font-semibold">Views</th>
-                <th className="px-3 py-2 font-semibold">Chart</th>
-              </tr>
-            </thead>
-            <tbody>
-              {patternGroups.length === 0 ? (
-                <tr>
-                  <td colSpan={3} className="px-3 py-8 text-center text-slate-500">
-                    No Views match the current filters.
-                  </td>
-                </tr>
-              ) : (
-                patternGroups.map(({ pattern, rows, chartCount }) => {
-                  const isOpen = !collapsedPatterns.has(pattern);
-                  return (
-                    <Fragment key={pattern}>
-                      <tr className="border-b border-[#1b263b] bg-[#121a28]">
-                        <td className="px-3 py-2" colSpan={1}>
-                          <button
-                            type="button"
-                            onClick={() => togglePattern(pattern)}
-                            className="flex max-w-full items-center gap-2 text-left hover:text-teal-200"
-                            title={isOpen ? "Collapse pattern" : "Expand pattern"}
-                          >
-                            <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#2a3b52] bg-[#0c131f] font-mono text-[12px] text-teal-300">
-                              {isOpen ? "−" : "+"}
-                            </span>
-                            <span className="truncate font-mono text-[12px] font-semibold text-fuchsia-300/95">
+            {sortMode === "createdAt" ? (
+              <>
+                <thead className="sticky top-0 z-10 bg-[#0d1422] text-[10px] uppercase tracking-wider text-slate-500">
+                  <tr className="border-b border-[#1b263b]">
+                    <th className="px-3 py-2 font-semibold">Pattern / View code</th>
+                    <th className="w-[180px] px-3 py-2 font-semibold">View created</th>
+                    <th className="px-3 py-2 font-semibold">Chart</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {createdDateRows.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-3 py-8 text-center text-slate-500">
+                        No Views match the current filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    createdDateRows.map(({ view, pattern, charts }) => {
+                      const createdAt = getViewCreatedAt(view);
+                      const parsedCreatedAt = createdAt ? Date.parse(createdAt) : Number.NaN;
+                      return (
+                        <tr key={view.key} className="border-b border-[#151e2c] hover:bg-[#0f1624]/90">
+                          <td className="max-w-[420px] px-3 py-2 align-top">
+                            <span className="block truncate font-mono text-[10px] text-fuchsia-300/90">
                               {pattern}
                             </span>
-                          </button>
-                        </td>
-                        <td className="px-3 py-2 font-mono text-[11px] text-slate-400">
-                          {rows.length}
-                        </td>
-                        <td className="px-3 py-2 font-mono text-[11px] text-slate-500">
-                          {chartCount > 0 ? `${chartCount} chart${chartCount === 1 ? "" : "s"}` : "—"}
-                        </td>
-                      </tr>
-                      {isOpen &&
-                        rows.map(({ view, charts }) => (
-                          <tr
-                            key={view.key}
-                            className="border-b border-[#151e2c] hover:bg-[#0f1624]/90"
-                          >
-                            <td className="max-w-[420px] px-3 py-2 pl-10 align-top">
-                              <div className="min-w-0" title={view.key}>
-                                <span className="block truncate font-medium text-slate-100">
-                                  {view.label || view.key}
+                            <div className="min-w-0" title={view.key}>
+                              <span className="block truncate font-medium text-slate-100">
+                                {view.label || view.key}
+                              </span>
+                              <span className="mt-0.5 block truncate font-mono text-[10px] text-slate-500">
+                                {view.key}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2 align-top font-mono text-[11px] text-slate-400">
+                            {Number.isFinite(parsedCreatedAt)
+                              ? formatChartSavedAt(new Date(parsedCreatedAt).toISOString())
+                              : "Unavailable"}
+                          </td>
+                          <td className="px-3 py-2 align-top">
+                            <SignalChartLinks charts={charts} />
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </>
+            ) : (
+              <>
+                <thead className="sticky top-0 z-10 bg-[#0d1422] text-[10px] uppercase tracking-wider text-slate-500">
+                  <tr className="border-b border-[#1b263b]">
+                    <th className="px-3 py-2 font-semibold">Pattern / View code</th>
+                    <th className="w-[120px] px-3 py-2 font-semibold">Views</th>
+                    <th className="px-3 py-2 font-semibold">Chart</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {patternGroups.length === 0 ? (
+                    <tr>
+                      <td colSpan={3} className="px-3 py-8 text-center text-slate-500">
+                        No Views match the current filters.
+                      </td>
+                    </tr>
+                  ) : (
+                    patternGroups.map(({ pattern, rows, chartCount }) => {
+                      const isOpen = !collapsedPatterns.has(pattern);
+                      return (
+                        <Fragment key={pattern}>
+                          <tr className="border-b border-[#1b263b] bg-[#121a28]">
+                            <td className="px-3 py-2">
+                              <button
+                                type="button"
+                                onClick={() => togglePattern(pattern)}
+                                className="flex max-w-full items-center gap-2 text-left hover:text-teal-200"
+                                title={isOpen ? "Collapse pattern" : "Expand pattern"}
+                              >
+                                <span className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded border border-[#2a3b52] bg-[#0c131f] font-mono text-[12px] text-teal-300">
+                                  {isOpen ? "−" : "+"}
                                 </span>
-                                <span className="mt-0.5 block truncate font-mono text-[10px] text-slate-500">
-                                  {view.key}
+                                <span className="truncate font-mono text-[12px] font-semibold text-fuchsia-300/95">
+                                  {pattern}
                                 </span>
-                              </div>
+                              </button>
                             </td>
-                            <td className="px-3 py-2 align-top text-slate-600">·</td>
-                            <td className="px-3 py-2 align-top">
-                              {charts.length === 0 ? (
-                                <span className="text-slate-600">—</span>
-                              ) : (
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  {charts.map((record) => {
-                                    const details = parseChartRowKey(record.rowKey);
-                                    // Trade date from rowKey; fall back to the saved date (YYYY-MM-DD).
-                                    const rawDate =
-                                      details.date ||
-                                      (record.savedAt && /^\d{4}-\d{2}-\d{2}/.test(record.savedAt)
-                                        ? record.savedAt.slice(0, 10)
-                                        : "");
-                                    // "Oct 02, 26" format (UTC date parts; no timezone shift).
-                                    const dateLabel = (() => {
-                                      const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(rawDate);
-                                      if (!m) return rawDate;
-                                      const mon = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][Number(m[2]) - 1];
-                                      return mon ? `${mon} ${m[3]}, ${m[1].slice(2)}` : rawDate;
-                                    })();
-                                    const tip = [
-                                      details.symbol || record.rowKey,
-                                      details.date,
-                                      record.savedAt ? `Saved ${formatChartSavedAt(record.savedAt)}` : "",
-                                    ]
-                                      .filter(Boolean)
-                                      .join(" · ");
-                                    return (
-                                      <button
-                                        key={`${record.rowKey}-${record.url}`}
-                                        type="button"
-                                        title={tip}
-                                        onClick={() => openChartInNewTab(record.url)}
-                                        className="inline-flex items-center gap-1 rounded border border-sky-500/40 bg-sky-500/20 px-1.5 py-0.5 text-sky-400 shadow-sm shadow-sky-950/40 transition-all hover:border-sky-300 hover:bg-sky-500/35 hover:text-sky-200"
-                                      >
-                                        <Camera className="h-2.5 w-2.5 shrink-0" />
-                                        <span className="flex flex-col items-start text-left">
-                                          <span className="max-w-[96px] truncate font-mono text-[9px] leading-tight text-sky-100/90">
-                                            {(details.symbol || "chart").replace(/USDT$/i, "")}
-                                          </span>
-                                          {dateLabel ? (
-                                            <span className="font-mono text-[8px] leading-tight text-sky-100/90">
-                                              {dateLabel}
-                                            </span>
-                                          ) : null}
-                                        </span>
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              )}
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-400">{rows.length}</td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-500">
+                              {chartCount > 0 ? `${chartCount} chart${chartCount === 1 ? "" : "s"}` : "—"}
                             </td>
                           </tr>
-                        ))}
-                    </Fragment>
-                  );
-                })
-              )}
-            </tbody>
+                          {isOpen &&
+                            rows.map(({ view, charts }) => (
+                              <tr key={view.key} className="border-b border-[#151e2c] hover:bg-[#0f1624]/90">
+                                <td className="max-w-[420px] px-3 py-2 pl-10 align-top">
+                                  <div className="min-w-0" title={view.key}>
+                                    <span className="block truncate font-medium text-slate-100">
+                                      {view.label || view.key}
+                                    </span>
+                                    <span className="mt-0.5 block truncate font-mono text-[10px] text-slate-500">
+                                      {view.key}
+                                    </span>
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2 align-top text-slate-600">·</td>
+                                <td className="px-3 py-2 align-top">
+                                  <SignalChartLinks charts={charts} />
+                                </td>
+                              </tr>
+                            ))}
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </>
+            )}
           </table>
         </div>
       )}

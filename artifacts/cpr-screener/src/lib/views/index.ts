@@ -66,6 +66,7 @@ export * from "./candleChecks";
 export * from "./cprSizes.ts";
 export * from "./createViewKey";
 export * from "./registry";
+export * from "./viewCreatedAt";
 export * from "./categories/categories";
 export * from "./categories/compound";
 export * from "./categories/levelsAbove";

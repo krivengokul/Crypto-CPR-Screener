@@ -186,6 +186,7 @@ let newKey = process.env.NEW_KEY;
 const newLabel = process.env.NEW_LABEL;
 const levelCheckDefsB64 = process.env.LEVEL_CHECK_DEFS_B64;
 const prevLevelCheckDefsB64 = process.env.PREV_LEVEL_CHECK_DEFS_B64;
+const createdAtInput = (process.env.CREATED_AT || "").trim();
 const attachKey = process.env.ATTACH_KEY && process.env.ATTACH_KEY.trim() !== "" ? process.env.ATTACH_KEY : patternKey;
 const direction = normalizeDirection(process.env.DIRECTION) ?? "Up";
 const target = process.env.TARGET && process.env.TARGET.trim() !== "" ? process.env.TARGET.trim() : direction === "Up" ? "R4" : "S4";
@@ -202,6 +203,13 @@ if (!patternKey || !newKey || !newLabel || !levelCheckDefsB64) {
   console.error("PATTERN_KEY, NEW_KEY, NEW_LABEL, and LEVEL_CHECK_DEFS_B64 must all be set.");
   process.exit(1);
 }
+
+if (createdAtInput && !Number.isFinite(Date.parse(createdAtInput))) {
+  throw new Error(`Invalid createdAt timestamp: "${createdAtInput}"`);
+}
+const createdAt = createdAtInput
+  ? new Date(createdAtInput).toISOString()
+  : new Date().toISOString();
 
 if (process.env.DIRECTION && !normalizeDirection(process.env.DIRECTION)) {
   console.error(`DIRECTION "${process.env.DIRECTION}" isn't one of Up/Down (bullish/bearish also accepted).`);
@@ -380,6 +388,7 @@ const requirePrevFullMatchProperty =
 
 const newViewLiteral = `{
     key: "${escapeForDoubleQuotedString(newKey)}",
+    createdAt: "${createdAt}",
     label: "${escapeForDoubleQuotedString(newLabel)}",
     parentKey: "${escapeForDoubleQuotedString(effectiveAttachKey)}",
     ${conditionText}${candleCheckProperty}${prevCPRSizeProperty}${todayCPRSizeProperty}

@@ -85,6 +85,10 @@ on:
         description: "When true, View also requires Prev vs Prev-Prev days CPR to pass a full 13/13 Level Check (P-13/13 MATCH)."
         required: false
         type: string
+      createdAt:
+        description: "ISO timestamp for when this View was created"
+        required: false
+        type: string
 
 # contents: write — lets the auto-generated GITHUB_TOKEN push the commit.
 # actions: write — lets it also trigger deploy.yml via `gh workflow run`
@@ -136,6 +140,7 @@ jobs:
           REQUIRE_FULL_MATCH: ${{ inputs.requireFullMatch }}
           PREV_LEVEL_CHECK_DEFS_B64: ${{ inputs.prevLevelCheckDefs }}
           REQUIRE_PREV_FULL_MATCH: ${{ inputs.requirePrevFullMatch }}
+          CREATED_AT: ${{ inputs.createdAt }}
 
       - name: Commit and push
         run: |
