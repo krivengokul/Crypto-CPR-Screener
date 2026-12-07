@@ -2213,7 +2213,7 @@ async function populateAllPFilterFlags(
           ppNow,
         )
       : Promise.resolve({ volA: false, momA: false, r2VolA: false }),
-    // PP-VOL-B: ceiling passes while the PP-VOL-C floor rule fails.
+    // PP-VOL-B: ceiling/Pivot checks pass with a failed floor rule or an S2 wick.
     ppHasLevels
       ? findVolBDetailPass(
           {

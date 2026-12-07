@@ -2556,7 +2556,7 @@ test("passesInsideR1S1Filter: wick through the band sets a reference, fails only
   assert.equal(passesInsideR1S1Filter([mk(0, 100, 105, 95, 102)], 120, 110, start, now), null);
 });
 
-test("VOL-A and VOL-B are rule partitions of VOL-C, not raw one-sided passes", () => {
+test("VOL-A floor and VOL-B ceiling require their rule-specific gates", () => {
   const interval = 15 * 60_000;
   const start = Date.UTC(2026, 9, 28);
   const now = start + 24 * 60 * 60_000;
@@ -2574,9 +2574,10 @@ test("VOL-A and VOL-B are rule partitions of VOL-C, not raw one-sided passes", (
   const ceilingFail = [candle(115, 111)];
   const floorFail = [candle(88, 84)];
   const bothFail = [...ceilingFail, { ...floorFail[0], openTime: start + interval }];
+  const floorPassWithS2 = [candle(105, 95), { ...candle(100, 80), openTime: start + interval }];
 
   assert.equal(passesInsideR1S1Filter(inside, floor, ceiling, start, now), true);
-  assert.equal(passesVolAExclusiveFilter(inside, floor, ceiling, start, now), false);
+  assert.equal(passesVolAExclusiveFilter(inside, floor, ceiling, start, now), true);
   assert.equal(passesVolBExclusiveFilter(inside, floor, ceiling, start, now), false);
 
   assert.equal(passesInsideR1S1Filter(ceilingFail, floor, ceiling, start, now), false);
@@ -2586,6 +2587,8 @@ test("VOL-A and VOL-B are rule partitions of VOL-C, not raw one-sided passes", (
   assert.equal(passesInsideR1S1Filter(floorFail, floor, ceiling, start, now), false);
   assert.equal(passesVolAExclusiveFilter(floorFail, floor, ceiling, start, now), false);
   assert.equal(passesVolBExclusiveFilter(floorFail, floor, ceiling, start, now), true);
+  assert.equal(passesVolBExclusiveFilter(inside, floor, ceiling, start, now, undefined, 80), false);
+  assert.equal(passesVolBExclusiveFilter(floorPassWithS2, floor, ceiling, start, now, undefined, 80), true);
 
   assert.equal(passesVolAExclusiveFilter(bothFail, floor, ceiling, start, now), false);
   assert.equal(passesVolBExclusiveFilter(bothFail, floor, ceiling, start, now), false);
@@ -2935,10 +2938,18 @@ test("findPivotReferenceCandle and VOL-B CON-B ceiling failure rule", () => {
   const floorFail = mk(3, 85, 88, 80, 86);
   assert.equal(passesVolBExclusiveFilter([c1, c2, floorFail], floor, ceiling, start, now, pivot), false);
 
-  // If a candle body breaks above Pivot reference high 105 (so CON-B ceiling rule FAILS),
-  // then VOL-B PASSES:
+  // If a candle body breaks above Pivot reference high 105 and the floor check fails,
+  // VOL-B PASSES:
   const breakCeiling = mk(4, 106, 108, 104, 107); // body min 106 > 105, but within ceiling 110
   assert.equal(passesVolBExclusiveFilter([c1, c2, floorFail, breakCeiling], floor, ceiling, start, now, pivot), true);
+
+  // A pivot-ceiling failure is not enough by itself when the floor passes and S2 is untouched.
+  const floorHolding = mk(3, 99, 102, 95, 100);
+  assert.equal(passesVolBExclusiveFilter([c1, c2, floorHolding, breakCeiling], floor, ceiling, start, now, pivot, 80), false);
+
+  // An S2 wick satisfies the floor-or-S2 gate even when the floor rule passes.
+  const s2Wick = mk(4, 99, 102, 79, 100);
+  assert.equal(passesVolBExclusiveFilter([c1, c2, floorHolding, s2Wick, breakCeiling], floor, ceiling, start, now, pivot, 80), true);
 });
 
 test("findPivotFloorReferenceCandle and VOL-A CON-A floor failure rule", () => {

@@ -4,7 +4,7 @@
  *
  * Rule-based P-day / PP-day labels. VOL-C requires both band sides to pass;
  * VOL-A requires its floor-side and Pivot-floor rules; VOL-B requires its
- * ceiling-side and Pivot-ceiling rules.
+ * ceiling-side and Pivot-ceiling rules plus a failed CON-B floor rule or S2 wick.
  *
  * Uses stamped PD15M* / PD15MPP* flags on the row (written by
  * usePreviousCandleFilters after the 15m prep scans).

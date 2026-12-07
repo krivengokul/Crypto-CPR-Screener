@@ -331,7 +331,7 @@ export interface CPRResult {
   PD15MPPVolCMomBPass?: boolean;
   /** PP-VOL-A classified by a completed PP-day candle reaching PPDay R2. */
   PD15MPPVolAR2Pass?: boolean;
-  /** Prepared day-before-previous session VOL-B (ceiling passes, VOL-C floor fails). */
+  /** Prepared day-before-previous VOL-B (ceiling/Pivot rules plus CON-B floor failure or S2 wick). */
   PD15MPPVolBPass?: boolean;
   /**
    * Candle1 Reference Check Rule (PP-Day): VOL-B base passes but no subsequent
@@ -367,7 +367,7 @@ export interface CPRResult {
   PD15MVolCMomBPass?: boolean;
   /** P-VOL-A classified by a completed previous-session candle reaching PDay R2. */
   PD15MVolAR2Pass?: boolean;
-  /** Prepared previous-session VOL-B (ceiling passes, VOL-C floor fails). */
+  /** Prepared previous-session VOL-B (ceiling/Pivot rules plus CON-B floor failure or S2 wick). */
   PD15MVolBPass?: boolean;
   /**
    * Candle1 Reference Check Rule (P-Day): VOL-B base passes but no subsequent

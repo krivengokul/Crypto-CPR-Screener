@@ -2536,10 +2536,14 @@ function PreviousDaySection() {
         volBRaw === false
           ? false
           : volBRaw === true
-            ? conBCeilingPass === true
-              ? false
-              : conBCeilingPass === false
-                ? true
+            ? volARaw === false || s2WickCandle !== null
+              ? conBCeilingPass === true
+                ? false
+                : conBCeilingPass === false
+                  ? true
+                  : null
+              : volARaw === true
+                ? false
                 : null
             : null;
 
@@ -2553,7 +2557,7 @@ function PreviousDaySection() {
           ? {
               pass: true,
               label: "PASS",
-              detail: `P-VOL-B PASS (Candle1 Reference Check Rule): ceiling max(R1,PH) ${ceiling} passed, CON-B's Pivot-ceiling rule failed, and a subsequent candle body cleared Candle 1 High ${candle1High}. The S1/PL floor check is not required for VOL-B.`,
+              detail: `P-VOL-B PASS (Candle1 Reference Check Rule): ceiling max(R1,PH) ${ceiling} passed, ${volARaw === false ? "CON-B's S1/PL reference-floor rule failed" : "a wick reached S2"}, CON-B's Pivot-ceiling rule failed, and a subsequent candle body cleared Candle 1 High ${candle1High}.`,
             }
           : volBBasePass === true && !candle1Breakout
             ? {
@@ -2566,6 +2570,18 @@ function PreviousDaySection() {
                 pass: false,
                 label: "FAIL",
                 detail: `P-VOL-B FAIL: the ceiling check max(R1,PH) ${ceiling} failed; VOL-B requires its ceiling check to pass.`,
+              }
+          : volARaw === true && s2WickCandle === null
+            ? {
+                pass: false,
+                label: "FAIL",
+                detail: "P-VOL-B FAIL: CON-B's S1/PL reference-floor rule passed and no wick reached S2; VOL-B requires the floor rule to fail or an S2 wick.",
+              }
+          : volARaw === null && s2WickCandle === null
+            ? {
+                pass: null,
+                label: "NO DATA",
+                detail: "P-VOL-B: the CON-B floor rule could not be verified and no S2 wick was available.",
               }
           : conBCeilingPass === true
                 ? {
@@ -2891,12 +2907,14 @@ function PreviousDaySection() {
             ppVolBRaw === false
               ? false
               : ppVolBRaw === true
-                ? ppConBCeilingPass === true
-                  ? ppS2WickCandle !== null
-                    ? true   // S2 wick overrides passing Pivot-ceiling rule → qualify VOL-B
-                    : false  // Pivot-ceiling passed and no S2 wick → fail
-                  : ppConBCeilingPass === false
-                    ? true
+                ? ppVolARaw === false || ppS2WickCandle !== null
+                  ? ppConBCeilingPass === true
+                    ? false
+                    : ppConBCeilingPass === false
+                      ? true
+                      : null
+                  : ppVolARaw === true
+                    ? false
                     : null
                 : null;
 
@@ -2910,11 +2928,15 @@ function PreviousDaySection() {
             label: ppVolBPass === true ? "PASS" : ppVolBPass === false ? "FAIL" : "NO DATA",
             detail:
               ppVolBPass === true
-                ? `PP-VOL-B PASS (Candle1 Reference Check Rule): ceiling max(R1,PH) ${ppCeiling} passed, CON-B's Pivot-ceiling rule failed, and a subsequent candle body cleared Candle 1 High ${ppCandle1High}. The S1/PL floor check is not required for VOL-B.`
+                ? `PP-VOL-B PASS (Candle1 Reference Check Rule): ceiling max(R1,PH) ${ppCeiling} passed, ${ppVolARaw === false ? "CON-B's S1/PL reference-floor rule failed" : "a wick reached S2"}, CON-B's Pivot-ceiling rule failed, and a subsequent candle body cleared Candle 1 High ${ppCandle1High}.`
                 : ppVolBBasePass === true && !ppCandle1Breakout
                   ? `PP-VOL-B FAIL (Candle1 Reference Check Rule): no subsequent 15m candle body cleared Candle 1 High ${ppCandle1High}; reclassified to PP-MOM-B (ceiling-pivot reference discarded).`
                   : ppVolBRaw === false
                     ? `PP-VOL-B FAIL: the ceiling check max(R1,PH) ${ppCeiling} failed; VOL-B requires its ceiling check to pass.`
+                    : ppVolARaw === true && ppS2WickCandle === null
+                      ? `PP-VOL-B FAIL: CON-B's S1/PL reference-floor rule passed and no wick reached S2; VOL-B requires the floor rule to fail or an S2 wick.${ppFloorRefCandle ? ` Floor reference (PPDay min(S1,PL) ${ppFloor}): candle #${ppFloorRefCandle.candleNumber} (low ${ppFloorRefCandle.low}, high ${ppFloorRefCandle.high}).` : ""}`
+                    : ppVolARaw === null && ppS2WickCandle === null
+                      ? "PP-VOL-B: the CON-B floor rule could not be verified and no S2 wick was available."
                     : ppConBCeilingPass === true
                         ? `PP-VOL-B FAIL: CON-B's ceiling rule (Pivot Reference Candle rule) passed (PPDay Pivot ${ppBPivot}); VOL-B requires this Pivot-ceiling rule to fail.`
                         : "PP-VOL-B: the ceiling and CON-B Pivot-ceiling checks need usable completed PP-day 15m candles.",
@@ -3247,7 +3269,7 @@ function PreviousDaySection() {
               if (!result.insideR1S1.pass) statuses.push("P-VOL-C failed");
               return (
                 `${statuses.join(", ")}. ` +
-                `Ceiling check max(R1,PH) ${result.levels.ceiling} passed and CON-B Pivot-ceiling rule failed → P-VOL-B's rules are satisfied. The S1/PL floor check is not required.`
+                `Ceiling check max(R1,PH) ${result.levels.ceiling} passed and CON-B Pivot-ceiling rule failed; P-VOL-B also requires a failed S1/PL floor rule or an S2 wick.`
               );
             };
             const rows: { name: string; pass: boolean | null; shown: boolean; reason: string }[] = [
@@ -3360,7 +3382,7 @@ function PreviousDaySection() {
                   : result.pVolBFromS2
                     ? result.volB.detail
                   : conB || momB || conA || momA
-                    ? `P-VOL-B passed its ceiling and CON-B Pivot-ceiling rules; ${displayed} is the displayed label for another matching rule.`
+                    ? `P-VOL-B passed its ceiling and CON-B Pivot-ceiling rules plus its floor-failure/S2 gate; ${displayed} is the displayed label for another matching rule.`
                     : whyVolBExclusive(),
               },
             ];
@@ -3400,7 +3422,7 @@ function PreviousDaySection() {
                 <p className="text-[11px] text-slate-400 leading-relaxed">
                   Classification rules:{" "}
                   <span className="font-mono text-slate-300">
-                    MOM-B requires the CON-B floor check to fail or an S2 wick; MOM-A requires the CON-A ceiling check to fail or an R2 wick; P-VOL-C requires both band checks to pass and CON/MOM Pivot reference rules to fail; P-VOL-A requires its floor and CON-A Pivot-floor rules to pass/fail respectively; P-VOL-B requires its ceiling and CON-B Pivot-ceiling rules to pass/fail respectively. VOL-A does not require the R1/PH ceiling check to fail, and VOL-B does not require the S1/PL floor check to fail. If CON-A and CON-B both pass, zone counts choose the CON side (tie→A).
+                    MOM-B requires the CON-B floor check to fail or an S2 wick; MOM-A requires the CON-A ceiling check to fail or an R2 wick; P-VOL-C requires both band checks to pass and CON/MOM Pivot reference rules to fail; P-VOL-A requires its floor and CON-A Pivot-floor rules to pass/fail respectively; P-VOL-B requires its ceiling and CON-B Pivot-ceiling rules plus either a failed CON-B S1/PL reference-floor rule or an S2 wick. VOL-A does not require the R1/PH ceiling check to fail. If CON-A and CON-B both pass, zone counts choose the CON side (tie→A).
                   </span>
                   . Each row below reports its own rule result; the displayed label is the rule-based category shown by Screener / Backtest.
                 </p>
@@ -3757,7 +3779,7 @@ function PreviousDaySection() {
                         ? result.ppVolB?.detail ?? "PP-VOL-B qualified by the S2 touch."
                       : ppB || ppMomB || ppA || ppMomA
                             ? `PP-VOL-B rule passed; ${displayed} is shown for another matching PP rule.`
-                            : "PP-VOL-B ceiling and CON-B Pivot-ceiling rules are satisfied; no PP-VOL-C floor failure is required.",
+                              : "PP-VOL-B ceiling and CON-B Pivot-ceiling rules are satisfied, along with a failed CON-B floor rule or S2 wick.",
                   },
                 ];
                 const ppPivotFloorRefNote = result.ppPivotFloorRefCandle
@@ -3794,7 +3816,7 @@ function PreviousDaySection() {
                     <p className="text-[11px] text-slate-400">
                       Rule conditions:{" "}
                       <span className="font-mono text-slate-300">
-                        PP-VOL-C requires both band checks to pass and CON/MOM Pivot reference rules to fail; PP-VOL-A requires its floor and CON-A Pivot-floor rules; PP-VOL-B requires its ceiling and CON-B Pivot-ceiling rules. PP-VOL-A does not require the R1/PH ceiling check to fail, and PP-VOL-B does not require the S1/PL floor check to fail.
+                        PP-VOL-C requires both band checks to pass and CON/MOM Pivot reference rules to fail; PP-VOL-A requires its floor and CON-A Pivot-floor rules; PP-VOL-B requires its ceiling and CON-B Pivot-ceiling rules plus either a failed CON-B S1/PL reference-floor rule or an S2 wick. PP-VOL-A does not require the R1/PH ceiling check to fail.
                       </span>
                       {" "}Each PP-VOL status is determined by these conditions.
                     </p>

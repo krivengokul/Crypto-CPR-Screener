@@ -697,7 +697,7 @@ export function usePreviousCandleFilters(opts: {
   const previousVolAReady = volAPrep.ready;
   const previousVolAMessage = volAPrep.message;
 
-  // VOL-B: ceiling and CON-B Pivot-ceiling rules qualify; the opposite floor check is irrelevant.
+  // VOL-B requires its ceiling/Pivot rules plus a failed CON-B floor rule or an S2 wick.
   const volBPrep = usePreviousCandleFilterPrep<VolBCandidate>({
     label: "P-VOL-B",
     canRun: candlePrepCanRun,
@@ -773,7 +773,7 @@ export function usePreviousCandleFilters(opts: {
   const previousPPVolAReady = ppVolAPrep.ready;
   const previousPPVolAMessage = ppVolAPrep.message;
 
-  // PP-VOL-B: ceiling and CON-B Pivot-ceiling rules qualify; the opposite floor check is irrelevant.
+  // PP-VOL-B requires its ceiling/Pivot rules plus a failed CON-B floor rule or an S2 wick.
   const ppVolBPrep = usePreviousCandleFilterPrep<VolBCandidate>({
     label: "PP-VOL-B",
     canRun: candlePrepCanRun,
@@ -792,6 +792,7 @@ export function usePreviousCandleFilters(opts: {
           // `bc` is the Pivot reference used by the CON-B ceiling rule,
           // not the VOL-B band ceiling (which is already carried separately).
           bc: getConsolidateBPivot(pp, row.pppCPR ?? null),
+          floor: getPrevious15MBFloor(pp),
           ceiling,
           s2: pp.s2,
         });

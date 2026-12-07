@@ -23,17 +23,17 @@ const PREVIOUS_15M_PP_VOL_C_MOMA_CACHE_KEY = "cpr_previous_15m_pp_vol_c_moma_res
 const PREVIOUS_15M_VOL_C_MOMB_CACHE_KEY = "cpr_previous_15m_vol_c_momb_results_v2";
 const PREVIOUS_15M_PP_VOL_C_MOMB_CACHE_KEY = "cpr_previous_15m_pp_vol_c_momb_results_v2";
 const PREVIOUS_15M_VOL_A_CACHE_KEY = "cpr_previous_15m_vol_a_results_v5";
-const PREVIOUS_15M_VOL_B_CACHE_KEY = "cpr_previous_15m_vol_b_results_v6";
+const PREVIOUS_15M_VOL_B_CACHE_KEY = "cpr_previous_15m_vol_b_results_v7";
 const PREVIOUS_15M_PP_VOL_A_CACHE_KEY = "cpr_previous_15m_pp_vol_a_results_v5";
-const PREVIOUS_15M_PP_VOL_B_CACHE_KEY = "cpr_previous_15m_pp_vol_b_results_v6";
+const PREVIOUS_15M_PP_VOL_B_CACHE_KEY = "cpr_previous_15m_pp_vol_b_results_v7";
 const PREVIOUS_15M_VOL_A_MOMA_CACHE_KEY = "cpr_previous_15m_vol_a_moma_results_v3";
 const PREVIOUS_15M_PP_VOL_A_MOMA_CACHE_KEY = "cpr_previous_15m_pp_vol_a_moma_results_v3";
 const PREVIOUS_15M_VOL_A_R2_CACHE_KEY = "cpr_previous_15m_vol_a_r2_results_v2";
 const PREVIOUS_15M_PP_VOL_A_R2_CACHE_KEY = "cpr_previous_15m_pp_vol_a_r2_results_v2";
-const PREVIOUS_15M_VOL_B_S2_CACHE_KEY = "cpr_previous_15m_vol_b_s2_results_v3";
-const PREVIOUS_15M_PP_VOL_B_S2_CACHE_KEY = "cpr_previous_15m_pp_vol_b_s2_results_v2";
-const PREVIOUS_15M_VOL_B_MOMB_CACHE_KEY = "cpr_previous_15m_vol_b_momb_results_v3";
-const PREVIOUS_15M_PP_VOL_B_MOMB_CACHE_KEY = "cpr_previous_15m_pp_vol_b_momb_results_v3";
+const PREVIOUS_15M_VOL_B_S2_CACHE_KEY = "cpr_previous_15m_vol_b_s2_results_v4";
+const PREVIOUS_15M_PP_VOL_B_S2_CACHE_KEY = "cpr_previous_15m_pp_vol_b_s2_results_v3";
+const PREVIOUS_15M_VOL_B_MOMB_CACHE_KEY = "cpr_previous_15m_vol_b_momb_results_v4";
+const PREVIOUS_15M_PP_VOL_B_MOMB_CACHE_KEY = "cpr_previous_15m_pp_vol_b_momb_results_v4";
 const PREVIOUS_15M_CONSOLIDATE_ZONE_CACHE_KEY = "cpr_previous_15m_consolidate_zone_scores_v1";
 const PREVIOUS_15M_PP_CONSOLIDATE_ZONE_CACHE_KEY = "cpr_previous_15m_pp_consolidate_zone_scores_v1";
 
@@ -2872,21 +2872,33 @@ export function classifyVolAByCandle1Rule(
 }
 
 /**
- * VOL-B requires its ceiling rule to pass and, when supplied, CON-B's
- * Pivot-ceiling rule to fail. It does not require the opposite S1/PL floor
- * check to fail.
+ * VOL-B requires its ceiling rule to pass, either a failed CON-B S1/PL
+ * reference-floor rule or an S2 wick, and (when supplied) a failed CON-B
+ * Pivot-ceiling rule.
  */
 export function passesVolBExclusiveFilter(
   candles: OHLC[],
-  _floor: number,
+  floor: number,
   ceiling: number,
   startTime: number,
   now: number,
   pivot?: number,
+  s2?: number,
 ): boolean | null {
   if (!Number.isFinite(ceiling)) {
     return null;
   }
+  const completed = completedInsideSessionCandles(candles, startTime, now);
+  if (completed.length === 0) return null;
+
+  const floorPass = Number.isFinite(floor)
+    ? passesVolAFilter(candles, floor, startTime, now)
+    : null;
+  const s2Wick = s2 !== undefined && Number.isFinite(s2)
+    ? findWickReachingLevel(candles, startTime, now, s2, "atOrBelow") !== null
+    : false;
+  if (!s2Wick && floorPass !== false) return floorPass === true ? false : null;
+
   const ceilingPass = passesVolBFilter(candles, ceiling, startTime, now);
   if (ceilingPass === false) return false;
   if (ceilingPass === true) {
@@ -2906,7 +2918,8 @@ export function passesVolBExclusiveFilter(
 
 /**
  * Candle1 Reference Check Rule — applied to a session that has already passed
- * the VOL-B base condition (ceiling passes and CON-B's Pivot-ceiling rule fails).
+ * the VOL-B base condition (ceiling passes, the CON-B floor-failure/S2 gate
+ * passes, and CON-B's Pivot-ceiling rule fails).
  *
  * Candle 1 = first completed 15m candle of the session (by openTime).
  *
@@ -2929,7 +2942,7 @@ export function classifyVolBByCandle1Rule(
   pivot?: number,
   s2?: number,
 ): "volB" | "momB" | false | null {
-  const base = passesVolBExclusiveFilter(candles, floor, ceiling, startTime, now, pivot);
+  const base = passesVolBExclusiveFilter(candles, floor, ceiling, startTime, now, pivot, s2);
   if (base !== true) return base; // false or null
 
   const completed = completedInsideSessionCandles(candles, startTime, now);
@@ -2943,9 +2956,8 @@ export function classifyVolBByCandle1Rule(
     .slice(1)
     .some((c) => Math.min(c.open, c.close) > candle1High);
 
-  // An S2 wick qualifies both VOL-B and MOM-B, so it never decides on its own;
-  // the Candle1 Reference Check is the sole VOL-B vs MOM-B discriminator.
-  void s2;
+  // S2 can satisfy VOL-B's floor-or-S2 eligibility gate, but Candle 1 still
+  // distinguishes VOL-B from its MOM-B reclassification.
   return hasBodyAboveCandle1High ? "volB" : "momB";
 }
 
@@ -3531,9 +3543,8 @@ export function previousVolBCandidateCacheKey(
   sessionStart: number,
   candidate: UpexCandidate,
 ): string {
-  // The VOL-B result also depends on the Pivot reference used by
-  // the CON-B ceiling rule; invalidate cached outcomes when that value changes.
-  return `${sessionStart}|${candidate.source}:${candidate.symbol}:${candidate.ceiling}:${candidate.s2 ?? ""}:${candidate.bc ?? ""}`;
+  // VOL-B depends on both its CON-B Pivot ceiling reference and the floor/S2 gate.
+  return `${sessionStart}|${candidate.source}:${candidate.symbol}:${candidate.ceiling}:${candidate.floor ?? ""}:${candidate.s2 ?? ""}:${candidate.bc ?? ""}`;
 }
 
 function loadS2VolBResults(cacheKey: string, sessionStart: number): Map<string, boolean> {
@@ -4429,7 +4440,7 @@ export function findVolBDetailPass(
   const endTime = upexSessionStartUtcMs(now);
   const startTime = previousUpexSessionStartUtcMs(now);
   const ceiling = candidate.ceiling;
-  const key = `${startTime}:${candidate.source}:${candidate.symbol}:${ceiling}:${candidate.bc}:${candidate.s2 ?? ""}`;
+  const key = `${startTime}:${candidate.source}:${candidate.symbol}:${ceiling}:${candidate.floor ?? ""}:${candidate.bc}:${candidate.s2 ?? ""}`;
   const cached = previousVolBPassCache.get(key);
   if (cached) return cached;
 

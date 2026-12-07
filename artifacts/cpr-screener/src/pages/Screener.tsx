@@ -3136,7 +3136,7 @@ export default function Screener({
                     ? "relative z-10 bg-foreground/15 text-foreground border-[#22354a] font-bold"
                     : "border-[#22354a] text-slate-400 hover:text-white bg-[#151e2c]"
                 }`}
-                title="P-VOL-B: previous-session 15m passes the ceiling max(R1, PH) check and fails the VOL-C floor min(S1, PL) check."
+                title="P-VOL-B: previous-session ceiling and CON-B Pivot-ceiling checks qualify, plus the CON-B S1/PL floor rule fails or a wick reaches S2."
               >
                 {previousVolBProgress
                   ? `P-VOL-B ${previousVolBProgress.done}/${previousVolBProgress.total}`
@@ -3334,7 +3334,7 @@ export default function Screener({
                     ? "relative z-10 bg-foreground/15 text-foreground border-[#22354a] font-bold"
                     : "border-[#22354a] text-slate-400 hover:text-white bg-[#151e2c]"
                 }`}
-                title="PP-VOL-B: PPDay 15m passes the ceiling max(R1, PH) check and fails the VOL-C floor min(S1, PL) check. Binance/Delta only."
+                title="PP-VOL-B: PPDay ceiling and CON-B Pivot-ceiling checks qualify, plus the CON-B S1/PL floor rule fails or a wick reaches S2. Binance/Delta only."
               >
                 {previousPPVolBProgress
                   ? `PP-VOL-B ${previousPPVolBProgress.done}/${previousPPVolBProgress.total}`
