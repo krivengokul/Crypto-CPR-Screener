@@ -120,7 +120,14 @@ import type { LevelCheckCondition } from "./views/types.ts";
 import { escapeTelegramHtml } from "./telegramHtml.ts";
 import { pickLegacyExchangeSignalIds, isJournalSource } from "./journalPurge.ts";
 import { isDeskSource } from "./deskSources.ts";
-import { VIEWS } from "./views/registry.ts";
+import {
+  getSessionViewsVersion,
+  getView,
+  registerSessionView,
+  replaceSessionView,
+  subscribeSessionViews,
+  VIEWS,
+} from "./views/registry.ts";
 
 function trade(overrides: Partial<PaperTradeRecord> = {}): PaperTradeRecord {
   return {
@@ -131,6 +138,31 @@ function trade(overrides: Partial<PaperTradeRecord> = {}): PaperTradeRecord {
     ...overrides,
   };
 }
+
+test("replaceSessionView renames a View and notifies session subscribers", () => {
+  const oldKey = "__test-session-view-before";
+  const newKey = "__test-session-view-after";
+  const testView = { key: oldKey, label: "Session View before edit", kind: "view" as const };
+  registerSessionView(testView);
+
+  let notifications = 0;
+  const unsubscribe = subscribeSessionViews(() => notifications++);
+  const versionBefore = getSessionViewsVersion();
+  try {
+    const updatedView = { ...testView, key: newKey, label: "Session View after edit" };
+    assert.equal(replaceSessionView(oldKey, updatedView), true);
+    assert.equal(getView(oldKey), undefined);
+    assert.equal(getView(newKey), updatedView);
+    assert.equal(getSessionViewsVersion(), versionBefore + 1);
+    assert.equal(notifications, 1);
+  } finally {
+    unsubscribe();
+    for (const key of [oldKey, newKey]) {
+      const testIndex = VIEWS.findIndex((view) => view.key === key);
+      if (testIndex >= 0) VIEWS.splice(testIndex, 1);
+    }
+  }
+});
 
 test("previous compound pattern is reconstructed from the previous and prior CPRs", () => {
   const candles: OHLC[] = [

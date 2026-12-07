@@ -51,6 +51,21 @@ export function registerSessionView(view: ViewDef): void {
   notifySessionViewsChanged();
 }
 
+/** Replace an existing session View, including its registry key when renamed. */
+export function replaceSessionView(oldKey: string, view: ViewDef): boolean {
+  if (!view?.key) return false;
+  const oldIndex = VIEWS.findIndex((v) => v.key === oldKey);
+  if (oldIndex < 0) return false;
+
+  const duplicateIndex = VIEWS.findIndex((v) => v.key === view.key);
+  if (duplicateIndex >= 0 && duplicateIndex !== oldIndex) return false;
+
+  VIEWS.splice(oldIndex, 1);
+  VIEWS.splice(Math.min(oldIndex, VIEWS.length), 0, view);
+  notifySessionViewsChanged();
+  return true;
+}
+
 const activeEvaluationKeys = new Set<string>();
 
 export function passesView(r: CPRResult, key: string): boolean {
