@@ -66,11 +66,14 @@ import {
   VIEWS,
   getView,
   getViewCreatedAt,
+  getSessionViewsVersion,
+  subscribeSessionViews,
   sortViewsByCreatedAt,
   type ViewTreeNode,
   type ViewDef,
 } from "@/lib/views";
 import { isMicroTinyOrMiniCPRSize } from "@/lib/views/cprSizes";
+import { chartRecordMatchesView, getUnassignedChartLinks } from "@/lib/chartLinkView";
 import {
   getAllChartLinkRecords,
   updateChartLinkViewKey,
@@ -1468,26 +1471,42 @@ function SignalsSection({
 }) {
   const [sortMode, setSortMode] = useState<"pattern" | "createdAt">("pattern");
   const [createdAtDirection, setCreatedAtDirection] = useState<"asc" | "desc">("desc");
+  const [sessionViewsVersion, setSessionViewsVersion] = useState(getSessionViewsVersion);
   const [viewSearch, setViewSearch] = useState("");
   const [patternSearch, setPatternSearch] = useState("");
   /** Patterns in this set are collapsed. Empty = all groups expanded (default). */
   const [collapsedPatterns, setCollapsedPatterns] = useState<Set<string>>(() => new Set());
   const normalizedView = viewSearch.trim().toLowerCase();
   const normalizedPattern = patternSearch.trim().toLowerCase();
+  useEffect(
+    () => subscribeSessionViews(() => setSessionViewsVersion(getSessionViewsVersion())),
+    [],
+  );
+  const allViews = useMemo(
+    () => VIEWS.filter((view) => view.kind === "view"),
+    [sessionViewsVersion],
+  );
+  const otherCharts = useMemo(() => {
+    const records = getUnassignedChartLinks(chartRecords ?? [], allViews);
+    return records.sort((a, b) => {
+      const aTime = Date.parse(a.savedAt);
+      const bTime = Date.parse(b.savedAt);
+      const aValid = Number.isFinite(aTime);
+      const bValid = Number.isFinite(bTime);
+      if (aValid && bValid && aTime !== bTime) {
+        return createdAtDirection === "asc" ? aTime - bTime : bTime - aTime;
+      }
+      if (aValid !== bValid) return aValid ? -1 : 1;
+      return a.rowKey.localeCompare(b.rowKey);
+    });
+  }, [chartRecords, allViews, createdAtDirection]);
 
   const signalRows = useMemo(() => {
-    const views = VIEWS.filter((v) => v.kind === "view");
     const records = chartRecords ?? [];
-    return views
+    return allViews
       .map((view) => {
         const pattern = getViewPatternCode(view);
-        const charts = records.filter((r) => {
-          const vk = (r.viewKey || r.lastViewKey || "").trim();
-          if (!vk) return false;
-          if (vk === view.key) return true;
-          if (view.label && vk === view.label) return true;
-          return vk.split("::").some((seg) => seg === view.key);
-        });
+        const charts = records.filter((record) => chartRecordMatchesView(record, view));
         return { view, pattern, charts };
       })
       .filter((row) => {
@@ -1505,7 +1524,7 @@ function SignalsSection({
         if (pc !== 0) return pc;
         return a.view.key.localeCompare(b.view.key);
       });
-  }, [chartRecords, normalizedView, normalizedPattern]);
+  }, [chartRecords, allViews, normalizedView, normalizedPattern]);
 
   const patternGroups = useMemo(() => {
     const map = new Map<string, typeof signalRows>();
@@ -1525,7 +1544,7 @@ function SignalsSection({
     [signalRows, createdAtDirection],
   );
 
-  const allPatternKeys = useMemo(() => patternGroups.map((g) => g.pattern), [patternGroups]);
+  const allPatternKeys = useMemo(() => patternGroups.map((group) => group.pattern), [patternGroups]);
 
   function togglePattern(pattern: string) {
     setCollapsedPatterns((prev) => {
@@ -1550,8 +1569,8 @@ function SignalsSection({
         <div>
           <h2 className="text-sm font-semibold text-white">
             {sortMode === "pattern"
-              ? `Signals (${signalRows.length} views · ${patternGroups.length} patterns)`
-              : `Signals (${signalRows.length} views)`}
+              ? `Signals (${signalRows.length} views · ${patternGroups.length} patterns${otherCharts.length ? ` · ${otherCharts.length} other charts` : ""})`
+              : `Signals (${signalRows.length} views${otherCharts.length ? ` · ${otherCharts.length} other charts` : ""})`}
           </h2>
           <p className="text-[11px] text-slate-500">
             {sortMode === "pattern"
@@ -1674,42 +1693,81 @@ function SignalsSection({
                   </tr>
                 </thead>
                 <tbody>
-                  {createdDateRows.length === 0 ? (
+                  {createdDateRows.length === 0 && otherCharts.length === 0 ? (
                     <tr>
                       <td colSpan={3} className="px-3 py-8 text-center text-slate-500">
-                        No Views match the current filters.
+                        No Views or unassigned charts match the current filters.
                       </td>
                     </tr>
                   ) : (
-                    createdDateRows.map(({ view, pattern, charts }) => {
-                      const createdAt = getViewCreatedAt(view);
-                      const parsedCreatedAt = createdAt ? Date.parse(createdAt) : Number.NaN;
-                      return (
-                        <tr key={view.key} className="border-b border-[#151e2c] hover:bg-[#0f1624]/90">
-                          <td className="max-w-[420px] px-3 py-2 align-top">
-                            <span className="block truncate font-mono text-[10px] text-fuchsia-300/90">
-                              {pattern}
-                            </span>
-                            <div className="min-w-0" title={view.key}>
-                              <span className="block truncate font-medium text-slate-100">
-                                {view.label || view.key}
+                    <>
+                      {createdDateRows.map(({ view, pattern, charts }) => {
+                        const createdAt = getViewCreatedAt(view);
+                        const parsedCreatedAt = createdAt ? Date.parse(createdAt) : Number.NaN;
+                        return (
+                          <tr key={view.key} className="border-b border-[#151e2c] hover:bg-[#0f1624]/90">
+                            <td className="max-w-[420px] px-3 py-2 align-top">
+                              <span className="block truncate font-mono text-[10px] text-fuchsia-300/90">
+                                {pattern}
                               </span>
-                              <span className="mt-0.5 block truncate font-mono text-[10px] text-slate-500">
-                                {view.key}
-                              </span>
-                            </div>
-                          </td>
-                          <td className="px-3 py-2 align-top font-mono text-[11px] text-slate-400">
-                            {Number.isFinite(parsedCreatedAt)
-                              ? formatChartSavedAt(new Date(parsedCreatedAt).toISOString())
-                              : "Unavailable"}
-                          </td>
-                          <td className="px-3 py-2 align-top">
-                            <SignalChartLinks charts={charts} />
-                          </td>
-                        </tr>
-                      );
-                    })
+                              <div className="min-w-0" title={view.key}>
+                                <span className="block truncate font-medium text-slate-100">
+                                  {view.label || view.key}
+                                </span>
+                                <span className="mt-0.5 block truncate font-mono text-[10px] text-slate-500">
+                                  {view.key}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 align-top font-mono text-[11px] text-slate-400">
+                              {Number.isFinite(parsedCreatedAt)
+                                ? formatChartSavedAt(new Date(parsedCreatedAt).toISOString())
+                                : "Unavailable"}
+                            </td>
+                            <td className="px-3 py-2 align-top">
+                              <SignalChartLinks charts={charts} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {otherCharts.length > 0 && (
+                        <>
+                          <tr className="border-b border-[#1b263b] bg-[#121a28]">
+                            <td className="px-3 py-2 font-mono text-[12px] font-semibold text-fuchsia-300/95">
+                              Others
+                            </td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-400">—</td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-500">
+                              {otherCharts.length} chart{otherCharts.length === 1 ? "" : "s"}
+                            </td>
+                          </tr>
+                          {otherCharts.map((record) => {
+                            const details = parseChartRowKey(record.rowKey);
+                            return (
+                              <tr
+                                key={`other-${record.id}`}
+                                className="border-b border-[#151e2c] hover:bg-[#0f1624]/90"
+                              >
+                                <td className="max-w-[420px] px-3 py-2 align-top">
+                                  <span className="block truncate font-medium text-slate-100">
+                                    {(details.symbol || record.rowKey).replace(/USDT$/i, "")}
+                                  </span>
+                                  <span className="mt-0.5 block truncate font-mono text-[10px] text-slate-500">
+                                    {record.rowKey}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2 align-top font-mono text-[11px] text-slate-400">
+                                  {record.savedAt ? formatChartSavedAt(record.savedAt) : "Unavailable"}
+                                </td>
+                                <td className="px-3 py-2 align-top">
+                                  <SignalChartLinks charts={[record]} />
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </>
+                      )}
+                    </>
                   )}
                 </tbody>
               </>
