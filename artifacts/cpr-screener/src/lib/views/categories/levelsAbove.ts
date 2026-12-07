@@ -1842,7 +1842,8 @@ export const LEVELSABOVE_VIEWS: ViewDef[] = [
       },
     {
         key: "BC-MA-A-A-AA-AA-U3L3-SL-BBGap-S2",
-        label: "QUICKFALL-S2",
+        createdAt: "2026-10-14T01:20:55.000Z",
+        label: "10AM-FALL-S2-6PM",
         parentKey: "A-A-AA-AA-U3L3",
         condition: (r) => passesView(r, "A-A-AA-AA-U3L3") && matchesGapBadge(r, "SL-BBGap") && matchesCandleCheck(r, "MA"),
         standalone: true,
@@ -1853,7 +1854,7 @@ export const LEVELSABOVE_VIEWS: ViewDef[] = [
         getTarget: (r) => r.todayCPR.s2,
         entryLabel: "BC (today's BC)",
         getEntry: (r) => r.todayCPR.bc,
-        stoplossLabel: "S1",
+        stoplossLabel: "S1 (today's S1)",
         getStoploss: (r) => r.todayCPR.s1,
         levelCheckDefs: [
       {
@@ -1961,6 +1962,114 @@ export const LEVELSABOVE_VIEWS: ViewDef[] = [
         ]
       }
     ],
+        requireFullMatch: true,
+        prevLevelCheckDefs: [
+      {
+        "key": "r4",
+        "subject": "previous",
+        "bandKeys": [
+          "r2",
+          "r1"
+        ]
+      },
+      {
+        "key": "r3",
+        "subject": "previous",
+        "bandKeys": [
+          "r1",
+          "prevHigh"
+        ]
+      },
+      {
+        "key": "r2",
+        "subject": "previous",
+        "bandKeys": [
+          "prevHigh",
+          "tc"
+        ]
+      },
+      {
+        "key": "prevHigh",
+        "subject": "previous",
+        "bandKeys": [
+          "bc",
+          "s1"
+        ]
+      },
+      {
+        "key": "r1",
+        "subject": "previous",
+        "bandKeys": [
+          "bc",
+          "s1"
+        ]
+      },
+      {
+        "key": "tc",
+        "subject": "previous",
+        "bandKeys": [
+          "s1",
+          "prevLow"
+        ]
+      },
+      {
+        "key": "pivot",
+        "subject": "previous",
+        "bandKeys": [
+          "s1",
+          "prevLow"
+        ]
+      },
+      {
+        "key": "bc",
+        "subject": "previous",
+        "bandKeys": [
+          "prevLow",
+          "s2"
+        ]
+      },
+      {
+        "key": "prevLow",
+        "subject": "previous",
+        "bandKeys": [
+          "prevLow",
+          "s2"
+        ]
+      },
+      {
+        "key": "s1",
+        "subject": "previous",
+        "bandKeys": [
+          "prevLow",
+          "s2"
+        ]
+      },
+      {
+        "key": "s2",
+        "subject": "previous",
+        "bandKeys": [
+          "s2",
+          "s3"
+        ]
+      },
+      {
+        "key": "s3",
+        "subject": "previous",
+        "bandKeys": [
+          "s2",
+          "s3"
+        ]
+      },
+      {
+        "key": "s4",
+        "subject": "previous",
+        "bandKeys": [
+          "s3",
+          "s4"
+        ]
+      }
+    ],
+        requirePrevFullMatch: true,
       },
     {
         key: "R1-PPMA+CA-pLarge+Small-A-A-AA-AA-U4L4-SL-GapBA-R4",
