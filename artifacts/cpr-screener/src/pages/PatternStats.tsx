@@ -76,6 +76,7 @@ import { isMicroTinyOrMiniCPRSize } from "@/lib/views/cprSizes";
 import { chartRecordMatchesView, getUnassignedChartLinks } from "@/lib/chartLinkView";
 import {
   getAllChartLinkRecords,
+  getChartLinkDiagnostics,
   updateChartLinkViewKey,
   backfillChartLinkViewKeys,
   type StoredChartLinkRecord,
@@ -1674,6 +1675,33 @@ function SignalsSection({
       {error && (
         <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-200">{error}</div>
       )}
+
+      {chartRecords && (() => {
+        const d = getChartLinkDiagnostics();
+        const matched = chartRecords.length - otherCharts.length;
+        const problem = d.usingOfflineUid
+          ? "Cloud sync is using an offline ID (Firebase anonymous sign-in did not finish), so saved cloud chart links can't be loaded. Click Refresh charts, or reload the page."
+          : d.cloudError
+            ? `Could not read chart links from Firestore: ${d.cloudError}`
+            : d.cloudCount === 0 && chartRecords.length === 0
+              ? "No saved chart links were found for this browser. Links are stored per browser, so a different browser, device or site address won't see them."
+              : "";
+        return (
+          <div
+            className={`rounded-md border px-3 py-1.5 text-[11px] ${
+              problem
+                ? "border-amber-500/30 bg-amber-500/10 text-amber-200"
+                : "border-[#22354a] bg-[#0c131f] text-slate-400"
+            }`}
+          >
+            {problem ? `${problem} ` : ""}
+            <span className="font-mono text-slate-500">
+              {chartRecords.length} chart links loaded (cloud {d.cloudCount} · this browser {d.localCount}) ·{" "}
+              {matched} matched to a View · {otherCharts.length} unassigned
+            </span>
+          </div>
+        );
+      })()}
 
       {loading && !chartRecords ? (
         <div className="flex flex-1 items-center justify-center text-slate-400">

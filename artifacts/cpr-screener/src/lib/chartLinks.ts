@@ -286,6 +286,13 @@ export async function getAllChartLinkRecords(): Promise<StoredChartLinkRecord[]>
   }
 
   const raw: StoredChartLinkRecord[] = [];
+  lastChartLinkDiagnostics = {
+    localCount: 0,
+    cloudCount: 0,
+    uid: "",
+    usingOfflineUid: false,
+    cloudError: "",
+  };
 
   // 1) Local cache
   const local = getLocalCache();
@@ -303,11 +310,17 @@ export async function getAllChartLinkRecords(): Promise<StoredChartLinkRecord[]>
       rowKey: legacyRowKey,
       viewKey,
     });
+    lastChartLinkDiagnostics.localCount += 1;
   }
 
   // 2) Firestore for this uid
   try {
     const uid = await ensureSignedIn();
+    lastChartLinkDiagnostics.uid = uid;
+    // ensureSignedIn() falls back to a locally generated "anon-…" id when
+    // Firebase anonymous auth is slow/unavailable. That id owns no cloud docs,
+    // so the query below would silently return nothing.
+    lastChartLinkDiagnostics.usingOfflineUid = uid.startsWith("anon-");
     const db = getDb();
     const snapshot = await getDocs(query(collection(db, CHART_LINKS_COLLECTION), where("uid", "==", uid)));
 
@@ -329,12 +342,35 @@ export async function getAllChartLinkRecords(): Promise<StoredChartLinkRecord[]>
         rowKey,
         viewKey,
       });
+      lastChartLinkDiagnostics.cloudCount += 1;
     }
-  } catch {
-    // offline — local cache only
+  } catch (e) {
+    // offline — local cache only (but remember why, so the UI can say so)
+    lastChartLinkDiagnostics.cloudError = e instanceof Error ? e.message : String(e);
   }
 
   return dedupeChartRecords(raw);
+}
+
+export interface ChartLinkDiagnostics {
+  localCount: number;
+  cloudCount: number;
+  uid: string;
+  usingOfflineUid: boolean;
+  cloudError: string;
+}
+
+/** What the most recent getAllChartLinkRecords() call actually found. */
+export let lastChartLinkDiagnostics: ChartLinkDiagnostics = {
+  localCount: 0,
+  cloudCount: 0,
+  uid: "",
+  usingOfflineUid: false,
+  cloudError: "",
+};
+
+export function getChartLinkDiagnostics(): ChartLinkDiagnostics {
+  return { ...lastChartLinkDiagnostics };
 }
 
 /** React hook returning live map of chart links, automatically re-rendering when links are added/removed */
