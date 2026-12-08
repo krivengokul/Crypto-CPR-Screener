@@ -2279,11 +2279,15 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
         requireFullMatch: true,
       },
     {
-        key: "TC-APR4-E-A-AA-E-EUBL2-RH-BAGap-R4",
-        label: "miniMega",
+        key: "TC-PPCB+MA-pMini+Mega-APR4-E-A-AA-E-EUBL2-RH-BAGap-R4",
+        createdAt: "2026-10-02T03:59:11.000Z",
+        label: "10PM-PR4TA-NXTR4-10AM",
         parentKey: "APR4-E-A-AA-E-EUBL2",
-        condition: (r) => passesView(r, "APR4-E-A-AA-E-EUBL2") && matchesGapBadge(r, "RH-BAGap"),
+        condition: (r) => passesView(r, "APR4-E-A-AA-E-EUBL2") && matchesGapBadge(r, "RH-BAGap") && matchesCandleCheck(r, "PPCB+MA") && matchesCPRSize(r, "mini", undefined) && matchesCPRSize(r, undefined, "mega"),
         standalone: true,
+        candleCheck: "PPCB+MA",
+        prevCPRSize: "mini",
+        todayCPRSize: "mega",
         kind: "view",
         direction: "Up",
         targetLabel: "U4 (today's R4)",
@@ -2398,6 +2402,114 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
         ]
       }
     ],
+        requireFullMatch: true,
+        prevLevelCheckDefs: [
+      {
+        "key": "r4",
+        "subject": "today",
+        "bandKeys": [
+          "r3",
+          "r2"
+        ]
+      },
+      {
+        "key": "r3",
+        "subject": "today",
+        "bandKeys": [
+          "r2",
+          "prevHigh"
+        ]
+      },
+      {
+        "key": "r2",
+        "subject": "today",
+        "bandKeys": [
+          "prevHigh",
+          "r1"
+        ]
+      },
+      {
+        "key": "prevHigh",
+        "subject": "today",
+        "bandKeys": [
+          "r1",
+          "tc"
+        ]
+      },
+      {
+        "key": "r1",
+        "subject": "today",
+        "bandKeys": [
+          "r1",
+          "tc"
+        ]
+      },
+      {
+        "key": "tc",
+        "subject": "today",
+        "bandKeys": [
+          "bc",
+          "prevLow"
+        ]
+      },
+      {
+        "key": "pivot",
+        "subject": "today",
+        "bandKeys": [
+          "bc",
+          "prevLow"
+        ]
+      },
+      {
+        "key": "bc",
+        "subject": "today",
+        "bandKeys": [
+          "bc",
+          "prevLow"
+        ]
+      },
+      {
+        "key": "prevLow",
+        "subject": "today",
+        "bandKeys": [
+          "prevLow",
+          "s1"
+        ]
+      },
+      {
+        "key": "s1",
+        "subject": "today",
+        "bandKeys": [
+          "bc",
+          "prevLow"
+        ]
+      },
+      {
+        "key": "s2",
+        "subject": "today",
+        "bandKeys": [
+          "s1",
+          "s2"
+        ]
+      },
+      {
+        "key": "s3",
+        "subject": "today",
+        "bandKeys": [
+          "s2",
+          "s3"
+        ]
+      },
+      {
+        "key": "s4",
+        "subject": "today",
+        "bandKeys": [
+          "s2",
+          "s3"
+        ]
+      }
+    ],
+        requirePrevFullMatch: true,
       },
     {
         key: "R1-A-A-AA-AA-EUBL2-RH-ABGap-R4",
