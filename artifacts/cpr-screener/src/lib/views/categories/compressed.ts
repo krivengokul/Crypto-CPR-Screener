@@ -4122,7 +4122,7 @@ export const COMPRESSED_VIEWS: ViewDef[] = [
         requireFullMatch: true,
       },
     {
-        key: "TC-PPMA+VR-pSmall+Large-compressed-SL-ABGap-R4",
+        key: "PH-PPMA+VR-pSmall+Large-compressed-SL-ABGap-R4",
         createdAt: "2026-12-08T11:34:02.068Z",
         label: "8AM-UPMOVE-12PM",
         parentKey: "compressed",
@@ -4135,8 +4135,8 @@ export const COMPRESSED_VIEWS: ViewDef[] = [
         direction: "Up",
         targetLabel: "U4 (today's R4)",
         getTarget: (r) => r.todayCPR.r4,
-        entryLabel: "TC (today's TC)",
-        getEntry: (r) => r.todayCPR.tc,
+        entryLabel: "PH (previous day's high)",
+        getEntry: (r) => r.todayCPR.prevHigh,
         stoplossLabel: "S1 (today's S1)",
         getStoploss: (r) => r.todayCPR.s1,
         levelCheckDefs: [
