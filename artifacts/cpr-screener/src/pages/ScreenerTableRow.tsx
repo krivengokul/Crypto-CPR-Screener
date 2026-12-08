@@ -1,5 +1,5 @@
 import { Fragment, memo, useSyncExternalStore, type ReactNode } from "react";
-import { Camera, ExternalLink, CheckCircle2, Tag } from "lucide-react";
+import { Camera, ExternalLink, CheckCircle2 } from "lucide-react";
 import {
   sessionReachedTarget,
   sessionR4OrS4Hit,
@@ -978,8 +978,8 @@ export function renderLevelColumnRestBadges(r: CPRResult) {
 /**
  * Active Views column body — every View (left-nav leaf) this row currently
  * satisfies, across all categories (see getMatchingSignals).
- * Displays each matching View name, its direction-coloured Tag icon, and an
- * inline edit action for registered Views. Renders nothing when no View matches.
+ * Displays each matching View name and an inline edit action for registered
+ * Views. Renders nothing when no View matches.
  */
 export function renderMatchingSignals(
   r: CPRResult,
@@ -1001,15 +1001,12 @@ export function renderMatchingSignals(
             : "text-slate-400";
         return (
           <div key={v.id} className="flex h-11 flex-col justify-center gap-0.5 overflow-hidden">
-            <div className="flex flex-nowrap items-center gap-1 min-w-0">
-              <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                <Tag className={`w-3 h-3 shrink-0 ${dirColor}`} aria-hidden />
-                <div
-                  className={`text-[11px] font-semibold leading-tight truncate ${dirColor}`}
-                  title={v.label}
-                >
-                  {v.label}
-                </div>
+            <div className="flex flex-nowrap items-center gap-2 min-w-0">
+              <div
+                className={`min-w-0 max-w-[220px] truncate text-[11px] font-semibold leading-tight ${dirColor}`}
+                title={v.label}
+              >
+                {v.label}
               </div>
               {view?.kind === "view" ? renderAction?.(v.id) : null}
             </div>

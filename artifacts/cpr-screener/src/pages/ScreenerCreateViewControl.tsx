@@ -397,7 +397,7 @@ export default function ScreenerCreateViewControl({
         type="button"
         onClick={() => (open ? setOpen(false) : openForm())}
         aria-expanded={open}
-        className={`inline-flex items-center gap-1 whitespace-nowrap rounded border border-border px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground ${open || !showTrigger ? "invisible" : ""}`}
+        className={`inline-flex items-center gap-1 whitespace-nowrap border border-border font-medium text-muted-foreground hover:bg-muted/40 hover:text-foreground ${editingView ? "rounded-md px-2 py-1 text-[11px]" : "rounded px-1.5 py-0.5 text-[9px]"} ${open || !showTrigger ? "invisible" : ""}`}
         title={editingView ? `Edit View "${editingView.label}"` : "Create a View with this row's CPR sizes, candle/gap badges, direction, and level signature"}
       >
         {editingView ? "Edit" : <><Zap className="h-2.5 w-2.5 text-amber-400" aria-hidden />Create View</>}
