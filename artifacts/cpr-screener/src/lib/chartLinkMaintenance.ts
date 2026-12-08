@@ -41,7 +41,7 @@
  */
 
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
-import { getDb, ensureSignedIn } from "@/lib/firebase";
+import { getDb, ensureSignedIn, getChartOwnerId } from "@/lib/firebase";
 import { VIEWS, getView } from "@/lib/views";
 import {
   getAllChartLinkRecords,
@@ -107,7 +107,7 @@ export async function syncLocalChartLinksToFirestore(
   options: { dryRun?: boolean } = {},
 ): Promise<LocalSyncReport> {
   const dryRun = options.dryRun !== false;
-  const uid = await ensureSignedIn();
+  const uid = await getChartOwnerId();
   const db = getDb();
   const snapshot = await getDocs(query(collection(db, CHART_LINKS_COLLECTION), where("uid", "==", uid)));
   const remoteIds = new Set(snapshot.docs.map((d) => d.id));

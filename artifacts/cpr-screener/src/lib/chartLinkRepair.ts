@@ -18,7 +18,7 @@
  */
 
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
-import { getDb, ensureSignedIn } from "@/lib/firebase";
+import { getDb, ensureSignedIn, getChartOwnerId } from "@/lib/firebase";
 import { VIEWS, getView } from "@/lib/views";
 import { getLocalCache, saveToLocalCache, parseChartRowKey } from "@/lib/chartLinks";
 
@@ -175,7 +175,7 @@ export async function repairChartLinkViewKeys(
 ): Promise<ChartLinkRepairReport> {
   const dryRun = options.dryRun !== false; // default: dry run
   const infer = options.infer !== false; // default: also re-grade pattern-level links from row data
-  const uid = await ensureSignedIn();
+  const uid = await getChartOwnerId();
   const db = getDb();
   const snapshot = await getDocs(
     query(collection(db, CHART_LINKS_COLLECTION), where("uid", "==", uid)),

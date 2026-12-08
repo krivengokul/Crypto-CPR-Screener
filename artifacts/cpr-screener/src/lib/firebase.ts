@@ -211,3 +211,18 @@ export function ensureSignedIn(): Promise<string> {
 
   return attempt;
 }
+
+/**
+ * Owner id stamped on / queried from chartLinks docs.
+ *
+ * If VITE_CHART_SYNC_ID is set at build time, every browser uses that fixed id,
+ * so saved chart links survive clearing browser data (which wipes the anonymous
+ * Firebase uid). Otherwise it falls back to the per-browser anonymous uid.
+ * Either way the browser still signs in anonymously first, so Firestore rules
+ * that require request.auth != null are satisfied.
+ */
+export async function getChartOwnerId(): Promise<string> {
+  const authUid = await ensureSignedIn();
+  const sync = String(import.meta.env.VITE_CHART_SYNC_ID ?? "").trim();
+  return sync || authUid;
+}

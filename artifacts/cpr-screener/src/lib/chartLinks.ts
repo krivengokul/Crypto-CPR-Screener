@@ -14,7 +14,7 @@
 
 import { useState, useEffect } from "react";
 import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
-import { getDb, ensureSignedIn, getLastAuthError } from "@/lib/firebase";
+import { getDb, ensureSignedIn, getChartOwnerId, getLastAuthError } from "@/lib/firebase";
 
 const CHART_LINKS_COLLECTION = "chartLinks";
 const LOCAL_CACHE_KEY = "cpr_chart_links_cache";
@@ -130,7 +130,7 @@ export async function backfillChartLinkViewKeys(
 
   let updated = 0;
   try {
-    const uid = await ensureSignedIn();
+    const uid = await getChartOwnerId();
     const db = getDb();
     const snapshot = await getDocs(query(collection(db, CHART_LINKS_COLLECTION), where("uid", "==", uid)));
 
@@ -316,12 +316,13 @@ export async function getAllChartLinkRecords(): Promise<StoredChartLinkRecord[]>
 
   // 2) Firestore for this uid
   try {
-    const uid = await ensureSignedIn();
+    const authUid = await ensureSignedIn();
+    const uid = await getChartOwnerId();
     lastChartLinkDiagnostics.uid = uid;
     // ensureSignedIn() falls back to a locally generated "anon-…" id when
     // Firebase anonymous auth is slow/unavailable. That id owns no cloud docs,
     // so the query below would silently return nothing.
-    lastChartLinkDiagnostics.usingOfflineUid = uid.startsWith("anon-");
+    lastChartLinkDiagnostics.usingOfflineUid = authUid.startsWith("anon-");
     lastChartLinkDiagnostics.authError = getLastAuthError();
     const db = getDb();
     const snapshot = await getDocs(query(collection(db, CHART_LINKS_COLLECTION), where("uid", "==", uid)));
@@ -812,7 +813,7 @@ export async function setChartLink(viewKey: string, rowKey: string, url: string)
   saveToLocalCache(primaryKey, storedLink);
 
   try {
-    const uid = await ensureSignedIn();
+    const uid = await getChartOwnerId();
     const db = getDb();
 
     // Save at the symbol-date level (${rowKey})
@@ -878,7 +879,7 @@ export async function renameChartLinkViewKeys(
 
   // 2) Firestore (all docs for this uid whose lastViewKey / legacy id uses old key)
   try {
-    const uid = await ensureSignedIn();
+    const uid = await getChartOwnerId();
     const db = getDb();
     const snapshot = await getDocs(
       query(collection(db, CHART_LINKS_COLLECTION), where("uid", "==", uid)),
@@ -987,7 +988,7 @@ export async function copyChartLinkViewKeys(
 
   // 2) Firestore — same for this uid; write composite docs under the new key
   try {
-    const uid = await ensureSignedIn();
+    const uid = await getChartOwnerId();
     const db = getDb();
     const snapshot = await getDocs(
       query(collection(db, CHART_LINKS_COLLECTION), where("uid", "==", uid)),
@@ -1055,7 +1056,7 @@ export async function updateChartLinkViewKey(rowKey: string, viewKey: string): P
   }
 
   try {
-    const uid = await ensureSignedIn();
+    const uid = await getChartOwnerId();
     const db = getDb();
     const ref = doc(db, CHART_LINKS_COLLECTION, key);
     const snap = await getDoc(ref);
