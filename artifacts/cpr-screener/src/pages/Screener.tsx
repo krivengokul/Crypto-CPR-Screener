@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue, Fragment, type Dispatch, type SetStateAction } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue, useSyncExternalStore, Fragment, type Dispatch, type SetStateAction } from "react";
 import { pivotcategories, Views, VIEW_LABEL_BY_ID } from "@/lib/ViewsSidebar";
-import { getView, VIEWS, computeGapBadge } from "@/lib/views";
+import { getView, VIEWS, computeGapBadge, getSessionViewsVersion, subscribeSessionViews } from "@/lib/views";
 import {
   getAllChartLinkRecords,
   getLocalCache,
@@ -85,6 +85,7 @@ import {
   getViewDirection,
   getRowDirection,
   getMatchingSignals,
+  normalizeViewDirection,
 } from "./ScreenerUtils";
 import ScreenerLegend, { type ScreenerLegendFocusToast } from "./ScreenerLegend";
 import { getLadderMatchSummary } from "./SRLadderDiff";
@@ -229,15 +230,14 @@ function getRowStatus(r: CPRResult): {
   const sessionPassed = sessionReachedR4OrS4(r);
   if (sessionPassed) pass = true;
 
-  for (const v of getMatchingSignals(r)) {
-    if (latchViewSessionPass(r.symbol, v.id, sessionPassed)) {
+  for (const view of VIEWS) {
+    if (view.kind !== "view" || !view.getEntry || !passesPattern(r, view.key)) continue;
+    if (latchViewSessionPass(r.symbol, view.key, sessionPassed)) {
       pass = true;
       continue;
     }
-    const view = getView(v.id);
-    const entryFn = view?.getEntry;
-    if (!entryFn) continue;
-    const dir = v.direction ?? "";
+    const entryFn = view.getEntry;
+    const dir = normalizeViewDirection(view.direction) ?? "";
     const targetFn = view?.getTarget;
     const slFn = view?.getStoploss;
     const passed =
@@ -245,7 +245,7 @@ function getRowStatus(r: CPRResult): {
       sessionReachedTarget(dir, targetFn(r), r.todayHigh, r.todayLow, r.currentPrice);
     if (passed) {
       pass = true;
-      latchViewSessionPass(r.symbol, v.id, true);
+      latchViewSessionPass(r.symbol, view.key, true);
       continue;
     }
     if (slFn) {
@@ -1346,6 +1346,26 @@ export default function Screener({
     showAll,
   ]);
 
+  const sessionViewsVersion = useSyncExternalStore(
+    subscribeSessionViews,
+    getSessionViewsVersion,
+    getSessionViewsVersion,
+  );
+  const rowStatusCache = useMemo(
+    () => new WeakMap<CPRResultWithSource, ReturnType<typeof getRowStatus>>(),
+    [activePool, sessionViewsVersion],
+  );
+  const getCachedRowStatus = useCallback(
+    (row: CPRResultWithSource) => {
+      const cached = rowStatusCache.get(row);
+      if (cached) return cached;
+      const status = getRowStatus(row);
+      rowStatusCache.set(row, status);
+      return status;
+    },
+    [rowStatusCache],
+  );
+
   // Row-visibility filters shared by the table list AND the filter-chip counts
   // (P-CON-A, PDHBO, RECLAIM-S …) so a chip's "(N)" equals what it lists:
   // TRADFI/COMMOD weekend hide, asset-class chip, search box (symbol or View
@@ -1375,18 +1395,19 @@ export default function Screener({
       ) {
         return false;
       }
+      let rowStatus: ReturnType<typeof getRowStatus> | undefined;
       if (statusFilter !== "all") {
-        const st = getRowStatus(r);
-        if (statusFilter === "active" && !st.active) return false;
-        if (statusFilter === "activedown" && !st.activeDown) return false;
-        if (statusFilter === "ready" && !st.ready) return false;
-        if (statusFilter === "pass" && !st.pass) return false;
-        if (statusFilter === "fail" && !st.fail) return false;
+        rowStatus = getCachedRowStatus(r);
+        if (statusFilter === "active" && !rowStatus.active) return false;
+        if (statusFilter === "activedown" && !rowStatus.activeDown) return false;
+        if (statusFilter === "ready" && !rowStatus.ready) return false;
+        if (statusFilter === "pass" && !rowStatus.pass) return false;
+        if (statusFilter === "fail" && !rowStatus.fail) return false;
       }
-      if (hidePass && getRowStatus(r).pass) return false;
+      if (hidePass && (rowStatus ?? getCachedRowStatus(r)).pass) return false;
       return true;
     },
-    [classFilter, deferredSearch, hidePass, hideTradfiWeekend, statusFilter],
+    [classFilter, deferredSearch, getCachedRowStatus, hidePass, hideTradfiWeekend, statusFilter],
   );
 
   // Five mutually exclusive previous-session buckets. Assignment order:
