@@ -1470,7 +1470,7 @@ function SignalsSection({
   error: string | null;
   onRefresh: () => void;
 }) {
-  const [sortMode, setSortMode] = useState<"pattern" | "createdAt">("pattern");
+  const [sortMode, setSortMode] = useState<"pattern" | "createdAt">("createdAt");
   const [createdAtDirection, setCreatedAtDirection] = useState<"asc" | "desc">("desc");
   const [sessionViewsVersion, setSessionViewsVersion] = useState(getSessionViewsVersion);
   const [viewSearch, setViewSearch] = useState("");
