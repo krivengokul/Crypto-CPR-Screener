@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import {
-  clearPendingWorkflowCommand,
+  completePendingWorkflowCommand,
   getPendingWorkflowCommand,
   subscribePendingWorkflowCommand,
   type PendingWorkflowCommand,
@@ -70,7 +70,7 @@ export function PendingWorkflowCommandDialog() {
           <button
             type="button"
             onClick={() => {
-              clearPendingWorkflowCommand();
+              completePendingWorkflowCommand();
               setCopied(false);
               setCopyError("");
             }}

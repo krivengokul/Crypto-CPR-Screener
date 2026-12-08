@@ -5,6 +5,7 @@ export type PendingWorkflowCommand = {
 
 const STORAGE_KEY = "cpr_pending_workflow_command";
 const listeners = new Set<() => void>();
+let onPendingCommandDone: (() => void) | null = null;
 
 function readStoredCommand(): PendingWorkflowCommand | null {
   try {
@@ -38,8 +39,12 @@ export function subscribePendingWorkflowCommand(listener: () => void): () => voi
   return () => listeners.delete(listener);
 }
 
-export function setPendingWorkflowCommand(value: PendingWorkflowCommand): void {
+export function setPendingWorkflowCommand(
+  value: PendingWorkflowCommand,
+  onDone?: () => void,
+): void {
   pendingCommand = value;
+  onPendingCommandDone = onDone ?? null;
   try {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value));
   } catch {
@@ -50,10 +55,17 @@ export function setPendingWorkflowCommand(value: PendingWorkflowCommand): void {
 
 export function clearPendingWorkflowCommand(): void {
   pendingCommand = null;
+  onPendingCommandDone = null;
   try {
     sessionStorage.removeItem(STORAGE_KEY);
   } catch {
     // Clearing in-memory state is sufficient when session storage is unavailable.
   }
   listeners.forEach((listener) => listener());
+}
+
+export function completePendingWorkflowCommand(): void {
+  const onDone = onPendingCommandDone;
+  clearPendingWorkflowCommand();
+  onDone?.();
 }

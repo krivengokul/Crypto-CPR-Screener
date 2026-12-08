@@ -1566,6 +1566,9 @@ function EditViewControl({
     setPendingWorkflowCommand({
       title: "View update is ready to save",
       command: cmd,
+    }, () => {
+      setOpen(false);
+      onClose?.();
     });
   }
 
@@ -2181,6 +2184,9 @@ function CreateViewControl({
     setPendingWorkflowCommand({
       title: "View created for this session",
       command: workflowCommand,
+    }, () => {
+      setOpen(false);
+      onCreated?.(finalKey);
     });
     setCreatedKey(finalKey);
   }

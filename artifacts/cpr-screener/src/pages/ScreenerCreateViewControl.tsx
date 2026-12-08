@@ -371,7 +371,7 @@ export default function ScreenerCreateViewControl({
     setPendingWorkflowCommand({
       title: editingView ? "View update is ready to save" : "View created for this session",
       command: workflowCommand,
-    });
+    }, () => setOpen(false));
     setError("");
   }
 
