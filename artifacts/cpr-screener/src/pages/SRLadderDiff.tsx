@@ -298,10 +298,10 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
       </div>
       <div className="space-y-0.5 px-2">
         {visible.map((c) => (
-          <div key={c.key} className="flex items-start justify-between gap-2 text-[10px] font-mono leading-tight">
+          <div key={c.key} className="text-[10px] font-mono leading-tight">
             <span
               style={{ color: c.matching ? undefined : levelColor(c.key) }}
-              className={c.matching ? "text-muted-foreground min-w-0" : "min-w-0"}
+              className={c.matching ? "text-muted-foreground" : ""}
             >
               {c.basicText}
               {!c.matching && c.text !== c.basicText ? (
@@ -309,9 +309,9 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
               ) : null}
             </span>
             {c.matching ? (
-              <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0 mt-[1px]" />
+              <CheckCircle2 className="inline-block w-3 h-3 text-emerald-400 align-[-2px] ml-1" />
             ) : (
-              <XCircle className="w-3 h-3 text-red-400 shrink-0 mt-[1px]" />
+              <XCircle className="inline-block w-3 h-3 text-red-400 align-[-2px] ml-1" />
             )}
           </div>
         ))}
