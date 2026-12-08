@@ -1680,7 +1680,7 @@ function SignalsSection({
         const d = getChartLinkDiagnostics();
         const matched = chartRecords.length - otherCharts.length;
         const problem = d.usingOfflineUid
-          ? "Cloud sync is using an offline ID (Firebase anonymous sign-in did not finish), so saved cloud chart links can't be loaded. Click Refresh charts, or reload the page."
+          ? `Cloud sync is using an offline ID (Firebase anonymous sign-in failed: ${d.authError || "no error reported"}), so saved cloud chart links can't be loaded. Fix the cause, then click Refresh charts.`
           : d.cloudError
             ? `Could not read chart links from Firestore: ${d.cloudError}`
             : d.cloudCount === 0 && chartRecords.length === 0

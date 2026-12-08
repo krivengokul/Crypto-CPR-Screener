@@ -117,13 +117,30 @@ function getOfflineFallbackUid(): string {
 
 let signInPromise: Promise<string> | null = null;
 let resolvedUid: string | null = null;
+let lastAuthError = "";
+
+/** Most recent Firebase anonymous sign-in failure (e.g. "auth/unauthorized-domain"), or "". */
+export function getLastAuthError(): string {
+  return lastAuthError;
+}
+
+function describeAuthError(e: unknown): string {
+  if (e && typeof e === "object") {
+    const code = (e as { code?: unknown }).code;
+    const message = (e as { message?: unknown }).message;
+    if (typeof code === "string" && code) return code;
+    if (typeof message === "string" && message) return message;
+  }
+  return String(e);
+}
 
 /**
  * Ensures the current browser has a signed-in (anonymous) Firebase user
  * and resolves with its uid. Safe to call repeatedly — concurrent/
  * repeated calls reuse the same in-flight or completed sign-in.
- * If offline or backend unreachable, gracefully resolves with a stable local anonymous uid
- * so the application continues to function without throwing unhandled exceptions.
+ * If offline or backend unreachable, resolves with a stable local anonymous uid
+ * so the application continues to work. That fallback uid is NOT cached as the
+ * session uid: the next call retries real sign-in, so "Refresh charts" can recover.
  */
 export function ensureSignedIn(): Promise<string> {
   if (typeof window === "undefined") {
@@ -132,66 +149,65 @@ export function ensureSignedIn(): Promise<string> {
 
   const auth = getAuthInstance();
 
-  // Once a UID has been used, keep using it for this browser session. A late
+  // Once a REAL uid has been used, keep using it for this browser session. A late
   // Firebase auth result must not redirect reads/writes to another path.
   if (resolvedUid) return Promise.resolve(resolvedUid);
 
   if (auth.currentUser?.uid) {
     resolvedUid = auth.currentUser.uid;
+    lastAuthError = "";
     return Promise.resolve(resolvedUid);
   }
 
   if (signInPromise) return signInPromise;
 
-  signInPromise = new Promise<string>((resolve) => {
-    if (auth.currentUser?.uid) {
-      resolvedUid = auth.currentUser.uid;
-      resolve(resolvedUid);
-      return;
-    }
-
+  const attempt = new Promise<string>((resolve) => {
     let settled = false;
-    const finish = (uid: string) => {
-      if (!settled) {
-        settled = true;
+    const finish = (uid: string, real: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      unsubscribe();
+      if (real) {
         resolvedUid = uid;
-        unsubscribe();
-        resolve(uid);
+        lastAuthError = "";
       }
+      resolve(uid);
     };
 
     const unsubscribe = onAuthStateChanged(
       auth,
       (user) => {
-        if (user?.uid) {
-          finish(user.uid);
-        }
+        if (user?.uid) finish(user.uid, true);
       },
-      () => {
-        finish(getOfflineFallbackUid());
+      (e) => {
+        lastAuthError = describeAuthError(e);
+        finish(getOfflineFallbackUid(), false);
       }
     );
 
     signInAnonymously(auth)
       .then((cred) => {
-        if (cred.user?.uid) {
-          finish(cred.user.uid);
-        }
+        if (cred.user?.uid) finish(cred.user.uid, true);
       })
-      .catch(() => {
-        finish(getOfflineFallbackUid());
+      .catch((e) => {
+        lastAuthError = describeAuthError(e);
+        finish(getOfflineFallbackUid(), false);
       });
 
-    // Safety timeout: if auth takes longer than 3 seconds (e.g. offline/network stall),
-    // resolve with fallback UID so downstream callers never hang
-    setTimeout(() => {
-      finish(getOfflineFallbackUid());
-    }, 3000);
-  }).catch(() => {
-    signInPromise = null;
-    resolvedUid = getOfflineFallbackUid();
-    return resolvedUid;
+    // Safety timeout so downstream callers never hang on a stalled network.
+    const timer = setTimeout(() => {
+      if (!lastAuthError) lastAuthError = "timeout: sign-in did not finish in 8s";
+      finish(getOfflineFallbackUid(), false);
+    }, 8000);
   });
 
-  return signInPromise;
+  signInPromise = attempt;
+  // Always clear the in-flight promise once settled so a failed attempt is retried next call.
+  const clear = () => {
+    if (signInPromise === attempt) signInPromise = null;
+  };
+  attempt.then(clear, clear);
+
+  return attempt;
 }

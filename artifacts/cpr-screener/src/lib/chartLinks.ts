@@ -14,7 +14,7 @@
 
 import { useState, useEffect } from "react";
 import { collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
-import { getDb, ensureSignedIn } from "@/lib/firebase";
+import { getDb, ensureSignedIn, getLastAuthError } from "@/lib/firebase";
 
 const CHART_LINKS_COLLECTION = "chartLinks";
 const LOCAL_CACHE_KEY = "cpr_chart_links_cache";
@@ -292,6 +292,7 @@ export async function getAllChartLinkRecords(): Promise<StoredChartLinkRecord[]>
     uid: "",
     usingOfflineUid: false,
     cloudError: "",
+    authError: "",
   };
 
   // 1) Local cache
@@ -321,6 +322,7 @@ export async function getAllChartLinkRecords(): Promise<StoredChartLinkRecord[]>
     // Firebase anonymous auth is slow/unavailable. That id owns no cloud docs,
     // so the query below would silently return nothing.
     lastChartLinkDiagnostics.usingOfflineUid = uid.startsWith("anon-");
+    lastChartLinkDiagnostics.authError = getLastAuthError();
     const db = getDb();
     const snapshot = await getDocs(query(collection(db, CHART_LINKS_COLLECTION), where("uid", "==", uid)));
 
@@ -358,6 +360,8 @@ export interface ChartLinkDiagnostics {
   uid: string;
   usingOfflineUid: boolean;
   cloudError: string;
+  /** Firebase anonymous sign-in error code, e.g. "auth/unauthorized-domain". */
+  authError: string;
 }
 
 /** What the most recent getAllChartLinkRecords() call actually found. */
@@ -367,6 +371,7 @@ export let lastChartLinkDiagnostics: ChartLinkDiagnostics = {
   uid: "",
   usingOfflineUid: false,
   cloudError: "",
+  authError: "",
 };
 
 export function getChartLinkDiagnostics(): ChartLinkDiagnostics {
