@@ -1421,7 +1421,6 @@ function EditViewControl({
   );
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   // Fully derived from the CURRENT dropdown selections — never pulled
   // from stored keys or conditionKey. Composes as
@@ -1468,7 +1467,6 @@ function EditViewControl({
     setRequirePrevFullMatch(activeTarget.requirePrevFullMatch === true && !!ppCPR);
     setError("");
     setCommand(null);
-    setCopied(false);
     setOpen(true);
   }
 
@@ -1570,17 +1568,6 @@ function EditViewControl({
       setOpen(false);
       onClose?.();
     });
-  }
-
-  async function copyCommand() {
-    if (!command) return;
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // command remains visible
-    }
   }
 
   if (!open) {
@@ -1757,23 +1744,6 @@ function EditViewControl({
         </span>
       )}
       {error && <span className="text-[10px] text-destructive">{error}</span>}
-      {command && (
-        <div className="flex flex-col gap-1">
-          <span className="text-[10px] text-muted-foreground">
-            Updated for this session. Run this in a terminal with <code>gh</code> installed to save it permanently:
-          </span>
-          <code className="w-full whitespace-pre-wrap break-all rounded-md bg-muted/40 px-2 py-1 text-[10px] text-foreground">
-            {command}
-          </code>
-          <button
-            type="button"
-            onClick={copyCommand}
-            className="self-end rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-          >
-            {copied ? "Copied!" : "Copy command"}
-          </button>
-        </div>
-      )}
       <div className="flex items-end justify-between gap-1.5 pt-0.5">
         <MatchCheckboxes
           requireFullMatch={requireFullMatch}
@@ -1785,16 +1755,18 @@ function EditViewControl({
           fullMatchTitle="When ticked, this View only matches / fires when the row has a full 13/13 Level Check match. Unticked: View fires on its pattern condition alone."
         />
         <div className="flex justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              onClose?.();
-            }}
-            className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-          >
-            {command ? "Done" : "Cancel"}
-          </button>
+          {!command && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                onClose?.();
+              }}
+              className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+            >
+              Cancel
+            </button>
+          )}
           {!command && (
             <button
               type="button"
@@ -1971,7 +1943,6 @@ function CreateViewControl({
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
   // Which Category/Pattern/Subpattern node (from the same tree as the
   // "Category / Pattern / Subpattern / View" picker above) the new View
   // is nested under. Defaults to patternKey — the node "Create View" was
@@ -2105,7 +2076,6 @@ function CreateViewControl({
     setError("");
     setCommand(null);
     setCreatedKey(null);
-    setCopied(false);
     setOptionsReady(false);
     setRequireFullMatch(useRowDefaults);
     setRequirePrevFullMatch(false);
@@ -2189,17 +2159,6 @@ function CreateViewControl({
       onCreated?.(finalKey);
     });
     setCreatedKey(finalKey);
-  }
-
-  async function copyCommand() {
-    if (!command) return;
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      // Command is still visible/selectable by hand if this fails.
-    }
   }
 
   if (!open) {
@@ -2400,23 +2359,6 @@ function CreateViewControl({
         className="w-full cursor-default bg-background border border-cyan-500/40 rounded-md px-2 py-1 text-[11px] font-mono text-muted-foreground placeholder:text-muted-foreground focus:outline-none disabled:opacity-50"
       />
       {error && <span className="text-[10px] text-destructive">{error}</span>}
-      {command && (
-        <div className="flex flex-col gap-1">
-          <span className="text-[10px] text-muted-foreground">
-            Added for this session (Run Backtest works now). Run this in a terminal with <code>gh</code> installed to save it permanently:
-          </span>
-          <code className="w-full whitespace-pre-wrap break-all rounded-md bg-muted/40 px-2 py-1 text-[10px] text-foreground">
-            {command}
-          </code>
-          <button
-            type="button"
-            onClick={copyCommand}
-            className="self-end rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-          >
-            {copied ? "Copied!" : "Copy command"}
-          </button>
-        </div>
-      )}
       <div className="flex items-end justify-between gap-1.5 pt-0.5">
         <MatchCheckboxes
           requireFullMatch={requireFullMatch}
@@ -2428,16 +2370,18 @@ function CreateViewControl({
           fullMatchTitle="When ticked, this View only matches / fires when the row has a full 13/13 Level Check match. Not editable."
         />
         <div className="flex justify-end gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setOpen(false);
-              if (createdKey) onCreated?.(createdKey);
-            }}
-            className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted/40 hover:text-foreground"
-          >
-            {command ? "Done" : "Cancel"}
-          </button>
+          {!command && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                if (createdKey) onCreated?.(createdKey);
+              }}
+              className="rounded-md px-2 py-1 text-[11px] text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+            >
+              Cancel
+            </button>
+          )}
           {!command && (
             <button
               type="button"

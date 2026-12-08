@@ -154,7 +154,6 @@ export default function ScreenerCreateViewControl({
   );
   const [error, setError] = useState("");
   const [command, setCommand] = useState("");
-  const [copied, setCopied] = useState(false);
   const [popoverPosition, setPopoverPosition] = useState<{
     left: number;
     top: number;
@@ -375,16 +374,6 @@ export default function ScreenerCreateViewControl({
     setError("");
   }
 
-  async function copyCommand() {
-    try {
-      await navigator.clipboard.writeText(command);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError("Clipboard access failed; select and copy the command above.");
-    }
-  }
-
   const controlClass =
     "min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] text-foreground";
   const disabled = !!command;
@@ -501,17 +490,6 @@ export default function ScreenerCreateViewControl({
           </div>
           <input className={`${controlClass} font-mono`} value={viewKey} readOnly title="Generated View key" />
           {error && <span className="text-[10px] text-destructive">{error}</span>}
-          {command && (
-            <div className="flex flex-col gap-1">
-              <span className="text-[10px] text-muted-foreground">
-                {editingView ? "Updated for this session." : "Added for this session (Run Backtest works now)."} Run this command to save it permanently:
-              </span>
-              <code className="break-all whitespace-pre-wrap rounded bg-muted/40 p-1 text-[9px]">{command}</code>
-              <button type="button" className="self-end rounded border border-border px-2 py-1 text-[10px]" onClick={copyCommand}>
-                {copied ? "Copied" : "Copy command"}
-              </button>
-            </div>
-          )}
           <div className="flex items-end justify-between">
             <div className="flex flex-col gap-1">
               <label className="flex items-center gap-1 text-[10px] text-muted-foreground">
@@ -541,9 +519,11 @@ export default function ScreenerCreateViewControl({
               </label>
             </div>
             <div className="flex gap-1">
-              <button type="button" className="rounded px-2 py-1 text-[10px] hover:bg-muted/40" onClick={() => setOpen(false)}>
-                {command ? "Done" : "Cancel"}
-              </button>
+              {!command && (
+                <button type="button" className="rounded px-2 py-1 text-[10px] hover:bg-muted/40" onClick={() => setOpen(false)}>
+                  Cancel
+                </button>
+              )}
               {!command && (
                 <button type="button" className="rounded bg-cyan-500/20 px-2 py-1 text-[10px] text-cyan-300" onClick={createView}>
                   {editingView ? "Save" : "Create View"}
