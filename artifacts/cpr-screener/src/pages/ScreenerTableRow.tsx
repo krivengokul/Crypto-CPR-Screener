@@ -1308,10 +1308,23 @@ function ScreenerTableRow({
   //   • nothing to show     -> undefined
   const hasSelectedView = !!viewName;
   const firstDefinedView = viewLadders.find((v) => v.ladder.hasConditions);
+  const selectedViewDef = activeSignal ? getView(activeSignal) : undefined;
   const primaryView = hasSelectedView
-    ? { name: viewName, direction: dir ?? undefined, defs: levelCheckConditions, key: activeSignal }
+    ? {
+        name: viewName,
+        direction: dir ?? undefined,
+        defs: levelCheckConditions,
+        prevDefs: selectedViewDef?.prevLevelCheckDefs,
+        key: activeSignal,
+      }
     : firstDefinedView
-    ? { name: firstDefinedView.label, direction: firstDefinedView.direction ?? undefined, defs: firstDefinedView.defs, key: firstDefinedView.id }
+    ? {
+        name: firstDefinedView.label,
+        direction: firstDefinedView.direction ?? undefined,
+        defs: firstDefinedView.defs,
+        prevDefs: getView(firstDefinedView.id)?.prevLevelCheckDefs,
+        key: firstDefinedView.id,
+      }
     : undefined;
   // Key stored with an attached chart link: always a concrete View this row
   // matches — never a category / pattern id (activeSignal can be one), which
@@ -1902,6 +1915,7 @@ function ScreenerTableRow({
           viewDirection={primaryView?.direction}
           showLevelCheck
           levelCheckConditions={primaryView?.defs}
+          prevLevelCheckConditions={primaryView?.prevDefs}
           innerLevelBadges={levelBadges}
           gapBadges={renderGapColumnBadges(r)}
           gapCompositeBadge={renderGapBadge(r)}

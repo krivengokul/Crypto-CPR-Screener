@@ -19,9 +19,9 @@
  * value is still numerically inside [low, high].
  *
  * Example output for a line whose condition is satisfied/not:
- *   S4 between P-S4 and P-S3 — Matching
- *   TC between P-TC and P-PH — Not Matching (TC above P-PH)
- *   PL between P-PL and P-BC — Not Matching (P-S1 between P-PL and P-BC)
+ *   S4 IN P-S4 & P-S3   (tick on the right)
+ *   TC IN P-TC & P-PH   (X on the right; detail may note above/below)
+ *   PL IN P-PL & P-BC   (X on the right; intruder detail if band broken)
  */
 
 import { memo } from "react";
@@ -115,7 +115,7 @@ export function compareSRLadders(
   prevCPR: CPRLevels,
   todayCPR: CPRLevels,
   conditions?: LevelCheckCondition[],
-  /** Optional display prefixes (P-13/13 check shows "P-R4 between PP-R2 and PP-R3"). Display text only. */
+  /** Optional display prefixes (P-13/13 check shows "P-R4 IN PP-R2 & PP-R3"). Display text only. */
   labelPrefixes?: LadderLabelPrefixes
 ): SRLevelCheck[] {
   if (!conditions || conditions.length === 0) return [];
@@ -163,12 +163,12 @@ export function compareSRLadders(
     let text: string;
 
     if (matching) {
-      basicText = `${subjectPrefix}${selfLabel} between ${bandPrefix}${lowLabel} and ${bandPrefix}${highLabel} — Matching`;
+      basicText = `${subjectPrefix}${selfLabel} IN ${bandPrefix}${lowLabel} & ${bandPrefix}${highLabel}`;
       text = basicText;
     } else if (!valueInBand) {
       direction = subjectVal > upper ? "above" : "below";
       const crossed = direction === "above" ? highLabel : lowLabel;
-      basicText = `${subjectPrefix}${selfLabel} between ${bandPrefix}${lowLabel} and ${bandPrefix}${highLabel} — Not Matching`;
+      basicText = `${subjectPrefix}${selfLabel} IN ${bandPrefix}${lowLabel} & ${bandPrefix}${highLabel}`;
       text = `${basicText} (${selfName} ${direction} ${bandPrefix}${crossed})`;
     } else {
       // subjectVal is inside [lower, upper], but another band-day line
@@ -180,7 +180,7 @@ export function compareSRLadders(
         .sort((a, b) => (bandCPR[b] as number) - (bandCPR[a] as number))
         .map((k) => `${bandPrefix}${levelLabel(k)}`)
         .join(", ");
-      basicText = `${subjectPrefix}${selfLabel} between ${bandPrefix}${lowLabel} and ${bandPrefix}${highLabel} — Not Matching`;
+      basicText = `${subjectPrefix}${selfLabel} IN ${bandPrefix}${lowLabel} & ${bandPrefix}${highLabel}`;
       text = `${basicText} (${intruderLabels} between ${bandPrefix}${lowLabel} and ${bandPrefix}${highLabel})`;
     }
 
@@ -298,18 +298,21 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
       </div>
       <div className="space-y-0.5 px-2">
         {visible.map((c) => (
-          <div key={c.key} className="flex items-start gap-1.5 text-[10px] font-mono leading-tight">
+          <div key={c.key} className="flex items-start justify-between gap-2 text-[10px] font-mono leading-tight">
+            <span
+              style={{ color: c.matching ? undefined : levelColor(c.key) }}
+              className={c.matching ? "text-muted-foreground min-w-0" : "min-w-0"}
+            >
+              {c.basicText}
+              {!c.matching && c.text !== c.basicText ? (
+                <span className="text-muted-foreground/80"> {c.text.slice(c.basicText.length)}</span>
+              ) : null}
+            </span>
             {c.matching ? (
               <CheckCircle2 className="w-3 h-3 text-emerald-400 shrink-0 mt-[1px]" />
             ) : (
               <XCircle className="w-3 h-3 text-red-400 shrink-0 mt-[1px]" />
             )}
-            <span
-              style={{ color: c.matching ? undefined : levelColor(c.key) }}
-              className={c.matching ? "text-muted-foreground" : ""}
-            >
-              {c.basicText}
-            </span>
           </div>
         ))}
         {visible.length === 0 && (
