@@ -1,5 +1,5 @@
-import { useState, useEffect, useMemo, memo, isValidElement, type ReactNode } from "react";
-import { Link2, Loader2 } from "lucide-react";
+import { useState, useEffect, useMemo, useRef, memo, isValidElement, type ReactNode } from "react";
+import { Link2 } from "lucide-react";
 import { getPC, type CPRLevels, type CPRResult } from "@/lib/cpr";
 import { fmt, openChartInNewTab } from "./ScreenerUtils";
 import { SRLadderDiffPanel, type LevelCheckCondition } from "./SRLadderDiff";
@@ -23,8 +23,8 @@ import {
  * or any other pattern makes it immediately visible across all patterns.
  *
  * Backed by Firestore (chartLinks.ts) — reads/writes are async, so this
- * tracks its own loading state rather than resolving the saved link
- * synchronously on first render.
+ * checks Firestore in the background so the attach action is available
+ * immediately, even when there is no saved link.
  */
 function ChartLinkControl({ viewKey, rowKey }: { viewKey: string; rowKey: string }) {
   const links = useChartLinks();
@@ -40,10 +40,8 @@ function ChartLinkControl({ viewKey, rowKey }: { viewKey: string; rowKey: string
   const [saved, setSaved] = useState<StoredChartLink | null>(() =>
     findChartLink(getAllChartLinks(), rowKey, viewKey),
   );
-  const [loading, setLoading] = useState(
-    () => !findChartLink(getAllChartLinks(), rowKey, viewKey),
-  );
   const [saving, setSaving] = useState(false);
+  const lookupVersion = useRef(0);
 
   // Stay in sync when cache updates (save from this control or elsewhere).
   useEffect(() => {
@@ -52,27 +50,23 @@ function ChartLinkControl({ viewKey, rowKey }: { viewKey: string; rowKey: string
 
   useEffect(() => {
     let cancelled = false;
+    const version = ++lookupVersion.current;
     const cached = findChartLink(getAllChartLinks(), rowKey, viewKey);
     if (cached) {
       setSaved(cached);
-      setLoading(false);
-    } else {
-      // Only show the spinner when we have nothing local to show yet.
-      setLoading(true);
     }
-    // Background Firestore refresh — does not block the Attach / Chart UI.
+    // Keep the attach action available while Firestore resolves.
     getChartLink(viewKey, rowKey)
       .then((link) => {
-        if (cancelled) return;
+        if (cancelled || version !== lookupVersion.current) return;
         // Ensure symbol-cell camera (useChartLinks) sees the same link under rowKey.
         if (link?.url && rowKey) {
           saveToLocalCache(rowKey, link);
         }
         setSaved(link);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!cancelled) setLoading(false);
+        // If the user opened the form before this lookup finished, seed the
+        // field unless they have already started entering a URL.
+        if (link?.url) setUrl((currentUrl) => currentUrl || link.url);
       });
     return () => {
       cancelled = true;
@@ -91,6 +85,7 @@ function ChartLinkControl({ viewKey, rowKey }: { viewKey: string; rowKey: string
       setError("Paste a TradingView snapshot link first.");
       return;
     }
+    lookupVersion.current += 1;
     setSaving(true);
     setError("");
     const ok = await setChartLink(viewKey, rowKey, trimmed);
@@ -111,21 +106,12 @@ function ChartLinkControl({ viewKey, rowKey }: { viewKey: string; rowKey: string
   }
 
   async function clear() {
+    lookupVersion.current += 1;
     setSaving(true);
     await removeChartLink(viewKey, rowKey);
     setSaving(false);
     setSaved(null);
     setOpen(false);
-  }
-
-  // Only when nothing is cached yet and Firestore is still resolving.
-  if (loading && !saved) {
-    return (
-      <div className="inline-flex w-fit items-center gap-1 rounded-md border border-border px-2 py-1 text-[11px] text-muted-foreground">
-        <Loader2 className="w-3 h-3 animate-spin" />
-        Chart link
-      </div>
-    );
   }
 
   if (!open) {
