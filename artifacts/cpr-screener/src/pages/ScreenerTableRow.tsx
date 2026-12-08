@@ -1277,6 +1277,7 @@ function ScreenerTableRow({
   const viewLadders = matchingSignals.map((v) => {
     const viewDef = getView(v.id);
     const defs = viewDef?.levelCheckDefs;
+    const prevDefs = viewDef?.prevLevelCheckDefs;
     return {
       id: v.id,
       label: v.label,
@@ -1285,9 +1286,16 @@ function ScreenerTableRow({
       direction: v.direction || viewDef?.direction,
       defs,
       ladder: getLadderMatchSummary(r.prevCPR, r.todayCPR, defs),
+      prevLadder:
+        r.ppCPR && prevDefs?.length
+          ? getLadderMatchSummary(r.ppCPR, r.prevCPR, prevDefs)
+          : null,
+      requireFullMatch: viewDef?.requireFullMatch === true,
+      requirePrevFullMatch: viewDef?.requirePrevFullMatch === true,
     };
   });
   const anyLadderDefined = viewLadders.some((v) => v.ladder.hasConditions);
+  const anyPrevLadderDefined = viewLadders.some((v) => v.prevLadder?.hasConditions);
   const rowStatusBadge = renderRowStatusBadge(r, matchingSignals, activeSignal);
   // Inputs: `viewName` / `levelCheckConditions` are the View SELECTED in the
   // Screener (from Screener.tsx); `viewLadders` are the Views THIS ROW matches.
@@ -1508,9 +1516,8 @@ function ScreenerTableRow({
             </div>
           )}
         </td>
-        {/* Ladder Check — right after VIEW, before PIVOT SIZE. One line per
-            View in the VIEW column (same order), each graded with that
-            View's own levelCheckDefs:
+        {/* Ladder Check — right after VIEW, before PIVOT SIZE. Each View in
+            the VIEW column gets its current-day and, when defined, previous-day match:
             • View has levelCheckDefs                   -> "n/13" (green/amber/red)
             • View has none, and a View is active in the
               Screener (hasSelectedView)                -> "LevelCheck UnDefined"
@@ -1518,25 +1525,30 @@ function ScreenerTableRow({
             Row matches no View                         -> blank cell */}
         <td className="px-3 py-3">
           <div className="flex flex-col items-start gap-0">
-            {(rowStatusBadge || (viewLadders.length > 0 && (anyLadderDefined || hasSelectedView))) && (
+            {(rowStatusBadge || (viewLadders.length > 0 && (anyLadderDefined || anyPrevLadderDefined || hasSelectedView))) && (
               <div className="flex flex-col gap-0">
               {rowStatusBadge ? (
                 <div className="flex items-center">{rowStatusBadge}</div>
               ) : null}
-              {viewLadders.length > 0 && (anyLadderDefined || hasSelectedView) ? (
-              viewLadders.map(({ id, label, ladder, direction }) => {
+              {viewLadders.length > 0 && (anyLadderDefined || anyPrevLadderDefined || hasSelectedView) ? (
+              viewLadders.map(({
+                id,
+                label,
+                ladder,
+                direction,
+                prevLadder,
+                requireFullMatch,
+                requirePrevFullMatch,
+              }) => {
                 // Tick after n/13 only when this View has "13/13 MATCH" ON
                 // and the row is a full match. Full match without the flag
                 // stays green "13/13" with no tick; Down Views use bright pink.
-                const viewDef = getView(id);
-                const requireFull = viewDef?.requireFullMatch === true;
-                const isDownView =
-                  direction === "Down" || viewDef?.direction === "Down";
+                const isDownView = direction === "Down";
                 const fullMatchClass = isDownView
                   ? "text-[#ff6bb5]"
                   : "text-green-400";
                 return (
-                <div key={id} className="flex min-h-0 items-start whitespace-nowrap leading-none">
+                <div key={id} className="flex min-h-0 flex-col items-start whitespace-nowrap leading-none">
                   {!ladder.hasConditions ? (
                     hasSelectedView ? (
                       <span className="text-xs text-muted-foreground" title={label}>
@@ -1552,14 +1564,33 @@ function ScreenerTableRow({
                       }`}
                       title={
                         ladder.fullMatch
-                          ? requireFull
+                          ? requireFullMatch
                             ? `${label}: all ${ladder.total} levels matched (13/13 MATCH ON)`
                             : `${label}: all ${ladder.total} levels matched`
                           : `${label} — broke through: ${ladder.mismatchLabels.join(", ")}`
                       }
                     >
                       {ladder.matchingCount}/{ladder.total}
-                      {ladder.fullMatch && requireFull ? (
+                      {ladder.fullMatch && requireFullMatch ? (
+                        <CheckCircle2 className={`w-3.5 h-3.5 ${fullMatchClass}`} />
+                      ) : null}
+                    </span>
+                  )}
+                  {prevLadder?.hasConditions && (
+                    <span
+                      className={`inline-flex items-center gap-1 text-xs font-mono font-medium ${
+                        prevLadder.fullMatch ? fullMatchClass : "text-orange-400"
+                      }`}
+                      title={
+                        prevLadder.fullMatch
+                          ? requirePrevFullMatch
+                            ? `${label}: all ${prevLadder.total} Prev vs Prev-Prev levels matched (P-13/13 MATCH ON)`
+                            : `${label}: all ${prevLadder.total} Prev vs Prev-Prev levels matched`
+                          : `${label} — Prev vs Prev-Prev broke through: ${prevLadder.mismatchLabels.join(", ")}`
+                      }
+                    >
+                      P-{prevLadder.matchingCount}/{prevLadder.total}
+                      {prevLadder.fullMatch && requirePrevFullMatch ? (
                         <CheckCircle2 className={`w-3.5 h-3.5 ${fullMatchClass}`} />
                       ) : null}
                     </span>
