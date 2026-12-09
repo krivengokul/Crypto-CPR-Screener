@@ -1504,6 +1504,21 @@ export function setBacktestSymbolOverride(symbol: string | null): void {
   symbolOverride = s ? s : null;
 }
 
+function singleSymbolCandidates(wanted: string): string[] {
+  const w = wanted.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!w) return [];
+  const out: string[] = [];
+  const push = (s: string) => {
+    if (s && !out.includes(s)) out.push(s);
+  };
+  push(w);
+  if (!w.endsWith("USDT") && !w.endsWith("USD") && !w.endsWith("INR")) {
+    push(w + "USDT");
+  }
+  if (w.endsWith("USDT") && w.length > 4) push(w.slice(0, -4));
+  return out;
+}
+
 export async function getSymbolUniverse(
   source: BacktestSource,
   entryDateISO: string,
@@ -1515,21 +1530,41 @@ export async function getSymbolUniverse(
   }
   ensureHistoryCoverage(entryDateISO);
   const wanted = symbolOverride;
-  const candidates = await getCurrentSymbolCandidatesCached(source);
-  const norm = (x: string) => x.toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const w = norm(wanted);
-  const match =
-    candidates.find((c) => norm(c) === w) ??
-    candidates.find((c) => norm(c) === w + "USDT") ??
-    candidates.find((c) => norm(c) === w + "USD") ??
-    candidates.find((c) => norm(c) === w + "INR");
-  if (!match) throw new Error('Symbol "' + wanted + '" was not found on ' + source + ".");
-  onProgress?.(0, 1, match);
-  const history = await getHistory(match, source);
-  if (!history?.has(entryDateISO)) {
-    throw new Error("No candle data for " + match + " on " + entryDateISO + " (" + source + ").");
+  const candidates = singleSymbolCandidates(wanted);
+  if (!candidates.length) {
+    throw new Error('Symbol "' + wanted + '" is empty after normalization.');
   }
-  return [match];
+
+  onProgress?.(0, 1, "resolve " + wanted + "…");
+  let match: string | null = null;
+  let lastErr: string | null = null;
+  for (const candidate of candidates) {
+    onProgress?.(0, 1, "history " + candidate + "…");
+    const history = await getHistory(candidate, source);
+    if (!history) {
+      lastErr = "No history for " + candidate + " on " + source + ".";
+      continue;
+    }
+    if (!history.has(entryDateISO)) {
+      lastErr =
+        "No candle data for " + candidate + " on " + entryDateISO + " (" + source + ").";
+      match = match ?? candidate;
+      continue;
+    }
+    onProgress?.(1, 1, candidate);
+    return [candidate];
+  }
+
+  if (match) {
+    throw new Error(
+      lastErr ||
+        "No candle data for " + match + " on " + entryDateISO + " (" + source + ").",
+    );
+  }
+  throw new Error(
+    lastErr ||
+      'Symbol "' + wanted + '" was not found on ' + source + " (tried " + candidates.join(", ") + ").",
+  );
 }
 
 async function getFullSymbolUniverse(
@@ -2537,11 +2572,18 @@ export async function runBacktest(
   // Single source of truth — see getSymbolUniverse above. No per-call
   // duplication of the fetch/filter/sort logic. onProgress is forwarded so
   // the initial universe prefetch reports progress instead of going silent.
+  const isSingleSymbolOverride = symbolOverride !== null;
   const symbols: string[] = await getSymbolUniverse(source, entryDateISO, onProgress);
 
   // Warm the daily-candle cache once; previous 15-minute checks are separately
   // date-scoped and cached by the 15-minute helper.
-  await prefetchHistories(symbols, source, onProgress);
+  // The explicit single-symbol path already fetched its history while resolving
+  // the symbol; keep full-universe runs on the normal prefetch path.
+  if (isSingleSymbolOverride && symbols.length === 1) {
+    onProgress?.(0, 1, "scan " + symbols[0] + "…");
+  } else {
+    await prefetchHistories(symbols, source, onProgress);
+  }
 
   const rows: BacktestRow[] = [];
   // Full-universe 15m only when the View has a candleCheck; otherwise flags
@@ -2643,15 +2685,20 @@ export async function runCategoryScan(
 ): Promise<CategoryScanRow[]> {
   // Single source of truth — see getSymbolUniverse above. No per-call
   // duplication of the fetch/filter/sort logic.
+  const isSingleSymbolOverride = symbolOverride !== null;
   onProgress?.(0, 1, "loading universe…");
   const symbols: string[] = await getSymbolUniverse(source, entryDateISO, onProgress);
-  onProgress?.(0, Math.max(symbols.length, 1), "prefetch…");
 
   const rows: CategoryScanRow[] = [];
   const isPassR4S4 =
     categoryKey === PASS_R4_CATEGORY_KEY || categoryKey === PASS_S4_CATEGORY_KEY;
-  // PASS scans only need a few closed daily candles; keep prefetch concurrency high.
-  await prefetchHistories(symbols, source, onProgress, isPassR4S4 ? 50 : undefined);
+  if (isSingleSymbolOverride && symbols.length === 1) {
+    onProgress?.(0, 1, "scan " + symbols[0] + "…");
+  } else {
+    onProgress?.(0, Math.max(symbols.length, 1), "prefetch…");
+    // PASS scans only need a few closed daily candles; keep prefetch concurrency high.
+    await prefetchHistories(symbols, source, onProgress, isPassR4S4 ? 50 : undefined);
+  }
 
   // P-* / CPRBO need small batches (15m). PASS-R4/S4 are daily-only — use larger batches.
   const batchSize = P_FILTER_CATEGORY_KEYS.has(categoryKey) || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY].includes(categoryKey)
