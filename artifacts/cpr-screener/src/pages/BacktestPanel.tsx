@@ -2572,6 +2572,8 @@ const COLLAPSIBLE_PATTERN_KEYS: ReadonlySet<string> = new Set([
   "overlapLower",
 ]);
 
+const RUN_STOPPED_MESSAGE = "__backtest_run_stopped__";
+
 export default function BacktestPanel() {
   const [selectedKey, setSelectedKey] = useState<string>(ALL_VIEWS_KEY);
   // Default Entry Date = today (UTC).
@@ -2579,6 +2581,9 @@ export default function BacktestPanel() {
   // Backtest is Binance-only (Delta / CoinDCX support removed).
   const source: BacktestSource = "binance";
   const [status, setStatus] = useState<"idle" | "running" | "done" | "error">("idle");
+  // Incremented on every run and on Stop; a running scan whose id no longer
+  // matches throws from its next progress callback and quietly unwinds.
+  const runIdRef = useRef(0);
   // Symbol-click → ADK S/R ladder, same behaviour as the Screener table.
   const [expandedSymbols, setExpandedSymbols] = useState<Set<string>>(new Set());
   function toggleExpand(key: string) {
@@ -2862,6 +2867,12 @@ export default function BacktestPanel() {
     });
   }
 
+  function stopRun() {
+    runIdRef.current++;
+    setStatus("idle");
+    setWarning("Scan stopped.");
+  }
+
   function selectAndClose(key: string, expandCat?: string) {
     setSelectedKey(key);
     if (expandCat) setExpandedCats(new Set([expandCat]));
@@ -2898,6 +2909,10 @@ export default function BacktestPanel() {
       today: todayCPRSizeFilter || undefined,
     };
 
+    const myRun = ++runIdRef.current;
+    const guardRun = () => {
+      if (runIdRef.current !== myRun) throw new Error(RUN_STOPPED_MESSAGE);
+    };
     setStatus("running");
     setError("");
     setWarning("");
@@ -2926,7 +2941,7 @@ export default function BacktestPanel() {
             entryDate,
             source,
             categoryPassFn,
-            (done, total, symbol) => setProgress({ done, total, symbol }),
+            (done, total, symbol) => { guardRun(); setProgress({ done, total, symbol }); },
             cprSizeFilter,
           );
           const withDate = result.map((r) => ({ ...r, entryDate }));
@@ -2947,7 +2962,7 @@ export default function BacktestPanel() {
               d,
               source,
               categoryPassFn,
-              (done, total, symbol) => setProgress({ done, total, symbol }),
+              (done, total, symbol) => { guardRun(); setProgress({ done, total, symbol }); },
               cprSizeFilter,
             );
             const withDate = dayResult.map((r) => ({ ...r, entryDate: d }));
@@ -2973,7 +2988,7 @@ export default function BacktestPanel() {
             source,
             passesPattern,
             matchesPatternFlag,
-            (done, total, symbol) => setProgress({ done, total, symbol }),
+            (done, total, symbol) => { guardRun(); setProgress({ done, total, symbol }); },
             cprSizeFilter,
           );
           setRows(await addApplicableViewOutcomes(result, viewMatchScopeKey));
@@ -2990,7 +3005,7 @@ export default function BacktestPanel() {
               source,
               passesPattern,
               matchesPatternFlag,
-              (done, total, symbol) => setProgress({ done, total, symbol }),
+              (done, total, symbol) => { guardRun(); setProgress({ done, total, symbol }); },
               cprSizeFilter,
             );
             allRows.push(...(await addApplicableViewOutcomes(dayResult, viewMatchScopeKey)));
@@ -3003,9 +3018,9 @@ export default function BacktestPanel() {
           entryDate,
           source,
           passesPatternNoLadder,
-          (done, total, symbol) => setProgress({ done, total, symbol }),
+          (done, total, symbol) => { guardRun(); setProgress({ done, total, symbol }); },
           // Stream matched rows into the table as each batch resolves.
-          (streamed) => setRows((prev) => [...prev, ...streamed]),
+          (streamed) => { if (runIdRef.current === myRun) setRows((prev) => [...prev, ...streamed]); },
           (message) => setWarning(message),
           cprSizeFilter,
         );
@@ -3021,9 +3036,9 @@ export default function BacktestPanel() {
             d,
             source,
             passesPatternNoLadder,
-            (done, total, symbol) => setProgress({ done, total, symbol }),
+            (done, total, symbol) => { guardRun(); setProgress({ done, total, symbol }); },
             // Stream matched rows into the table as each batch resolves.
-            (streamed) => setRows((prev) => [...prev, ...streamed]),
+            (streamed) => { if (runIdRef.current === myRun) setRows((prev) => [...prev, ...streamed]); },
             () =>
               setWarning(
                 (current) =>
@@ -3036,12 +3051,18 @@ export default function BacktestPanel() {
         }
         setRows(allRows);
       }
+      if (runIdRef.current !== myRun) return;
       setStatus("done");
     } catch (e) {
+      if (runIdRef.current !== myRun || (e instanceof Error && e.message === RUN_STOPPED_MESSAGE)) {
+        // Stopped by the user (or superseded) — status was already reset by stopRun().
+        return;
+      }
       setError(e instanceof Error ? e.message : "Unknown error");
       setStatus("error");
     } finally {
-      setBacktestSymbolOverride(null);
+      // A stopped run must not clear the override of a newer run.
+      if (runIdRef.current === myRun) setBacktestSymbolOverride(null);
     }
   };
 
@@ -3811,12 +3832,12 @@ export default function BacktestPanel() {
           </>
         )}
         <button
-          onClick={run}
-          disabled={status === "running"}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold text-white shadow-md shadow-cyan-900/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed bg-gradient-to-b from-teal-300 via-cyan-500 to-cyan-700 border border-cyan-400/50 hover:from-teal-200 hover:via-cyan-400 hover:to-cyan-600"
+          onClick={status === "running" ? stopRun : run}
+          title={status === "running" ? "Click to stop the scan" : undefined}
+          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold text-white shadow-md shadow-cyan-900/50 transition-all bg-gradient-to-b from-teal-300 via-cyan-500 to-cyan-700 border border-cyan-400/50 hover:from-teal-200 hover:via-cyan-400 hover:to-cyan-600"
         >
           <RefreshCw className={`w-4 h-4 ${status === "running" ? "animate-spin" : ""}`} />
-          {status === "running" ? "Running…" : "Run Backtest"}
+          {status === "running" ? "Stop" : "Run Backtest"}
         </button>
       </div>
 
