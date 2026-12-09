@@ -43,6 +43,7 @@
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from "firebase/firestore";
 import { getDb, ensureSignedIn, getChartOwnerId } from "@/lib/firebase";
 import { VIEWS, getView } from "@/lib/views";
+import { renameChartLinkViewKeys } from "@/lib/chartLinks";
 import {
   getAllChartLinkRecords,
   getLocalCache,
@@ -582,9 +583,12 @@ if (typeof window !== "undefined") {
     cprAttachChartLinksToView?: typeof attachChartLinksToView;
     cprSuggestViewsForChartLinks?: typeof suggestViewsForChartLinks;
     cprAttachSuggestedChartLinks?: typeof attachSuggestedChartLinks;
+    cprRenameChartLinkView?: typeof renameChartLinkViewKeys;
   };
   w.cprSyncLocalChartLinks = syncLocalChartLinksToFirestore;
   w.cprAttachChartLinksToView = attachChartLinksToView;
   w.cprSuggestViewsForChartLinks = suggestViewsForChartLinks;
   w.cprAttachSuggestedChartLinks = attachSuggestedChartLinks;
+  // cprRenameChartLinkView(oldKey, newKey): repoint saved chart links (Firestore + local) after a View is re-keyed/moved.
+  w.cprRenameChartLinkView = renameChartLinkViewKeys;
 }
