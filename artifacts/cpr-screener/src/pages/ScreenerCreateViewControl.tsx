@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Zap } from "lucide-react";
 import { setPendingWorkflowCommand } from "@/lib/pendingWorkflowCommand";
@@ -26,6 +26,7 @@ import {
   splitCandleCheck,
   joinCandleCheck,
   VIEWS,
+  passesView,
 } from "@/lib/views";
 import type { CPRResult } from "@/lib/cpr";
 import {
@@ -76,8 +77,33 @@ export default function ScreenerCreateViewControl({
   // Pattern column) when it is a registered pattern node — attach to that, like
   // the Backtest panel does, instead of the broad category ("levelsabove").
   const rowPatternCode = getCombinedPatternCode(row).combined;
-  const rowPatternKey =
-    rowPatternCode && getView(rowPatternCode)?.kind === "pattern" ? rowPatternCode : "";
+  // When the combined code isn't a registered node (e.g. Touch rows: OUT-…/OVA-…/INCPR-…
+  // patterns), use the deepest registered pattern under the row's category that the row passes.
+  const rowPatternKey = useMemo(() => {
+    if (rowPatternCode && getView(rowPatternCode)?.kind === "pattern") return rowPatternCode;
+    if (matchingPattern || !categoryKey) return "";
+    const depthUnder = (key: string): number => {
+      let depth = 0;
+      let cur = getView(key);
+      while (cur?.parentKey && depth < 12) {
+        depth += 1;
+        if (cur.parentKey === categoryKey) return depth;
+        cur = getView(cur.parentKey);
+      }
+      return -1;
+    };
+    let best = "";
+    let bestDepth = 0;
+    for (const v of VIEWS) {
+      if (v.kind !== "pattern") continue;
+      const d = depthUnder(v.key);
+      if (d <= bestDepth || !passesView(row, v.key)) continue;
+      best = v.key;
+      bestDepth = d;
+    }
+    return best;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowPatternCode, categoryKey, row, !!matchingPattern]);
   const patternKey =
     matchingPattern?.id ?? (rowPatternKey || categoryKey || fallbackKey);
   const patternLabel =
