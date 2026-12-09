@@ -248,6 +248,12 @@ function getCachedLadderMatchSummary(
 /** Special picker key: no category/pattern filter — full universe (or symbol search). */
 const ALL_VIEWS_KEY = "__all__";
 
+/** Shorten touch-category names in composed View codes without changing matching keys. */
+function patternSegmentForViewCode(key: string): string {
+  return String(key || "").replace(/-Unclassified\b/g, "");
+}
+
+
 function passesPatternNoLadder(r: CPRResult, pattern: string): boolean {
   const v = getView(pattern);
   if (!v) return false;
@@ -985,7 +991,7 @@ function CopyViewControl({
       entry,
       trimmedCandleCheck || undefined,
       joinedSize || undefined,
-      attachKey,
+      patternSegmentForViewCode(attachKey) || undefined,
       trimmedGapBadge || undefined,
       target,
     ].filter(Boolean).join("-");
@@ -1436,7 +1442,7 @@ function EditViewControl({
       entry,
       trimmedCandleCheck || undefined,
       joinedSize || undefined,
-      attachKey,
+      patternSegmentForViewCode(attachKey) || undefined,
       trimmedGapBadge || undefined,
       target,
     ].filter(Boolean).join("-");
@@ -2027,7 +2033,7 @@ function CreateViewControl({
       entry,
       trimmedCandleCheck || undefined,
       joinedSize || undefined,
-      effectivePattern.key,
+      patternSegmentForViewCode(effectivePattern.key) || undefined,
       trimmedGapBadge || undefined,
       target,
     ]
