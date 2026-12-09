@@ -8,4 +8,7 @@ import "@/lib/legendLinkDebug";
 // Registers window.cprSyncLocalChartLinks and window.cprAttachChartLinksToView (dry-run by default; see lib/chartLinkMaintenance.ts)
 import "@/lib/chartLinkMaintenance";
 
+// Registers window.cprExplainView(symbol, view) — per-condition match report for a Screener row (lib/explainViewMatch.ts)
+import "@/lib/explainViewMatch";
+
 createRoot(document.getElementById("root")!).render(<App />);

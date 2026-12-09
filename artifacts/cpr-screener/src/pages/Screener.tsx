@@ -892,6 +892,11 @@ export default function Screener({
     [activeSignal, hasInsideR1S1, hasConsolidateA, hasConsolidateB, hasMomentumA, hasMomentumB, hasPPConsolidateA, hasPPConsolidateB, hasPPMomentumA, hasPPMomentumB, hasPPVolatileR1S1, hasPPVolA, hasPPVolB],
   );
 
+  // Expose the loaded rows to the console diagnostic window.cprExplainView (lib/explainViewMatch.ts).
+  useEffect(() => {
+    (window as unknown as { __cprRows?: unknown }).__cprRows = allResults;
+  }, [allResults]);
+
   // Entry-cross toast → Legend Card 2
   useEffect(() => {
     if (!focusSymbol) return;
