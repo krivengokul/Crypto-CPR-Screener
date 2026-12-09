@@ -35,6 +35,7 @@ import {
   type CPRResultWithSource,
 } from "./ScreenerUtils";
 import { getRowCategory } from "@/lib/rowCategory";
+import { getCombinedPatternCode } from "./ScreenerTableRow";
 
 const UP_TARGETS = ["PH", "R1", "R2", "R3", "R4", "PR4"];
 const DOWN_TARGETS = ["PL", "S1", "S2", "S3", "S4", "PS4"];
@@ -71,14 +72,23 @@ export default function ScreenerCreateViewControl({
   const fallbackKey = fallbackPatternKey && getView(fallbackPatternKey)
     ? fallbackPatternKey
     : "";
-  const patternKey = matchingPattern?.id ?? (categoryKey || fallbackKey);
+  // The row's own combined pattern code (e.g. "A-A-AA-AA-U4L4", shown in the
+  // Pattern column) when it is a registered pattern node — attach to that, like
+  // the Backtest panel does, instead of the broad category ("levelsabove").
+  const rowPatternCode = getCombinedPatternCode(row).combined;
+  const rowPatternKey =
+    rowPatternCode && getView(rowPatternCode)?.kind === "pattern" ? rowPatternCode : "";
+  const patternKey =
+    matchingPattern?.id ?? (rowPatternKey || categoryKey || fallbackKey);
   const patternLabel =
     matchingPattern?.label ??
+    (rowPatternKey ? getView(rowPatternKey)?.label : undefined) ??
     (getView(categoryKey)?.label ||
       getView(fallbackKey)?.label ||
       categoryKey ||
       "Unclassified setup");
-  const genericSetup = !matchingPattern && getView(patternKey)?.kind === "category";
+  const genericSetup =
+    !matchingPattern && !rowPatternKey && getView(patternKey)?.kind === "category";
   const existingView = existingViewKey ? getView(existingViewKey) : undefined;
   const [editingView] = useState(() =>
     existingView?.kind === "view" ? existingView : undefined,
