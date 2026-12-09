@@ -109,6 +109,7 @@ import {
   stripDisambiguationSuffixes,
 } from "./views/gapBadges.ts";
 import {
+  patternSegmentForViewCode,
   resolveCreateViewKey,
   resolveEditViewKey,
   areLevelCheckDefsEqual,
@@ -2145,6 +2146,14 @@ test("areLevelCheckDefsEqual compares Level Check condition sets correctly", () 
   // Different band keys
   const condDiffBand: LevelCheckCondition = { key: "r1", subject: "today", bandKeys: ["r2", "r3"] };
   assert.equal(areLevelCheckDefsEqual([cond1], [condDiffBand]), false);
+});
+
+test("patternSegmentForViewCode omits internal Unclassified markers from composed codes", () => {
+  assert.equal(
+    patternSegmentForViewCode("OVA-Unclassified-C-C-OB-OA-CU4L3"),
+    "OVA-C-C-OB-OA-CU4L3",
+  );
+  assert.equal(patternSegmentForViewCode("A-A-AA-AA"), "A-A-AA-AA");
 });
 
 test("resolveCreateViewKey allows same code with different levelCheckDefs via -LC suffix", () => {

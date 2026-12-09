@@ -71,6 +71,7 @@ import {
   joinCPRSize,
   splitCPRSize,
   normalizeCPRSizeKey,
+  patternSegmentForViewCode,
   parseComposedViewKey,
   ENTRY_OPTIONS,
   STOPLOSS_OPTIONS,
@@ -247,12 +248,6 @@ function getCachedLadderMatchSummary(
  */
 /** Special picker key: no category/pattern filter — full universe (or symbol search). */
 const ALL_VIEWS_KEY = "__all__";
-
-/** Shorten touch-category names in composed View codes without changing matching keys. */
-function patternSegmentForViewCode(key: string): string {
-  return String(key || "").replace(/-Unclassified\b/g, "");
-}
-
 
 function passesPatternNoLadder(r: CPRResult, pattern: string): boolean {
   const v = getView(pattern);

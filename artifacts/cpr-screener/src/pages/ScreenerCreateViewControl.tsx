@@ -23,6 +23,7 @@ import {
   joinCPRSize,
   normalizeCPRSizeKey,
   parseComposedViewKey,
+  patternSegmentForViewCode,
   splitCandleCheck,
   joinCandleCheck,
   VIEWS,
@@ -211,7 +212,7 @@ export default function ScreenerCreateViewControl({
     entry,
     candleCheck || undefined,
     joinedSize || undefined,
-    (editingView ? attachKey : patternKey) || undefined,
+    patternSegmentForViewCode(editingView ? attachKey : patternKey) || undefined,
     gapBadge || undefined,
     target,
   ]

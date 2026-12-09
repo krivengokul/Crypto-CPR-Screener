@@ -2,6 +2,14 @@ import { VIEWS } from "./registry.ts";
 import { stripDisambiguationSuffixes } from "./gapBadges.ts";
 import type { LevelCheckCondition } from "./types.ts";
 
+/**
+ * Remove the internal touch-category marker when composing a visible View code.
+ * The original key remains unchanged for tree placement and pattern matching.
+ */
+export function patternSegmentForViewCode(key: string): string {
+  return String(key || "").replace(/-Unclassified\b/g, "");
+}
+
 /** Normalize 13/13 MATCH flag (missing/undefined = off). */
 export function isRequireFullMatchOn(v?: boolean): boolean {
   return v === true;
