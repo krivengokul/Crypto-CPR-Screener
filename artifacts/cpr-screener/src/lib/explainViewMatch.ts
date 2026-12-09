@@ -10,7 +10,7 @@
  */
 import { VIEWS, computeGapBadge, matchesGapBadge, matchesCandleCheck, candleCheckFromRow, passesView, parseComposedViewKey } from "@/lib/views";
 import { matchesCPRSize } from "@/lib/views/cprSizes";
-import { levelCheckFullyMatches, prevLevelCheckFullyMatches } from "@/lib/backtest";
+import { levelCheckFullyMatches, prevLevelCheckFullyMatches, deriveLevelCheckDefs, LEVEL_CHECK_KEYS } from "@/lib/backtest";
 import type { CPRResult } from "@/lib/cpr";
 
 type Row = CPRResult & { symbol: string };
@@ -45,6 +45,29 @@ export function explainViewMatch(symbol: string, viewQuery?: string) {
       ["P-13/13 ladder", v.requirePrevFullMatch ? prevLevelCheckFullyMatches(row, v.prevLevelCheckDefs) : true, v.requirePrevFullMatch ? `required (ppCPR ${row.ppCPR ? "present" : "MISSING"})` : "not required"],
       ["view condition()", v.condition ? !!v.condition(row) : false, ""],
     ];
+    // Which individual 13/13 lines fail, and does today's derived signature differ from the saved one?
+    const failing: string[] = [];
+    if (v.levelCheckDefs?.length) {
+      const today = row.todayCPR as unknown as Record<string, number>;
+      const prev = row.prevCPR as unknown as Record<string, number>;
+      for (const c of v.levelCheckDefs) {
+        const subj = (c.subject === "today" ? today : prev)[c.key];
+        const band = c.subject === "today" ? prev : today;
+        const lo = Math.min(band[c.bandKeys[0]], band[c.bandKeys[1]]);
+        const hi = Math.max(band[c.bandKeys[0]], band[c.bandKeys[1]]);
+        const inside = subj >= lo && subj <= hi;
+        const broken = LEVEL_CHECK_KEYS.filter(
+          (k) => !(c.bandKeys as string[]).includes(k) && Number.isFinite(band[k]) && band[k] > lo && band[k] < hi,
+        );
+        if (!inside || broken.length) {
+          failing.push(`${c.subject}.${c.key} in ${c.bandKeys.join("/")} [${lo}..${hi}] value ${subj}` + (!inside ? " OUTSIDE" : "") + (broken.length ? ` band broken by ${broken.join(",")}` : ""));
+        }
+      }
+      const fresh = deriveLevelCheckDefs(row);
+      const same = JSON.stringify(fresh) === JSON.stringify(v.levelCheckDefs);
+      failing.push(same ? "(saved 13/13 signature equals today's derived signature)" : "(saved 13/13 signature DIFFERS from today's derived signature)");
+    }
+    checks.push(["13/13 failing lines", failing.length === 0, failing.join(" || ")]);
     console.log(`[cprExplainView] ${row.symbol} vs ${v.label} (${v.key})`);
     console.table(checks.map(([check, pass, note]) => ({ check, pass, note })));
     return { view: v.key, checks };

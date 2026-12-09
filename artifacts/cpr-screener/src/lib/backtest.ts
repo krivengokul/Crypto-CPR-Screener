@@ -133,7 +133,7 @@ export interface LevelCheckCondition {
  * whichever side of the ladder actually broke out in the reconstructed
  * CPRResult, so it self-adapts to bullish and bearish Views alike.
  */
-const LEVEL_CHECK_KEYS: LevelCheckKey[] = [
+export const LEVEL_CHECK_KEYS: LevelCheckKey[] = [
   "r4", "r3", "r2", "prevHigh", "r1", "tc", "pivot", "bc",
   "prevLow", "s1", "s2", "s3", "s4",
 ];
