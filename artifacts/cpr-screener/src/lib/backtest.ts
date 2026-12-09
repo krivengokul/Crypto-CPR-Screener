@@ -1,3 +1,4 @@
+import { sameLevel, inBandTolerant, strictlyBetweenTolerant } from "@/lib/levelEquality";
 import { OHLC, CPRResult, analyzeCPR, isExpandedPatternPair, OUTER_PATTERN_KEYS, pickOuterLevelPattern } from "./cpr";
 import { fetchTopUSDTSymbols, fetchDailyKlines, isLiveDailyCandle } from "./binance";
 import {
@@ -143,11 +144,6 @@ interface RungEntry {
   value: number;
 }
 
-const LEVEL_EQUALITY_TOLERANCE = 0.00001;
-
-function sameLevel(a: number, b: number): boolean {
-  return Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) * LEVEL_EQUALITY_TOLERANCE;
-}
 
 /** Closest value meaningfully greater than `target`, or null if none. */
 function closestGreater(entries: RungEntry[], target: number): RungEntry | null {
@@ -273,7 +269,7 @@ export function levelCheckFullyMatches(r: CPRResult, conditions: LevelCheckCondi
     const bandB = bandCPR[cond.bandKeys[1]];
     const lower = Math.min(bandA, bandB);
     const upper = Math.max(bandA, bandB);
-    if (!(subjectVal >= lower && subjectVal <= upper)) return false;
+    if (!inBandTolerant(subjectVal, lower, upper)) return false;
 
     // Band-intact check — same rule as compareSRLadders: any OTHER of
     // the 13 same-day (bandCPR) lines strictly between lower/upper
@@ -283,7 +279,7 @@ export function levelCheckFullyMatches(r: CPRResult, conditions: LevelCheckCondi
     for (const key of LEVEL_CHECK_KEYS) {
       if (bandKeySet.has(key)) continue;
       const v = bandCPR[key];
-      if (Number.isFinite(v) && v > lower && v < upper) return false;
+      if (Number.isFinite(v) && strictlyBetweenTolerant(v, lower, upper)) return false;
     }
     return true;
   });

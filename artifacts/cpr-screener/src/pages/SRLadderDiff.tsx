@@ -27,6 +27,7 @@
 import { memo } from "react";
 import { CheckCircle2, XCircle } from "lucide-react";
 import type { CPRLevels } from "@/lib/cpr";
+import { inBandTolerant, strictlyBetweenTolerant } from "@/lib/levelEquality";
 
 // Same 13 keys / order SRLadderPanel.tsx already uses (LEVEL_KEYS).
 // Exported so BacktestPanel.tsx can build a from-scratch levelCheckDefs
@@ -129,7 +130,7 @@ export function compareSRLadders(
     const bandB = bandCPR[cond.bandKeys[1]] as number;
     const lower = Math.min(bandA, bandB);
     const upper = Math.max(bandA, bandB);
-    const valueInBand = subjectVal >= lower && subjectVal <= upper;
+    const valueInBand = inBandTolerant(subjectVal, lower, upper);
 
     const selfLabel = levelLabel(cond.key);
     const subjectPrefix = subjectIsToday ? (labelPrefixes?.subject ?? "") : "Previous ";
@@ -152,7 +153,7 @@ export function compareSRLadders(
     const interveningKeys = LEVEL_KEYS.filter((k) => {
       if (bandKeySet.has(k)) return false;
       const v = bandCPR[k] as number;
-      return v > lower && v < upper;
+      return strictlyBetweenTolerant(v, lower, upper);
     });
     const bandIntact = interveningKeys.length === 0;
 
