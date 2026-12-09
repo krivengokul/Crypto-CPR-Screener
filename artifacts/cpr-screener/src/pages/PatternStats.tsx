@@ -3737,7 +3737,15 @@ function PreviousDaySection() {
                     pass: ppB,
                     shown: displayed === "PP-CON-B",
                     reason: ppB
-                      ? `PP-CON-B passed its Pivot Ceiling reference and min(S1,PL) Floor rule; it is the displayed PP label.`
+                      ? `PP-CON-B passed its Pivot Ceiling reference${
+                          result.ppPivotRefCandle
+                            ? ` (candle #${result.ppPivotRefCandle.candleNumber}: low ${result.ppPivotRefCandle.low}, high ${result.ppPivotRefCandle.high})`
+                            : ""
+                        } and min(S1,PL) Floor rule${
+                          result.ppFloorRefCandle
+                            ? ` (candle #${result.ppFloorRefCandle.candleNumber}: low ${result.ppFloorRefCandle.low}, high ${result.ppFloorRefCandle.high})`
+                            : ""
+                        }; it is the displayed PP label.`
                       : `PP-CON-B failed — ${result.ppConB?.label}: ${result.ppConB?.detail}`,
                   },
                   {
