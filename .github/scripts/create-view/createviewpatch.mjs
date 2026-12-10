@@ -3,6 +3,7 @@ import { resolve, dirname } from "node:path";
 import { Project, SyntaxKind } from "ts-morph";
 import { resolveViewKey } from "../shared/resolveViewKey.mjs";
 import { normalizeCPRSize } from "../shared/normalizeCPRSize.mjs";
+import { resolveTopLevelCategoryKey } from "../shared/resolveTopLevelCategory.mjs";
 
 function escapeForDoubleQuotedString(s) {
   return s.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
@@ -86,43 +87,6 @@ function addToScreenerNav(sourceText, categoryKey, newKey, newLabel) {
   );
 
   return sourceFile.getFullText();
-}
-
-const HHLL_LETTER_TO_CATEGORY = {
-  A: "levelsabove",
-  B: "levelsbelow",
-  C: "compressed",
-  E: "expanded",
-};
-const COMPOUND_KEY_RE = /^[ABCE]-([ABCE])-[A-Za-z]+-[A-Za-z]+$/;
-
-function resolveTopLevelCategoryKey(allViewObjs, attachKey) {
-  const objMap = new Map();
-  for (const obj of allViewObjs) {
-    const k = getStringPropertyValue(obj, "key");
-    if (k) objMap.set(k, obj);
-  }
-
-  let currKey = attachKey;
-  const visited = new Set();
-  while (currKey && !visited.has(currKey)) {
-    visited.add(currKey);
-
-    const obj = objMap.get(currKey);
-    if (obj) {
-      const kind = getStringPropertyValue(obj, "kind");
-      if (kind === "category") return currKey;
-      currKey = getStringPropertyValue(obj, "parentKey");
-      continue;
-    }
-
-    const compound = COMPOUND_KEY_RE.exec(currKey);
-    if (compound) return HHLL_LETTER_TO_CATEGORY[compound[1]] ?? null;
-
-    break;
-  }
-
-  return null;
 }
 
 const BULLISH_TARGETS = {
@@ -400,7 +364,14 @@ const newViewLiteral = `{
     levelCheckDefs: ${JSON.stringify(levelCheckDefs, null, 2)},${requireFullMatchProperty}${prevLevelCheckDefsProperty}${requirePrevFullMatchProperty}
   }`;
 
-const topCat = resolveTopLevelCategoryKey(allViewObjs, effectiveAttachKey);
+const topCat = resolveTopLevelCategoryKey(
+  allViewObjs.map((obj) => ({
+    key: getStringPropertyValue(obj, "key"),
+    parentKey: getStringPropertyValue(obj, "parentKey"),
+    kind: getStringPropertyValue(obj, "kind"),
+  })),
+  effectiveAttachKey,
+);
 if (!topCat) {
   throw new Error(
     `Couldn't resolve a top-level category for attach point "${effectiveAttachKey}" — its parentKey chain doesn't reach a kind:"category" node.`
