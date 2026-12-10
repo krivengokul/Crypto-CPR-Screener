@@ -20,7 +20,7 @@
  *
  * Example output for a line whose condition is satisfied/not:
  *   S4 IN P-S4 & P-S3   (tick on the right)
- *   TC IN P-TC & P-PH   (X on the right; detail may note above/below)
+ *   TC IN P-TC & P-PH   (X on the right) (TC above P-PV)
  *   PL IN P-PL & P-BC   (X on the right; intruder detail if band broken)
  */
 
@@ -305,15 +305,15 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
               className={c.matching ? "text-muted-foreground" : ""}
             >
               {c.basicText}
-              {!c.matching && c.text !== c.basicText ? (
-                <span className="text-muted-foreground/80"> {c.text.slice(c.basicText.length)}</span>
-              ) : null}
             </span>
             {c.matching ? (
               <CheckCircle2 className="inline-block w-3 h-3 text-emerald-400 align-[-2px] ml-1" />
             ) : (
               <XCircle className="inline-block w-3 h-3 text-red-400 align-[-2px] ml-1" />
             )}
+            {!c.matching && c.text !== c.basicText ? (
+              <span className="text-muted-foreground/80"> {c.text.slice(c.basicText.length)}</span>
+            ) : null}
           </div>
         ))}
         {visible.length === 0 && (
