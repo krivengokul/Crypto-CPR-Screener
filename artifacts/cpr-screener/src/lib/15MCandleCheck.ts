@@ -1762,7 +1762,7 @@ export function findPivotReferenceCandle(
   pivot: number,
   startTime: number,
   now: number,
-): { candleNumber: number; low: number; high: number } | null {
+): { candleNumber: number; ist: string; low: number; high: number } | null {
   if (!Number.isFinite(pivot)) return null;
   let best: OHLC | null = null;
   for (const c of completedInsideSessionCandles(candles, startTime, now)) {
@@ -1771,6 +1771,7 @@ export function findPivotReferenceCandle(
   return best
     ? {
         candleNumber: Math.floor((best.openTime - startTime) / CANDLE_INTERVAL_MS) + 1,
+        ist: new Date(best.openTime + 19_800_000).toISOString().slice(11, 16),
         low: best.low,
         high: best.high,
       }
@@ -1786,7 +1787,7 @@ export function findPivotFloorReferenceCandle(
   pivot: number,
   startTime: number,
   now: number,
-): { candleNumber: number; low: number; high: number } | null {
+): { candleNumber: number; ist: string; low: number; high: number } | null {
   if (!Number.isFinite(pivot)) return null;
   let best: OHLC | null = null;
   for (const c of completedInsideSessionCandles(candles, startTime, now)) {
@@ -1795,6 +1796,7 @@ export function findPivotFloorReferenceCandle(
   return best
     ? {
         candleNumber: Math.floor((best.openTime - startTime) / CANDLE_INTERVAL_MS) + 1,
+        ist: new Date(best.openTime + 19_800_000).toISOString().slice(11, 16),
         low: best.low,
         high: best.high,
       }

@@ -2038,16 +2038,16 @@ type PrevDayDiagnosis = {
   ppFloorRuleFailure?: FloorRuleFailureBreakdown | null;
   ppFloorRefCandle?: { candleNumber: number; low: number; high: number } | null;
   /** Pivot reference candle for CON-A/MOM-A floor: lowest-low candle spanning Pivot. */
-  pivotFloorRefCandle: { candleNumber: number; low: number; high: number } | null;
+  pivotFloorRefCandle: { candleNumber: number; ist: string; low: number; high: number } | null;
   conAFloorPass: boolean | null;
   /** Pivot reference candle for Pivot ceiling: highest-high candle spanning Pivot. */
-  pivotRefCandle: { candleNumber: number; low: number; high: number } | null;
+  pivotRefCandle: { candleNumber: number; ist: string; low: number; high: number } | null;
   pivotLevel: number;
   pivotCeilingName: string;
   conBCeilingPass: boolean | null;
-  ppPivotFloorRefCandle?: { candleNumber: number; low: number; high: number } | null;
+  ppPivotFloorRefCandle?: { candleNumber: number; ist: string; low: number; high: number } | null;
   ppConAFloorPass?: boolean | null;
-  ppPivotRefCandle?: { candleNumber: number; low: number; high: number } | null;
+  ppPivotRefCandle?: { candleNumber: number; ist: string; low: number; high: number } | null;
   ppPivotLevel?: number | null;
   ppConBCeilingPass?: boolean | null;
   /** Body-midpoint counts in CON-A vs CON-B zones (exclusive label when both pass). */
@@ -2639,8 +2639,8 @@ function PreviousDaySection() {
       let ppVolA: PrevDayCheckBlock | null = null;
       let ppVolB: PrevDayCheckBlock | null = null;
       let ppZoneCounts: PrevDayDiagnosis["ppZoneCounts"] = null;
-      let ppPivotRefCandle: { candleNumber: number; low: number; high: number } | null = null;
-      let ppPivotFloorRefCandle: { candleNumber: number; low: number; high: number } | null = null;
+      let ppPivotRefCandle: { candleNumber: number; ist: string; low: number; high: number } | null = null;
+      let ppPivotFloorRefCandle: { candleNumber: number; ist: string; low: number; high: number } | null = null;
       let ppFloorRefCandle: { candleNumber: number; low: number; high: number } | null = null;
       let ppFloorRuleFailure: FloorRuleFailureBreakdown | null = null;
       let ppPivotLevel: number | null = null;
@@ -3241,10 +3241,10 @@ function PreviousDaySection() {
               ? ` Floor reference (min S1/PL ${result.floorLevel}): candle #${result.floorRefCandle.candleNumber} (low ${result.floorRefCandle.low}, high ${result.floorRefCandle.high}).`
               : ` Floor reference (min S1/PL ${result.floorLevel}): none — no candle touched the floor.`;
             const pivotFloorRefNote = result.pivotFloorRefCandle
-              ? ` Pivot reference (Pivot ${result.levels.referenceFloor}): candle #${result.pivotFloorRefCandle.candleNumber} (low ${result.pivotFloorRefCandle.low}, high ${result.pivotFloorRefCandle.high}).`
+              ? ` Pivot reference (Pivot ${result.levels.referenceFloor}): candle #${result.pivotFloorRefCandle.candleNumber} (${result.pivotFloorRefCandle.ist} IST; low ${result.pivotFloorRefCandle.low}, high ${result.pivotFloorRefCandle.high}).`
               : ` Pivot reference (Pivot ${result.levels.referenceFloor}): none — no candle touched Pivot.`;
             const pivotRefNote = result.pivotRefCandle
-              ? ` Pivot reference (${result.pivotCeilingName} ${result.pivotLevel}): candle #${result.pivotRefCandle.candleNumber} (low ${result.pivotRefCandle.low}, high ${result.pivotRefCandle.high}).`
+              ? ` Pivot reference (${result.pivotCeilingName} ${result.pivotLevel}): candle #${result.pivotRefCandle.candleNumber} (${result.pivotRefCandle.ist} IST; low ${result.pivotRefCandle.low}, high ${result.pivotRefCandle.high}).`
               : ` Pivot reference (${result.pivotCeilingName} ${result.pivotLevel}): none — no candle touched Pivot.`;
             // Zone majority when both CON-A and CON-B pass; else single-side / MOM / VOL.
             const conSide = pickExclusiveConsolidateSide(
@@ -3419,6 +3419,8 @@ function PreviousDaySection() {
             // P-VOL-B references the Pivot ceiling rule — show its reference candle.
             // P-VOL-C references Pivot rules when either CON/MOM Pivot rule passed — show its reference candle(s).
             for (const row of rows) {
+              if (row.name === "P-CON-A" && conA) row.reason += pivotFloorRefNote;
+              if (row.name === "P-CON-B" && conB) row.reason += pivotRefNote;
               if (row.name === "P-CON-B") row.reason += floorRefNote;
               if (row.name === "P-VOL-C") {
                 if (result.conAFloorPass === true && result.conBCeilingPass === true) {
@@ -3737,11 +3739,7 @@ function PreviousDaySection() {
                     pass: ppB,
                     shown: displayed === "PP-CON-B",
                     reason: ppB
-                      ? `PP-CON-B passed its Pivot Ceiling reference${
-                          result.ppPivotRefCandle
-                            ? ` (candle #${result.ppPivotRefCandle.candleNumber}: low ${result.ppPivotRefCandle.low}, high ${result.ppPivotRefCandle.high})`
-                            : ""
-                        } and min(S1,PL) Floor rule${
+                      ? `PP-CON-B passed its Pivot Ceiling reference and min(S1,PL) Floor rule${
                           result.ppFloorRefCandle
                             ? ` (candle #${result.ppFloorRefCandle.candleNumber}: low ${result.ppFloorRefCandle.low}, high ${result.ppFloorRefCandle.high})`
                             : ""
@@ -3819,12 +3817,14 @@ function PreviousDaySection() {
                   },
                 ];
                 const ppPivotFloorRefNote = result.ppPivotFloorRefCandle
-                  ? ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.referenceFloor}): candle #${result.ppPivotFloorRefCandle.candleNumber} (low ${result.ppPivotFloorRefCandle.low}, high ${result.ppPivotFloorRefCandle.high}).`
+                  ? ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.referenceFloor}): candle #${result.ppPivotFloorRefCandle.candleNumber} (${result.ppPivotFloorRefCandle.ist} IST; low ${result.ppPivotFloorRefCandle.low}, high ${result.ppPivotFloorRefCandle.high}).`
                   : ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.referenceFloor}): none — no candle touched Pivot.`;
                 const ppPivotRefNote = result.ppPivotRefCandle
-                  ? ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.conBPivot}): candle #${result.ppPivotRefCandle.candleNumber} (low ${result.ppPivotRefCandle.low}, high ${result.ppPivotRefCandle.high}).`
+                  ? ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.conBPivot}): candle #${result.ppPivotRefCandle.candleNumber} (${result.ppPivotRefCandle.ist} IST; low ${result.ppPivotRefCandle.low}, high ${result.ppPivotRefCandle.high}).`
                   : ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.conBPivot}): none — no candle touched Pivot.`;
                 for (const row of ppRows) {
+                  if (row.name === "PP-CON-A" && ppA) row.reason += ppPivotFloorRefNote;
+                  if (row.name === "PP-CON-B" && ppB) row.reason += ppPivotRefNote;
                   if (row.name === "PP-VOL-C") {
                     if (result.ppConAFloorPass === true && result.ppConBCeilingPass === true) {
                       row.reason += ppPivotFloorRefNote + ppPivotRefNote;

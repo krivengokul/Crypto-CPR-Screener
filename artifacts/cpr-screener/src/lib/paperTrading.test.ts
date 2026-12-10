@@ -2938,6 +2938,7 @@ test("findPivotReferenceCandle and VOL-B CON-B ceiling failure rule", () => {
   const c2 = mk(2, 99, 105, 97, 101);
   const ref = findPivotReferenceCandle([c1, c2], pivot, start, now);
   assert.equal(ref?.candleNumber, 2);
+  assert.equal(ref?.ist, "05:45");
   assert.equal(ref?.high, 105);
   assert.equal(findPivotReferenceCandle([c1, c2], 120, start, now), null);
 
@@ -2976,6 +2977,7 @@ test("findPivotFloorReferenceCandle and VOL-A CON-A floor failure rule", () => {
   const c2 = mk(2, 101, 103, 95, 99);
   const ref = findPivotFloorReferenceCandle([c1, c2], pivot, start, now);
   assert.equal(ref?.candleNumber, 2);
+  assert.equal(ref?.ist, "05:45");
   assert.equal(ref?.low, 95);
   assert.equal(findPivotFloorReferenceCandle([c1, c2], 120, start, now), null);
 
