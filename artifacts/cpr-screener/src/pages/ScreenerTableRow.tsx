@@ -1274,7 +1274,9 @@ function ScreenerTableRow({
   const viewLadders = matchingSignals.map((v) => {
     const viewDef = getView(v.id);
     const defs = viewDef?.levelCheckDefs;
-    const prevDefs = viewDef?.prevLevelCheckDefs;
+    const prevDefs = viewDef?.prevLevelCheckDefs?.length
+      ? viewDef.prevLevelCheckDefs
+      : defs;
     return {
       id: v.id,
       label: v.label,
@@ -1309,12 +1311,19 @@ function ScreenerTableRow({
   const hasSelectedView = !!viewName;
   const firstDefinedView = viewLadders.find((v) => v.ladder.hasConditions);
   const selectedViewDef = activeSignal ? getView(activeSignal) : undefined;
+  const firstDefinedViewDef = firstDefinedView ? getView(firstDefinedView.id) : undefined;
+  const selectedViewPrevDefs = selectedViewDef?.prevLevelCheckDefs?.length
+    ? selectedViewDef.prevLevelCheckDefs
+    : selectedViewDef?.levelCheckDefs ?? levelCheckConditions;
+  const firstDefinedViewPrevDefs = firstDefinedViewDef?.prevLevelCheckDefs?.length
+    ? firstDefinedViewDef.prevLevelCheckDefs
+    : firstDefinedViewDef?.levelCheckDefs;
   const primaryView = hasSelectedView
     ? {
         name: viewName,
         direction: dir ?? undefined,
         defs: levelCheckConditions,
-        prevDefs: selectedViewDef?.prevLevelCheckDefs,
+        prevDefs: selectedViewPrevDefs,
         key: activeSignal,
       }
     : firstDefinedView
@@ -1322,7 +1331,7 @@ function ScreenerTableRow({
         name: firstDefinedView.label,
         direction: firstDefinedView.direction ?? undefined,
         defs: firstDefinedView.defs,
-        prevDefs: getView(firstDefinedView.id)?.prevLevelCheckDefs,
+        prevDefs: firstDefinedViewPrevDefs,
         key: firstDefinedView.id,
       }
     : undefined;
