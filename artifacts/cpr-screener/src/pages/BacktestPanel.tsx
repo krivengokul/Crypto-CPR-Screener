@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useDeferredValue, Fragment } from "react";
+import { useState, useEffect, useRef, useMemo, useDeferredValue, Fragment, type ChangeEvent } from "react";
 import { setPendingWorkflowCommand } from "@/lib/pendingWorkflowCommand";
 import {
   RefreshCw,
@@ -909,6 +909,28 @@ function MatchCheckboxes({
   );
 }
 
+/**
+ * onChange helper for View-name inputs: always store the text in capitals
+ * (like the Symbol box), without letting the caret jump to the end when
+ * editing in the middle of the text.
+ */
+function upperCaseInput(
+  e: ChangeEvent<HTMLInputElement>,
+  set: (v: string) => void,
+) {
+  const el = e.target;
+  const start = el.selectionStart;
+  const end = el.selectionEnd;
+  set(el.value.toUpperCase());
+  requestAnimationFrame(() => {
+    try {
+      if (start !== null && end !== null) el.setSelectionRange(start, end);
+    } catch {
+      // input may have unmounted
+    }
+  });
+}
+
 function CopyViewControl({
   sourceKey,
   sourceLabel,
@@ -1220,7 +1242,7 @@ function CopyViewControl({
 
 <input
         value={label}
-        onChange={(e) => setLabel(e.target.value)}
+        onChange={(e) => upperCaseInput(e, setLabel)}
         placeholder="View name"
         disabled={!!command}
         title="User-friendly display name for this copied View."
@@ -1669,7 +1691,7 @@ function EditViewControl({
 
 <input
         value={label}
-        onChange={(e) => setLabel(e.target.value)}
+        onChange={(e) => upperCaseInput(e, setLabel)}
         placeholder="View name"
         disabled={!!command}
         title="User-friendly display name for this View — shown in the dropdown tree, editable."
@@ -2281,7 +2303,7 @@ function CreateViewControl({
         value={newLabel}
         onChange={(e) => {
           setLabelEdited(true);
-          setNewLabel(e.target.value);
+          upperCaseInput(e, setNewLabel);
         }}
         placeholder="View name"
         disabled={!!command}
