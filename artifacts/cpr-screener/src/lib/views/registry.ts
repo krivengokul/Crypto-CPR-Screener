@@ -4,8 +4,33 @@ import { matchesCPRSize } from "./cprSizes.ts";
 
 export const VIEWS: ViewDef[] = [];
 
+/**
+ * key -> index into VIEWS. getView() sits on the hottest path in the app
+ * (passesPattern/passesView run for every symbol x every View, and recurse up
+ * parentKey/conditionKey chains), so a linear VIEWS.find() made scans O(N^2).
+ * The index is self-validating: an entry is only trusted if VIEWS[idx].key
+ * still matches, otherwise the index is rebuilt. That keeps it correct even
+ * when VIEWS is mutated directly (push/splice) without going through the
+ * register/replace helpers. First occurrence of a key wins, as with find().
+ */
+let viewIndex = new Map<string, number>();
+
+function rebuildViewIndex(): void {
+  const next = new Map<string, number>();
+  for (let i = 0; i < VIEWS.length; i++) {
+    const k = VIEWS[i].key;
+    if (!next.has(k)) next.set(k, i);
+  }
+  viewIndex = next;
+}
+
 export function getView(key: string): ViewDef | undefined {
-  return VIEWS.find((v) => v.key === key);
+  let idx = viewIndex.get(key);
+  if (idx !== undefined && VIEWS[idx]?.key === key) return VIEWS[idx];
+  // Miss or stale entry: rebuild once, then answer from the fresh index.
+  rebuildViewIndex();
+  idx = viewIndex.get(key);
+  return idx === undefined ? undefined : VIEWS[idx];
 }
 
 /** Bumped when a View is registered/updated in this browser session (Create/Copy/Edit). */
