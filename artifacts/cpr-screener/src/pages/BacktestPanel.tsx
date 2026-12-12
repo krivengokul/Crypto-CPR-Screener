@@ -3838,7 +3838,7 @@ export default function BacktestPanel() {
           className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold text-white shadow-md shadow-cyan-900/50 transition-all bg-gradient-to-b from-teal-300 via-cyan-500 to-cyan-700 border border-cyan-400/50 hover:from-teal-200 hover:via-cyan-400 hover:to-cyan-600"
         >
           <RefreshCw className={`w-4 h-4 ${status === "running" ? "animate-spin" : ""}`} />
-          {status === "running" ? "Stop Running…" : "Run Backtest"}
+          {status === "running" ? "Running…" : "Run Backtest"}
         </button>
       </div>
 
