@@ -2340,6 +2340,13 @@ export async function categoryScanSymbolOnDate(
   categoryKey: string,
   passesPatternFn: (r: CPRResult, pattern: string) => boolean,
   cprSizeFilter?: BacktestCPRSizeFilter,
+  /**
+   * Skip the (expensive, 15m-candle) P-flag fill for matched rows. The caller
+   * is then responsible for calling populateAllPFilterFlags on the rows it
+   * keeps. Used by TOP 15 GAINERS/LOSERS, whose base condition matches every
+   * symbol but only 15 rows are ever kept.
+   */
+  deferPFlags = false,
 ): Promise<CategoryScanRow | null> {
   const reconstructed = await reconstructCPRForDate(symbol, source, entryDateISO);
   if (!reconstructed) return null;
@@ -2404,7 +2411,7 @@ export async function categoryScanSymbolOnDate(
   // PASS-R4 / PASS-S4 only need daily OHLC vs R4/S4 — skip expensive 15m P-flags.
   const isPassR4S4 =
     categoryKey === PASS_R4_CATEGORY_KEY || categoryKey === PASS_S4_CATEGORY_KEY;
-  if (!isPFilterCategory && !isPassR4S4) {
+  if (!isPFilterCategory && !isPassR4S4 && !deferPFlags) {
     await populateAllPFilterFlags(result, symbol, source, entryDateISO);
   }
 
@@ -2703,9 +2710,13 @@ export async function runCategoryScan(
   }
 
   // P-* / CPRBO need small batches (15m). PASS-R4/S4 are daily-only — use larger batches.
+  // TOP 15 GAINERS/LOSERS: the base condition matches every symbol and only 15
+  // rows survive the ranking, so rank first on the cheap daily data and fill the
+  // 15m P-flags for just those 15 (instead of ~every symbol in the universe).
+  const topMoverDirection = TOP_MOVER_CATEGORIES.get(categoryKey);
   const batchSize = P_FILTER_CATEGORY_KEYS.has(categoryKey) || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY].includes(categoryKey)
     ? 12
-    : isPassR4S4
+    : isPassR4S4 || topMoverDirection
     ? 60
     : 40;
 
@@ -2720,6 +2731,7 @@ export async function runCategoryScan(
           categoryKey,
           passesPatternFn,
           cprSizeFilter,
+          !!topMoverDirection,
         ),
       )
     );
@@ -2728,6 +2740,15 @@ export async function runCategoryScan(
     });
     onProgress?.(Math.min(i + batchSize, symbols.length), symbols.length, batch[batch.length - 1]);
     await yieldToBrowser();
+  }
+
+  if (topMoverDirection) {
+    const top = selectTopByChange(rows, topMoverDirection);
+    onProgress?.(symbols.length, Math.max(symbols.length, 1), "15m flags for top " + top.length + "…");
+    await Promise.all(
+      top.map((r) => populateAllPFilterFlags(r.raw, r.symbol, source, entryDateISO)),
+    );
+    return top;
   }
 
   return rows;
