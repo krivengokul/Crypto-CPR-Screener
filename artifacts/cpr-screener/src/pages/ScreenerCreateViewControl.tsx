@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { upperCaseInput } from "@/lib/inputUtils";
 import { createPortal } from "react-dom";
 import { Zap } from "lucide-react";
 import { setPendingWorkflowCommand } from "@/lib/pendingWorkflowCommand";
@@ -507,7 +508,7 @@ export default function ScreenerCreateViewControl({
               {CANDLE_CHECK_OPTIONS.map((option) => <option key={option.value || "none"} value={option.value}>{option.label}</option>)}
             </select>
           </div>
-          <input className={controlClass} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="View name" disabled={disabled} />
+          <input className={controlClass} value={label} onChange={(e) => upperCaseInput(e, setLabel)} placeholder="View name" disabled={disabled} />
           <div className="flex gap-1">
             <select className={controlClass} value={stoploss} onChange={(e) => setStoploss(e.target.value)} disabled={disabled}>
               {STOPLOSS_OPTIONS.map((option) => <option key={option} value={option}>Stoploss {option}</option>)}
