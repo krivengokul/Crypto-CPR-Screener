@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { isBackgroundRefreshPaused } from "@/lib/backgroundPause";
 import type { CPRResult } from "@/lib/cpr";
 import {
   currentSessionStartUtcMs,
@@ -35,6 +36,7 @@ export function useCPRBOFilter(opts: {
 
   useEffect(() => {
     const id = setInterval(() => {
+      if (isBackgroundRefreshPaused()) return;
       const next = Date.now();
       setScanWindow((previous) => previous === next ? previous : next);
     }, 15_000);

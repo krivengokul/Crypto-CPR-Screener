@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { isBackgroundRefreshPaused } from "@/lib/backgroundPause";
 import type { CPRResult } from "@/lib/cpr";
 import { fetchCoinDCXLastPrices } from "@/lib/coinDCX";
 import { fetchDayExtremes, pickDayCandleLookups, utcSessionDayKey } from "@/lib/sessionExtremes";
@@ -194,6 +195,7 @@ export function useBinanceLiveRefresh(
 
     const refresh = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (isBackgroundRefreshPaused()) return;
       if (running || cancelled) return;
       running = true;
 
@@ -313,6 +315,7 @@ export function useDeltaLiveRefresh(
 
     const refresh = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (isBackgroundRefreshPaused()) return;
       if (running || cancelled) return;
       running = true;
 
@@ -409,6 +412,7 @@ export function useCoinDCXLiveRefresh(
 
     const refresh = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (isBackgroundRefreshPaused()) return;
       if (running || cancelled) return;
       running = true;
 

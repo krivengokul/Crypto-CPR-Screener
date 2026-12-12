@@ -3,6 +3,7 @@
  * Extracted from Screener so scan lifecycle is testable in isolation.
  */
 import { useState, useEffect, useRef, useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
+import { isBackgroundRefreshPaused } from "@/lib/backgroundPause";
 import { runScreener } from "@/lib/binance";
 import { runDeltaScreener } from "@/lib/delta";
 import { runCoinDCXScreener } from "@/lib/coinDCX";
@@ -301,6 +302,7 @@ export function useExchangeScan(opts: {
 
   useEffect(() => {
     const id = setInterval(() => {
+      if (isBackgroundRefreshPaused()) return;
       setCountdown(formatCountdown(nextScanUtc));
     }, 1000);
     return () => clearInterval(id);

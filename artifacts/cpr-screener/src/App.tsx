@@ -4,6 +4,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Screener from "@/pages/Screener";
 import BacktestPanel from "@/pages/BacktestPanel";
+import { setBackgroundRefreshPaused } from "@/lib/backgroundPause";
+import { CPR_LIVE_PRICE_REFRESH_EVENT } from "@/hooks/useLivePriceRefresh";
 import SignalDesk, { type SignalDeskSymbol, type FocusSymbol, buildPills, computeSignalLevels } from "@/pages/SignalDesk";
 import type { CPRResultWithSource, ActiveTab } from "@/pages/ScreenerUtils";
 import { passesPattern, getChartUrl, openChartInNewTab } from "@/pages/ScreenerUtils";
@@ -97,6 +99,18 @@ function App() {
   const [scanStatus, setScanStatus] = useState<string | null>(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
+
+  // Backtest page: pause the (hidden) Screener's live-price/breakout polling and
+  // 1s countdown re-renders so clicks and typing stay responsive. They resume
+  // on leaving Backtest, with an immediate live-price refresh to catch up.
+  useEffect(() => {
+    if (mode !== "backtest") return;
+    setBackgroundRefreshPaused(true);
+    return () => {
+      setBackgroundRefreshPaused(false);
+      window.dispatchEvent(new Event(CPR_LIVE_PRICE_REFRESH_EVENT));
+    };
+  }, [mode]);
   // NEW: top-level pattern -> matching count, reported up by Screener,
   // passed down into ViewsSidebar for the "(41)" labels.
   const [patternCounts, setPatternCounts] = useState<Record<string, number>>({});

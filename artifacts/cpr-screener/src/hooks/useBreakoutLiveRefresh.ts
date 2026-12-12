@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { isBackgroundRefreshPaused } from "@/lib/backgroundPause";
 import type { CPRResult, OHLC } from "@/lib/cpr";
 import {
   analyzeBreakout,
@@ -59,6 +60,7 @@ export function useBreakoutLiveRefresh(
 
     const refresh = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      if (isBackgroundRefreshPaused()) return;
       if (running || cancelled) return;
       running = true;
 
