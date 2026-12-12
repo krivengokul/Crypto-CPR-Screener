@@ -4331,22 +4331,26 @@ export function findPreviousConsolidateAPassWithZone(
   return request;
 }
 
-const previousInsideR1S1PassCache = new Map<string, Promise<boolean | null>>();
+const previousInsideR1S1PassCache = new Map<
+  string,
+  Promise<{ volC: boolean | null; momA: boolean; momB: boolean }>
+>();
 
 /**
- * Previous-session INSIDE-R1S1 pass for one symbol (max R1/PH – min S1/PL).
+ * Previous-session INSIDE-R1S1 (VOL-C) pass + Candle-1 MOM-A/MOM-B
+ * reclassification for one symbol (max R1/PH – min S1/PL).
  * Independent of CON-A / CON-B.
  */
-export function findInsideR1S1Pass(
+export function findInsideR1S1DetailPass(
   candidate: UpexCandidate,
-  now: number
-): Promise<boolean | null> {
+  now: number,
+): Promise<{ volC: boolean | null; momA: boolean; momB: boolean }> {
   const endTime = upexSessionStartUtcMs(now);
   const startTime = previousUpexSessionStartUtcMs(now);
   const floor = candidate.floor;
   const ceiling = candidate.ceiling;
   const key =
-    `${startTime}:${candidate.source}:${candidate.symbol}:${floor}:${ceiling}:${candidate.referenceFloor ?? candidate.bc ?? ""}:${candidate.conBPivot ?? ""}`;
+    `${startTime}:${candidate.source}:${candidate.symbol}:${floor}:${ceiling}:${candidate.r2 ?? ""}:${candidate.s2 ?? ""}:${candidate.referenceFloor ?? candidate.bc ?? ""}:${candidate.conBPivot ?? ""}`;
   const cached = previousInsideR1S1PassCache.get(key);
   if (cached) return cached;
 
@@ -4355,24 +4359,36 @@ export function findInsideR1S1Pass(
     startTime,
     endTime,
   ).then(
-    ({ included, unavailable }) => {
+    ({ included, unavailable, momAFromVolCIncluded, momBFromVolCIncluded }) => {
+      const symKey = `${candidate.source}:${candidate.symbol}`;
       if (unavailable > 0) {
         previousInsideR1S1PassCache.delete(key);
-        return null;
+        return { volC: null, momA: false, momB: false };
       }
       if (previousInsideR1S1PassCache.size > MAX_PREVIOUS_UPEX_CACHE_ENTRIES) {
         const oldestKey = previousInsideR1S1PassCache.keys().next().value;
         if (oldestKey) previousInsideR1S1PassCache.delete(oldestKey);
       }
-      return included.has(`${candidate.source}:${candidate.symbol}`);
+      return {
+        volC: included.has(symKey),
+        momA: momAFromVolCIncluded?.has(symKey) ?? false,
+        momB: momBFromVolCIncluded?.has(symKey) ?? false,
+      };
     },
     (error: unknown) => {
       previousInsideR1S1PassCache.delete(key);
       throw error;
-    }
+    },
   );
   previousInsideR1S1PassCache.set(key, request);
   return request;
+}
+
+export function findInsideR1S1Pass(
+  candidate: UpexCandidate,
+  now: number,
+): Promise<boolean | null> {
+  return findInsideR1S1DetailPass(candidate, now).then((r) => r.volC);
 }
 
 const previousVolAPassCache = new Map<string, Promise<{ volA: boolean | null; momA: boolean; r2VolA: boolean }>>();

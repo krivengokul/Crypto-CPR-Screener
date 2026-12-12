@@ -44,6 +44,7 @@ import {
   findPD15MBelowTCPass,
   findPreviousConsolidateAPass,
   passesInsideR1S1Filter,
+  classifyVolCByCandle1Rule,
   passesVolAFilter,
   findWickReachingLevel,
   findFloorReferenceCandle,
@@ -1907,6 +1908,145 @@ function describeLevelSource(
   };
 }
 
+/**
+ * Evaluate P-VOL-C / PP-VOL-C diagnostic block including the Candle-1
+ * Reference Check Rule (one-sided Candle-1 breakout/breakdown reclassifies
+ * VOL-C to MOM-A / MOM-B; both sides or neither keeps VOL-C).
+ */
+function buildVolCCheckBlock(opts: {
+  prefix: "P" | "PP";
+  candles: Parameters<typeof classifyVolCByCandle1Rule>[0];
+  floor: number;
+  ceiling: number;
+  startTime: number;
+  endTime: number;
+  r2?: number;
+  s2?: number;
+  pivotA: number;
+  pivotB: number;
+  insideRaw: boolean | null;
+  conAFloorPass: boolean | null;
+  conBCeilingPass: boolean | null;
+  pivotCeilingName: string;
+  pivotFloorRefCandle: { candleNumber: number } | null;
+  pivotRefCandle: { candleNumber: number } | null;
+  candle1Low: number | null;
+  candle1High: number | null;
+  passDetail: string;
+  noDataDetail: string;
+}): PrevDayCheckBlock {
+  const {
+    prefix,
+    candles,
+    floor,
+    ceiling,
+    startTime,
+    endTime,
+    r2,
+    s2,
+    pivotA,
+    pivotB,
+    insideRaw,
+    conAFloorPass,
+    conBCeilingPass,
+    pivotCeilingName,
+    pivotFloorRefCandle,
+    pivotRefCandle,
+    candle1Low,
+    candle1High,
+    passDetail,
+    noDataDetail,
+  } = opts;
+  const pivotFloorLabel = prefix === "PP" ? `PPDay Pivot ${pivotA}` : `Pivot ${pivotA}`;
+  const pivotCeilingLabel = `${pivotCeilingName} ${pivotB}`;
+
+  if (insideRaw === true) {
+    if (conAFloorPass === true && conBCeilingPass === true) {
+      return {
+        pass: false,
+        label: "FAIL",
+        detail: `${prefix}-VOL-C FAIL: CON-A's floor rule passed (${pivotFloorLabel}) and CON-B's ceiling rule passed (${pivotCeilingLabel}); VOL-C requires these Pivot reference rules to fail.`,
+        failCandleNumber: pivotFloorRefCandle?.candleNumber ?? pivotRefCandle?.candleNumber ?? null,
+      };
+    }
+    if (conAFloorPass === true) {
+      return {
+        pass: false,
+        label: "FAIL",
+        detail: `${prefix}-VOL-C FAIL: CON-A's floor rule (Pivot Reference Candle rule) passed (${pivotFloorLabel}); VOL-C requires this floor rule to fail.`,
+        failCandleNumber: pivotFloorRefCandle?.candleNumber ?? null,
+      };
+    }
+    if (conBCeilingPass === true) {
+      return {
+        pass: false,
+        label: "FAIL",
+        detail: `${prefix}-VOL-C FAIL: CON-B's ceiling rule (Pivot Reference Candle rule) passed (${pivotCeilingLabel}); VOL-C requires this ceiling rule to fail.`,
+        failCandleNumber: pivotRefCandle?.candleNumber ?? null,
+      };
+    }
+    const volCClass = classifyVolCByCandle1Rule(
+      candles,
+      floor,
+      ceiling,
+      startTime,
+      endTime,
+      r2,
+      s2,
+      pivotA,
+      pivotB,
+    );
+    if (volCClass === "momB") {
+      return {
+        pass: false,
+        label: "FAIL",
+        detail: `${prefix}-VOL-C FAIL (Candle1 Reference Check Rule): a subsequent 15m candle body broke below Candle 1 Low ${candle1Low} (and none cleared Candle 1 High ${candle1High}); reclassified to ${prefix}-MOM-B.`,
+      };
+    }
+    if (volCClass === "momA") {
+      return {
+        pass: false,
+        label: "FAIL",
+        detail: `${prefix}-VOL-C FAIL (Candle1 Reference Check Rule): a subsequent 15m candle body cleared Candle 1 High ${candle1High} (and none broke below Candle 1 Low ${candle1Low}); reclassified to ${prefix}-MOM-A.`,
+      };
+    }
+    return {
+      pass: true,
+      label: "PASS",
+      detail: passDetail,
+    };
+  }
+
+  if (insideRaw === false) {
+    const fail = explainInsideR1S1Failure(candles, floor, ceiling, startTime, endTime);
+    return {
+      pass: false,
+      label: "FAIL",
+      detail: fail
+        ? prefix === "PP"
+          ? formatInsideR1S1FailureNote(fail).replace("P-VOL-C", "PP-VOL-C")
+          : formatInsideR1S1FailureNote(fail)
+        : `${prefix}-VOL-C: at least one completed 15m candle wicked outside min(S1,PL) ${floor} – max(R1,PH) ${ceiling}.`,
+      failCandleNumber: fail?.candleNumber ?? null,
+      failSide: fail
+        ? fail.brokeCeiling && fail.brokeFloor
+          ? "both"
+          : fail.brokeCeiling
+            ? "ceiling"
+            : "floor"
+        : null,
+      failHigh: fail?.high ?? null,
+      failLow: fail?.low ?? null,
+    };
+  }
+
+  return {
+    pass: false,
+    label: "NO DATA",
+    detail: noDataDetail,
+  };
+}
+
 /** Exclusive P-day label (same priority as the Screener) from a diagnosis result. */
 function getDisplayedPLabel(result: PrevDayDiagnosis): string | null {
   const conB = result.conB.pass === true;
@@ -1919,14 +2059,16 @@ function getDisplayedPLabel(result: PrevDayDiagnosis): string | null {
   const momB =
     !(result.volB.pass === true && result.s2WickCandle !== null) &&
     ((result.momB.pass === true && momBGuard) ||
-      (result.volB?.detail.includes("reclassified to P-MOM-B") ?? false));
+      (result.volB?.detail.includes("reclassified to P-MOM-B") ?? false) ||
+      (result.insideR1S1?.detail.includes("reclassified to P-MOM-B") ?? false));
   const momA =
     !(
       result.volA.pass === true &&
       result.r2WickCandle !== null
     ) &&
     ((result.momA.pass === true && momAGuard) ||
-      (result.volA?.detail.includes("reclassified to P-MOM-A") ?? false));
+      (result.volA?.detail.includes("reclassified to P-MOM-A") ?? false) ||
+      (result.insideR1S1?.detail.includes("reclassified to P-MOM-A") ?? false));
   const conSide = pickExclusiveConsolidateSide(
     conA,
     conB,
@@ -1957,12 +2099,14 @@ function getDisplayedPPLabel(result: PrevDayDiagnosis): string | null {
   const ppMomB =
     !(result.ppVolB?.pass === true && result.ppS2WickCandle != null) &&
     (result.ppMomB?.pass === true ||
-      (result.ppVolB?.detail.includes("reclassified to PP-MOM-B") ?? false));
+      (result.ppVolB?.detail.includes("reclassified to PP-MOM-B") ?? false) ||
+      (result.ppVolatile?.detail.includes("reclassified to PP-MOM-B") ?? false));
   const ppA = result.ppConA?.pass === true;
   const ppMomA =
     !(result.ppVolA?.pass === true && result.ppR2WickCandle != null) &&
     (result.ppMomA?.pass === true ||
-      (result.ppVolA?.detail.includes("reclassified to PP-MOM-A") ?? false));
+      (result.ppVolA?.detail.includes("reclassified to PP-MOM-A") ?? false) ||
+      (result.ppVolatile?.detail.includes("reclassified to PP-MOM-A") ?? false));
   const ppVol = result.ppVolatile?.pass === true;
   const ppVolA = result.ppVolA?.pass === true;
   const ppVolB = result.ppVolB?.pass === true;
@@ -2438,68 +2582,36 @@ function PreviousDaySection() {
           : null;
       const pivotRefCandle = findPivotReferenceCandle(candles, conBPivot, prevStart, now);
 
-      // P-VOLATILE-R1S1: all completed 15m wicks stay inside max(R1,PH)–min(S1,PL) and CON/MOM Pivot rules fail.
+      // P-VOLATILE-R1S1: all completed 15m wicks stay inside max(R1,PH)–min(S1,PL), CON/MOM Pivot rules fail,
+      // and Candle-1 Reference Check does not reclassify to MOM-A/MOM-B.
+      const completedPrevCandles = completedInsideSessionCandles(candles, prevStart, now);
+      const candle1Low = completedPrevCandles[0]?.low ?? null;
+      const candle1High = completedPrevCandles[0]?.high ?? null;
       const insideRaw = passesInsideR1S1Filter(
         candles, floor, ceiling, prevStart, now, cpr.prevCPR.r2, cpr.prevCPR.s2,
       );
-      const insideFail =
-        insideRaw === false
-          ? explainInsideR1S1Failure(candles, floor, ceiling, prevStart, now)
-          : null;
-      const insideR1S1: PrevDayCheckBlock =
-        insideRaw === true
-          ? conAFloorPass === true && conBCeilingPass === true
-            ? {
-                pass: false,
-                label: "FAIL",
-                detail: `P-VOL-C FAIL: CON-A's floor rule passed (Pivot ${conAFloor}) and CON-B's ceiling rule passed (${pivotCeilingName} ${conBPivot}); VOL-C requires these Pivot reference rules to fail.`,
-                failCandleNumber: pivotFloorRefCandle?.candleNumber ?? pivotRefCandle?.candleNumber ?? null,
-              }
-            : conAFloorPass === true
-              ? {
-                  pass: false,
-                  label: "FAIL",
-                  detail: `P-VOL-C FAIL: CON-A's floor rule (Pivot Reference Candle rule) passed (Pivot ${conAFloor}); VOL-C requires this floor rule to fail.`,
-                  failCandleNumber: pivotFloorRefCandle?.candleNumber ?? null,
-                }
-              : conBCeilingPass === true
-                ? {
-                    pass: false,
-                    label: "FAIL",
-                    detail: `P-VOL-C FAIL: CON-B's ceiling rule (Pivot Reference Candle rule) passed (${pivotCeilingName} ${conBPivot}); VOL-C requires this ceiling rule to fail.`,
-                    failCandleNumber: pivotRefCandle?.candleNumber ?? null,
-                  }
-                : {
-                    pass: true,
-                    label: "PASS",
-                    detail: `P-VOL-C PASS: floor reference min(S1,PL) ${floor} and ceiling reference max(R1,PH) ${ceiling} both held — every completed 15m candle stayed inside that band, and CON/MOM Pivot reference rules failed.`,
-                  }
-          : insideRaw === false
-            ? {
-                pass: false,
-                label: "FAIL",
-                detail: insideFail
-                  ? formatInsideR1S1FailureNote(insideFail)
-                  : `P-VOL-C: at least one completed 15m candle wicked outside min(S1,PL) ${floor} – max(R1,PH) ${ceiling}.`,
-                failCandleNumber: insideFail?.candleNumber ?? null,
-                failSide: insideFail
-                  ? insideFail.brokeCeiling && insideFail.brokeFloor
-                    ? "both"
-                    : insideFail.brokeCeiling
-                      ? "ceiling"
-                      : "floor"
-                  : null,
-                failHigh: insideFail?.high ?? null,
-                failLow: insideFail?.low ?? null,
-              }
-            : {
-                pass: false,
-                label: "NO DATA",
-                detail: `P-VOL-C: no usable completed 15m candles for the previous session band check.`,
-              };
-
-      const completedPrevCandles = completedInsideSessionCandles(candles, prevStart, now);
-      const candle1Low = completedPrevCandles[0]?.low ?? null;
+      const insideR1S1 = buildVolCCheckBlock({
+        prefix: "P",
+        candles,
+        floor,
+        ceiling,
+        startTime: prevStart,
+        endTime: now,
+        r2: cpr.prevCPR.r2,
+        s2: cpr.prevCPR.s2,
+        pivotA: conAFloor,
+        pivotB: conBPivot,
+        insideRaw,
+        conAFloorPass,
+        conBCeilingPass,
+        pivotCeilingName,
+        pivotFloorRefCandle,
+        pivotRefCandle,
+        candle1Low,
+        candle1High,
+        passDetail: `P-VOL-C PASS: floor reference min(S1,PL) ${floor} and ceiling reference max(R1,PH) ${ceiling} both held — every completed 15m candle stayed inside that band, CON/MOM Pivot reference rules failed, and no one-sided Candle 1 breakout/breakdown reclassified it.`,
+        noDataDetail: "P-VOL-C: no usable completed 15m candles for the previous session band check.",
+      });
       const candle1Breakdown =
         candle1Low !== null &&
         completedPrevCandles.slice(1).some((c) => Math.max(c.open, c.close) < candle1Low);
@@ -2555,7 +2667,6 @@ function PreviousDaySection() {
                   detail: "P-VOL-A: the floor and CON-A Pivot-floor checks need usable completed 15m candles.",
                 };
 
-      const candle1High = completedPrevCandles[0]?.high ?? null;
       const candle1Breakout =
         candle1High !== null &&
         completedPrevCandles.slice(1).some((c) => Math.min(c.open, c.close) > candle1High);
@@ -2769,71 +2880,34 @@ function PreviousDaySection() {
               : null;
           ppPivotRefCandle = findPivotReferenceCandle(ppCandles, ppBPivot, ppStart, ppEnd);
 
-          const ppVolBlock: PrevDayCheckBlock =
-            ppInsideRaw === true
-              ? ppConAFloorPass === true && ppConBCeilingPass === true
-                ? {
-                    pass: false,
-                    label: "FAIL",
-                    detail: `PP-VOL-C FAIL: CON-A's floor rule passed (PPDay Pivot ${ppConAFloor}) and CON-B's ceiling rule passed (PPDay Pivot ${ppBPivot}); VOL-C requires these Pivot reference rules to fail.`,
-                    failCandleNumber: ppPivotFloorRefCandle?.candleNumber ?? ppPivotRefCandle?.candleNumber ?? null,
-                  }
-                : ppConAFloorPass === true
-                  ? {
-                      pass: false,
-                      label: "FAIL",
-                      detail: `PP-VOL-C FAIL: CON-A's floor rule (Pivot Reference Candle rule) passed (PPDay Pivot ${ppConAFloor}); VOL-C requires this floor rule to fail.`,
-                      failCandleNumber: ppPivotFloorRefCandle?.candleNumber ?? null,
-                    }
-                  : ppConBCeilingPass === true
-                    ? {
-                        pass: false,
-                        label: "FAIL",
-                        detail: `PP-VOL-C FAIL: CON-B's ceiling rule (Pivot Reference Candle rule) passed (PPDay Pivot ${ppBPivot}); VOL-C requires this ceiling rule to fail.`,
-                        failCandleNumber: ppPivotRefCandle?.candleNumber ?? null,
-                      }
-                    : {
-                        pass: true,
-                        label: "PASS",
-                        detail: `PP-VOL-C: every PP-day 15m candle stayed inside floor ${ppFloor} – ceiling ${ppCeiling}, and CON/MOM Pivot reference rules failed.`,
-                      }
-              : ppInsideRaw === false
-                ? (() => {
-                    const ppFail = explainInsideR1S1Failure(
-                      ppCandles,
-                      ppFloor,
-                      ppCeiling,
-                      ppStart,
-                      ppEnd,
-                    );
-                    return {
-                      pass: false as const,
-                      label: "FAIL",
-                      detail: ppFail
-                        ? formatInsideR1S1FailureNote(ppFail).replace(
-                            "P-VOL-C",
-                          "PP-VOL-C",
-                          )
-                        : `PP-VOL-C FAIL outside min(S1,PL) ${ppFloor} – max(R1,PH) ${ppCeiling}.`,
-                      failCandleNumber: ppFail?.candleNumber ?? null,
-                      failSide: ppFail
-                        ? ppFail.brokeCeiling && ppFail.brokeFloor
-                          ? ("both" as const)
-                          : ppFail.brokeCeiling
-                            ? ("ceiling" as const)
-                            : ("floor" as const)
-                        : null,
-                      failHigh: ppFail?.high ?? null,
-                      failLow: ppFail?.low ?? null,
-                    };
-                  })()
-                : {
-                    pass: false,
-                    label: "NO DATA",
-                    detail: `PP-VOL-C: no usable completed PP-day 15m candles.`,
-                  };
-          ppSessionLabel = new Date(ppStart).toISOString().slice(0, 10);
           const ppSource = describeLevelSource("PPDay", "PPPDay", pp, cpr.pppCPR ?? null);
+          const completedPPCandles = completedInsideSessionCandles(ppCandles, ppStart, ppEnd);
+          const ppCandle1Low = completedPPCandles[0]?.low ?? null;
+          const ppCandle1High = completedPPCandles[0]?.high ?? null;
+
+          const ppVolBlock = buildVolCCheckBlock({
+            prefix: "PP",
+            candles: ppCandles,
+            floor: ppFloor,
+            ceiling: ppCeiling,
+            startTime: ppStart,
+            endTime: ppEnd,
+            r2: pp.r2,
+            s2: pp.s2,
+            pivotA: ppConAFloor,
+            pivotB: ppBPivot,
+            insideRaw: ppInsideRaw,
+            conAFloorPass: ppConAFloorPass,
+            conBCeilingPass: ppConBCeilingPass,
+            pivotCeilingName: ppSource.pivotCeilingName,
+            pivotFloorRefCandle: ppPivotFloorRefCandle,
+            pivotRefCandle: ppPivotRefCandle,
+            candle1Low: ppCandle1Low,
+            candle1High: ppCandle1High,
+            passDetail: `PP-VOL-C: every PP-day 15m candle stayed inside floor ${ppFloor} – ceiling ${ppCeiling}, CON/MOM Pivot reference rules failed, and no one-sided Candle 1 breakout/breakdown reclassified it.`,
+            noDataDetail: "PP-VOL-C: no usable completed PP-day 15m candles.",
+          });
+          ppSessionLabel = new Date(ppStart).toISOString().slice(0, 10);
           ppLevels = {
             conABc: ppABc,
             referenceFloor: ppConAFloor,
@@ -2889,8 +2963,6 @@ function PreviousDaySection() {
               };
           ppVolatile = ppVolBlock;
 
-          const completedPPCandles = completedInsideSessionCandles(ppCandles, ppStart, ppEnd);
-          const ppCandle1Low = completedPPCandles[0]?.low ?? null;
           const ppCandle1Breakdown =
             ppCandle1Low !== null &&
             completedPPCandles.slice(1).some((c) => Math.max(c.open, c.close) < ppCandle1Low);
@@ -2926,7 +2998,6 @@ function PreviousDaySection() {
           ppVolAFromR2 = ppVolAPass === true && ppR2WickCandle !== null;
           ppPivotLevel = ppBPivot;
 
-          const ppCandle1High = completedPPCandles[0]?.high ?? null;
           const ppCandle1Breakout =
             ppCandle1High !== null &&
             completedPPCandles.slice(1).some((c) => Math.min(c.open, c.close) > ppCandle1High);
@@ -3234,9 +3305,13 @@ function PreviousDaySection() {
             const momBGuard = result.volAFloorPass === false || result.s2WickCandle !== null;
             const momAGuard = result.volBCeilingPass === false || result.r2WickCandle !== null;
             const momB = !result.pVolBFromS2 &&
-              ((rawMomB && momBGuard) || (result.volB?.detail.includes("reclassified to P-MOM-B") ?? false));
+              ((rawMomB && momBGuard) ||
+                (result.volB?.detail.includes("reclassified to P-MOM-B") ?? false) ||
+                (result.insideR1S1?.detail.includes("reclassified to P-MOM-B") ?? false));
             const momA = !result.pVolAFromR2 &&
-              ((rawMomA && momAGuard) || (result.volA?.detail.includes("reclassified to P-MOM-A") ?? false));
+              ((rawMomA && momAGuard) ||
+                (result.volA?.detail.includes("reclassified to P-MOM-A") ?? false) ||
+                (result.insideR1S1?.detail.includes("reclassified to P-MOM-A") ?? false));
             const floorRefNote = result.floorRefCandle
               ? ` Floor reference (min S1/PL ${result.floorLevel}): candle #${result.floorRefCandle.candleNumber} (low ${result.floorRefCandle.low}, high ${result.floorRefCandle.high}).`
               : ` Floor reference (min S1/PL ${result.floorLevel}): none — no candle touched the floor.`;
@@ -3339,6 +3414,8 @@ function PreviousDaySection() {
                   ? "P-VOL-B passed its ceiling and CON-B Pivot-ceiling checks; the S2 touch qualifies VOL-B instead of MOM-B."
                   : result.volB?.detail.includes("reclassified to P-MOM-B")
                   ? result.volB.detail
+                  : result.insideR1S1?.detail.includes("reclassified to P-MOM-B")
+                  ? result.insideR1S1.detail
                   : !momBGuard && result.volAFloorPass === true
                   ? `MOM-B FAIL: it can qualify only when CON-B's S1/PL reference-floor rule fails or a wick reaches S2; the floor rule passed and no candle reached S2.${floorRefNote}`
                   : !momBGuard
@@ -3365,6 +3442,8 @@ function PreviousDaySection() {
                 shown: displayed === "P-MOM-A",
                 reason: result.volA?.detail.includes("reclassified to P-MOM-A")
                   ? result.volA.detail
+                  : result.insideR1S1?.detail.includes("reclassified to P-MOM-A")
+                  ? result.insideR1S1.detail
                   : !momAGuard && result.volBCeilingPass === true
                   ? "MOM-A FAIL: it can qualify only when CON-A's reference-candle ceiling rule fails or a wick reaches R2; the ceiling rule passed and no candle reached R2."
                   : !momAGuard
@@ -3714,11 +3793,13 @@ function PreviousDaySection() {
                 const ppB = result.ppConB?.pass === true;
                 const ppMomB = !result.ppVolBFromS2 &&
                   (result.ppMomB?.pass === true ||
-                    (result.ppVolB?.detail.includes("reclassified to PP-MOM-B") ?? false));
+                    (result.ppVolB?.detail.includes("reclassified to PP-MOM-B") ?? false) ||
+                    (result.ppVolatile?.detail.includes("reclassified to PP-MOM-B") ?? false));
                 const ppA = result.ppConA?.pass === true;
-                const ppMomA =
-                  result.ppMomA?.pass === true ||
-                  (result.ppVolA?.detail.includes("reclassified to PP-MOM-A") ?? false);
+                const ppMomA = !result.ppVolAFromR2 &&
+                  (result.ppMomA?.pass === true ||
+                    (result.ppVolA?.detail.includes("reclassified to PP-MOM-A") ?? false) ||
+                    (result.ppVolatile?.detail.includes("reclassified to PP-MOM-A") ?? false));
                 const ppVol = result.ppVolatile?.pass === true;
                 const ppVolA = result.ppVolA?.pass === true;
                 const ppVolB = result.ppVolB?.pass === true;
@@ -3752,7 +3833,11 @@ function PreviousDaySection() {
                     shown: displayed === "PP-MOM-B",
                     reason: result.ppVolBFromS2
                       ? "PP-VOL-B passed its ceiling and CON-B Pivot-ceiling checks; the S2 touch qualifies VOL-B instead of MOM-B."
-                      : !ppMomB
+                      : result.ppVolB?.detail.includes("reclassified to PP-MOM-B")
+                        ? result.ppVolB.detail
+                        : result.ppVolatile?.detail.includes("reclassified to PP-MOM-B")
+                          ? result.ppVolatile.detail
+                          : !ppMomB
                       ? `PP-MOM-B failed — ${result.ppMomB?.label}: ${result.ppMomB?.detail}`
                       : ppB
                         ? "PP-MOM-B passed its rule; PP-CON-B is shown for another matching PP rule."
@@ -3775,7 +3860,11 @@ function PreviousDaySection() {
                     name: "PP-MOM-A",
                     pass: ppMomA,
                     shown: displayed === "PP-MOM-A",
-                    reason: !ppMomA
+                    reason: result.ppVolA?.detail.includes("reclassified to PP-MOM-A")
+                      ? result.ppVolA.detail
+                      : result.ppVolatile?.detail.includes("reclassified to PP-MOM-A")
+                        ? result.ppVolatile.detail
+                        : !ppMomA
                       ? `PP-MOM-A failed — ${result.ppMomA?.label}: ${result.ppMomA?.detail}`
                       : ppB || ppMomB || ppA
                         ? `PP-MOM-A passed its rule; ${displayed} is shown for another matching PP rule.`

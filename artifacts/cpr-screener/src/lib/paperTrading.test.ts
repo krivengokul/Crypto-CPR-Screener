@@ -3211,3 +3211,31 @@ test("matchesPriceBreakdownActive requires 2PLow<2CPR, <PP-Low, and <PDL togethe
     false,
   );
 });
+
+test("matchesCandleCheck and candleCheckFromRow honor VOL-C Candle-1 MOM-A/MOM-B flags", () => {
+  const row = (f: Record<string, boolean>) => f as unknown as Parameters<typeof matchesCandleCheck>[0];
+
+  // P-day VOL-C reclassified to MOM-B wins over P-VOL-A
+  const pVolCMomB = row({ PD15MInsideR1S1Pass: false, PD15MVolCMomBPass: true, PD15MVolAPass: true });
+  assert.equal(matchesCandleCheck(pVolCMomB, "MB"), true);
+  assert.equal(matchesCandleCheck(pVolCMomB, "VA"), false);
+  assert.equal(candleCheckFromRow(pVolCMomB), "MB");
+
+  // P-day VOL-C reclassified to MOM-A wins over P-VOL-B
+  const pVolCMomA = row({ PD15MInsideR1S1Pass: false, PD15MVolCMomAPass: true, PD15MVolBPass: true });
+  assert.equal(matchesCandleCheck(pVolCMomA, "MA"), true);
+  assert.equal(matchesCandleCheck(pVolCMomA, "VB"), false);
+  assert.equal(candleCheckFromRow(pVolCMomA), "MA");
+
+  // PP-day VOL-C reclassified to PP-MOM-B wins over PP-VOL-A
+  const ppVolCMomB = row({ PD15MPPInsideR1S1Pass: false, PD15MPPVolCMomBPass: true, PD15MPPVolAPass: true });
+  assert.equal(matchesCandleCheck(ppVolCMomB, "PPMB"), true);
+  assert.equal(matchesCandleCheck(ppVolCMomB, "PPVA"), false);
+  assert.equal(candleCheckFromRow(ppVolCMomB), "PPMB");
+
+  // PP-day VOL-C reclassified to PP-MOM-A wins over PP-VOL-B
+  const ppVolCMomA = row({ PD15MPPInsideR1S1Pass: false, PD15MPPVolCMomAPass: true, PD15MPPVolBPass: true });
+  assert.equal(matchesCandleCheck(ppVolCMomA, "PPMA"), true);
+  assert.equal(matchesCandleCheck(ppVolCMomA, "PPVB"), false);
+  assert.equal(candleCheckFromRow(ppVolCMomA), "PPMA");
+});

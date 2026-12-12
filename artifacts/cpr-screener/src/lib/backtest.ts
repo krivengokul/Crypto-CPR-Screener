@@ -28,10 +28,8 @@ import { gradeTargetHit } from "./backtestOutcome";
 import {
   findPD15MBelowTCPass,
   findPreviousConsolidateAPassWithZone,
-  findInsideR1S1Pass,
-  findVolAPass,
+  findInsideR1S1DetailPass,
   findVolADetailPass,
-  findVolBPass,
   findVolBDetailPass,
   findPreviousUpexPass,
   getPrevious15MACeiling,
@@ -2119,7 +2117,7 @@ async function populateAllPFilterFlags(
       },
       sessionStart,
     ),
-    findInsideR1S1Pass(
+    findInsideR1S1DetailPass(
       {
         symbol,
         source,
@@ -2215,7 +2213,7 @@ async function populateAllPFilterFlags(
       : Promise.resolve(false),
     // PP-VOLATILE-R1S1: inside max(R1,PH)–min(S1,PL) on PPDay.
     ppHasLevels
-      ? findInsideR1S1Pass(
+      ? findInsideR1S1DetailPass(
           {
             symbol,
             source,
@@ -2229,7 +2227,7 @@ async function populateAllPFilterFlags(
           },
           ppNow,
         )
-      : Promise.resolve(false),
+      : Promise.resolve({ volC: false, momA: false, momB: false }),
     // PP-VOL-A: floor passes while the PP-VOL-C ceiling rule fails.
     ppHasLevels
       ? findVolADetailPass(
@@ -2264,7 +2262,9 @@ async function populateAllPFilterFlags(
   result.PD15MAboveBCPass = momentumA === true;
   result.PD15MBelowTCPass = consolidateB === true;
   result.PD15MMomentumBPass = momentumB === true;
-  result.PD15MInsideR1S1Pass = insideR1S1 === true;
+  result.PD15MInsideR1S1Pass = insideR1S1.volC === true;
+  result.PD15MVolCMomAPass = insideR1S1.momA === true;
+  result.PD15MVolCMomBPass = insideR1S1.momB === true;
   result.PD15MVolAPass = volA.volA === true;
   result.PD15MVolAMomAPass = volA.momA === true;
   result.PD15MVolAR2Pass = volA.r2VolA;
@@ -2275,7 +2275,9 @@ async function populateAllPFilterFlags(
   result.PD15MPPConsolidateBPass = ppConsolidateB === true;
   result.PD15MPPMomentumAPass = ppMomentumA === true;
   result.PD15MPPMomentumBPass = ppMomentumB === true;
-  result.PD15MPPInsideR1S1Pass = ppInsideR1S1 === true;
+  result.PD15MPPInsideR1S1Pass = ppInsideR1S1.volC === true;
+  result.PD15MPPVolCMomAPass = ppInsideR1S1.momA === true;
+  result.PD15MPPVolCMomBPass = ppInsideR1S1.momB === true;
   result.PD15MPPVolAPass = ppVolA.volA === true;
   result.PD15MPPVolAMomAPass = ppVolA.momA === true;
   result.PD15MPPVolAR2Pass = ppVolA.r2VolA;
