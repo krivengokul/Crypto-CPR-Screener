@@ -3609,17 +3609,17 @@ function PreviousDaySection() {
               {result.pivotBelowCandles.length === 0 ? (
                 <div className="text-[11px] text-slate-500 italic">None fully below Pivot</div>
               ) : (
-                <div className="flex flex-col gap-1.5">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
                   {result.pivotBelowCandles.map((c) => (
                     <span
                       key={`below-${c.candleNumber}`}
                       title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
-                      className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded font-mono text-[11px] bg-pink-400/15 text-pink-200 border border-pink-400/40"
+                      className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-pink-400/15 text-pink-200 border border-pink-400/40 min-w-0"
                     >
-                      <span className="font-semibold">#{c.candleNumber}</span>
-                      <span className="text-[10px] text-[#ff6bb5]/80">({c.ist})</span>
-                      <span className="text-[10px] text-pink-100/90">H {c.high}</span>
-                      <span className="text-[10px] text-pink-100/90">L {c.low}</span>
+                      <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
+                      <span className="text-[9px] text-[#ff6bb5]/80">({c.ist})</span>
+                      <span className="text-[10px] text-pink-100/90 mt-0.5 leading-tight">H {c.high}</span>
+                      <span className="text-[10px] text-pink-100/90 leading-tight">L {c.low}</span>
                     </span>
                   ))}
                 </div>
@@ -3640,17 +3640,17 @@ function PreviousDaySection() {
               {result.pivotTouchCandles.length === 0 ? (
                 <div className="text-[11px] text-slate-500 italic">None touching Pivot</div>
               ) : (
-                <div className="flex flex-col gap-1.5">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
                   {result.pivotTouchCandles.map((c) => (
                     <span
                       key={`touch-${c.candleNumber}`}
                       title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
-                      className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded font-mono text-[11px] bg-amber-400/15 text-amber-100 border border-amber-400/40"
+                      className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-amber-400/15 text-amber-100 border border-amber-400/40 min-w-0"
                     >
-                      <span className="font-semibold">#{c.candleNumber}</span>
-                      <span className="text-[10px] text-amber-300/80">({c.ist})</span>
-                      <span className="text-[10px] text-amber-50/90">H {c.high}</span>
-                      <span className="text-[10px] text-amber-50/90">L {c.low}</span>
+                      <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
+                      <span className="text-[9px] text-amber-300/80">({c.ist})</span>
+                      <span className="text-[10px] text-amber-50/90 mt-0.5 leading-tight">H {c.high}</span>
+                      <span className="text-[10px] text-amber-50/90 leading-tight">L {c.low}</span>
                     </span>
                   ))}
                 </div>
@@ -3671,17 +3671,17 @@ function PreviousDaySection() {
               {result.pivotAboveCandles.length === 0 ? (
                 <div className="text-[11px] text-slate-500 italic">None fully above Pivot</div>
               ) : (
-                <div className="flex flex-col gap-1.5">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
                   {result.pivotAboveCandles.map((c) => (
                     <span
                       key={`above-${c.candleNumber}`}
                       title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
-                      className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded font-mono text-[11px] bg-emerald-500/15 text-emerald-200 border border-emerald-500/30"
+                      className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-emerald-500/15 text-emerald-200 border border-emerald-500/30 min-w-0"
                     >
-                      <span className="font-semibold">#{c.candleNumber}</span>
-                      <span className="text-[10px] text-emerald-400/80">({c.ist})</span>
-                      <span className="text-[10px] text-emerald-100/90">H {c.high}</span>
-                      <span className="text-[10px] text-emerald-100/90">L {c.low}</span>
+                      <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
+                      <span className="text-[9px] text-emerald-400/80">({c.ist})</span>
+                      <span className="text-[10px] text-emerald-100/90 mt-0.5 leading-tight">H {c.high}</span>
+                      <span className="text-[10px] text-emerald-100/90 leading-tight">L {c.low}</span>
                     </span>
                   ))}
                 </div>
