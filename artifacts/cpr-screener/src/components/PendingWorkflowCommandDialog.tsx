@@ -69,21 +69,21 @@ export function PendingWorkflowCommandDialog() {
         <div className="flex justify-end gap-2">
           <button
             type="button"
+            onClick={copyCommand}
+            className="rounded-md bg-cyan-500/20 px-3 py-1.5 text-xs font-medium text-cyan-300 transition-colors hover:bg-cyan-500/30"
+          >
+            {copied ? "Copied" : "Copy command"}
+          </button>
+          <button
+            type="button"
             onClick={() => {
               completePendingWorkflowCommand();
               setCopied(false);
               setCopyError("");
             }}
-            className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted/40"
+            className="rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-slate-400/50 hover:bg-slate-500/25 hover:text-foreground"
           >
             Done
-          </button>
-          <button
-            type="button"
-            onClick={copyCommand}
-            className="rounded-md bg-cyan-500/20 px-3 py-1.5 text-xs font-medium text-cyan-300 hover:bg-cyan-500/30"
-          >
-            {copied ? "Copied" : "Copy command"}
           </button>
         </div>
       </section>
