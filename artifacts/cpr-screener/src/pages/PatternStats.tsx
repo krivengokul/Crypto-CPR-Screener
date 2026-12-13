@@ -27,6 +27,7 @@ import {
   explainUpexFailure,
   fetchPreviousSessionCandles,
   allCandlesThroughLevel,
+  classifyCandlesVsLevel,
   type CandleBodyLevelMatch,
   formatPD15MBelowTCFailureNote,
   formatQualifyCandle,
@@ -2156,6 +2157,11 @@ type PrevDayDiagnosis = {
   };
   pivotCeilingCandles: CandleBodyLevelMatch[];
   pivotCandles: CandleBodyLevelMatch[];
+  /** PDay Pivot split: candles fully above / touching / fully below the pivot. */
+  pivotAboveCandles: CandleBodyLevelMatch[];
+  pivotTouchCandles: CandleBodyLevelMatch[];
+  pivotBelowCandles: CandleBodyLevelMatch[];
+  pivotClassifyLevel: number;
   conA: PrevDayCheckBlock;
   conB: PrevDayCheckBlock;
   momA: PrevDayCheckBlock;
@@ -2505,6 +2511,15 @@ function PreviousDaySection() {
 
       const pivotCeilingMatches = allCandlesThroughLevel(candles, conBPivot, prevStart, now);
       const pivotMatches = allCandlesThroughLevel(candles, conAFloor, prevStart, now);
+      const pivotLevelForClassify = Number.isFinite(cpr.prevCPR.pivot)
+        ? cpr.prevCPR.pivot
+        : conAFloor;
+      const pivotClassified = classifyCandlesVsLevel(
+        candles,
+        pivotLevelForClassify,
+        prevStart,
+        now,
+      );
       const zoneCounts = countConsolidateZoneCandles(
         candles,
         conABc,
@@ -3069,6 +3084,10 @@ function PreviousDaySection() {
         levels: { conABc, referenceFloor: conAFloor, ceiling, conBPivot, floor, pivotCeilingName, ceilingName, note: pSource.note },
         pivotCeilingCandles: pivotCeilingMatches,
         pivotCandles: pivotMatches,
+        pivotAboveCandles: pivotClassified.above,
+        pivotTouchCandles: pivotClassified.touch,
+        pivotBelowCandles: pivotClassified.below,
+        pivotClassifyLevel: pivotLevelForClassify,
         conA: {
           pass: failConA ? false : true,
           label: conA.label,
@@ -3574,70 +3593,102 @@ function PreviousDaySection() {
             );
           })()}
 
-          {/* Dedicated summary of all candle numbers whose range touches the Pivot ceiling (CON-B/MOM-B) and Pivot floor (CON-A/MOM-A) (wick touch counts) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {/* Pivot-Ceiling reference block */}
+          {/* PDay Pivot: candles fully below / touching / fully above (wick range) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {/* Below Pivot */}
             <div className="rounded-xl border border-pink-400/35 bg-[#141220] p-3.5">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-[#ff6bb5] tracking-wide">
-                    CANDLES TOUCHING {result.levels.pivotCeilingName.toUpperCase()}
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-mono">({result.levels.conBPivot})</span>
-                </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-pink-400/15 text-[#ff6bb5] border border-pink-400/40">
-                  {result.pivotCeilingCandles.length} {result.pivotCeilingCandles.length === 1 ? "candle" : "candles"}
+              <div className="flex items-center justify-between mb-2 gap-2">
+                <span className="font-mono text-xs font-bold text-[#ff6bb5] tracking-wide">
+                  CANDLES BELOW PDAY PIVOT
+                </span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-pink-400/15 text-[#ff6bb5] border border-pink-400/40 shrink-0">
+                  {result.pivotBelowCandles.length}
                 </span>
               </div>
-              {result.pivotCeilingCandles.length === 0 ? (
-                <div className="text-[11px] text-slate-500 italic">No candles had body spanning {result.levels.pivotCeilingName}</div>
+              <div className="text-[10px] text-slate-400 font-mono mb-2">Pivot {result.pivotClassifyLevel}</div>
+              {result.pivotBelowCandles.length === 0 ? (
+                <div className="text-[11px] text-slate-500 italic">None fully below Pivot</div>
               ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {result.pivotCeilingCandles.map((c) => (
+                <div className="flex flex-col gap-1.5">
+                  {result.pivotBelowCandles.map((c) => (
                     <span
-                      key={c.candleNumber}
+                      key={`below-${c.candleNumber}`}
                       title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[11px] bg-pink-400/15 text-pink-200 border border-pink-400/40 hover:bg-pink-500/25 cursor-default transition-colors"
+                      className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded font-mono text-[11px] bg-pink-400/15 text-pink-200 border border-pink-400/40"
                     >
                       <span className="font-semibold">#{c.candleNumber}</span>
                       <span className="text-[10px] text-[#ff6bb5]/80">({c.ist})</span>
+                      <span className="text-[10px] text-pink-100/90">H {c.high}</span>
+                      <span className="text-[10px] text-pink-100/90">L {c.low}</span>
                     </span>
                   ))}
                 </div>
               )}
             </div>
 
-            {/* Pivot reference-floor candles */}
-            <div className="rounded-xl border border-emerald-500/25 bg-[#0e1c1e] p-3.5">
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex items-center gap-2">
-                  <span className="font-mono text-xs font-bold text-emerald-400 tracking-wide">
-                    CANDLES TOUCHING PIVOT (A-FILTER REFERENCE)
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-mono">({result.levels.referenceFloor})</span>
-                </div>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                  {result.pivotCandles.length} {result.pivotCandles.length === 1 ? "candle" : "candles"}
+            {/* Touching Pivot */}
+            <div className="rounded-xl border border-amber-400/40 bg-[#1a1810] p-3.5">
+              <div className="flex items-center justify-between mb-2 gap-2">
+                <span className="font-mono text-xs font-bold text-amber-300 tracking-wide">
+                  CANDLES TOUCHING PDAY PIVOT
+                </span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/40 shrink-0">
+                  {result.pivotTouchCandles.length}
                 </span>
               </div>
-              {result.pivotCandles.length === 0 ? (
-                <div className="text-[11px] text-slate-500 italic">No candles wick-spanned Pivot</div>
+              <div className="text-[10px] text-slate-400 font-mono mb-2">Pivot {result.pivotClassifyLevel}</div>
+              {result.pivotTouchCandles.length === 0 ? (
+                <div className="text-[11px] text-slate-500 italic">None touching Pivot</div>
               ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {result.pivotCandles.map((c) => (
+                <div className="flex flex-col gap-1.5">
+                  {result.pivotTouchCandles.map((c) => (
                     <span
-                      key={c.candleNumber}
+                      key={`touch-${c.candleNumber}`}
                       title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[11px] bg-emerald-500/15 text-emerald-200 border border-emerald-500/30 hover:bg-emerald-500/25 cursor-default transition-colors"
+                      className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded font-mono text-[11px] bg-amber-400/15 text-amber-100 border border-amber-400/40"
+                    >
+                      <span className="font-semibold">#{c.candleNumber}</span>
+                      <span className="text-[10px] text-amber-300/80">({c.ist})</span>
+                      <span className="text-[10px] text-amber-50/90">H {c.high}</span>
+                      <span className="text-[10px] text-amber-50/90">L {c.low}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Above Pivot */}
+            <div className="rounded-xl border border-emerald-500/25 bg-[#0e1c1e] p-3.5">
+              <div className="flex items-center justify-between mb-2 gap-2">
+                <span className="font-mono text-xs font-bold text-emerald-400 tracking-wide">
+                  CANDLES ABOVE PDAY PIVOT
+                </span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                  {result.pivotAboveCandles.length}
+                </span>
+              </div>
+              <div className="text-[10px] text-slate-400 font-mono mb-2">Pivot {result.pivotClassifyLevel}</div>
+              {result.pivotAboveCandles.length === 0 ? (
+                <div className="text-[11px] text-slate-500 italic">None fully above Pivot</div>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  {result.pivotAboveCandles.map((c) => (
+                    <span
+                      key={`above-${c.candleNumber}`}
+                      title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
+                      className="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 px-2 py-1 rounded font-mono text-[11px] bg-emerald-500/15 text-emerald-200 border border-emerald-500/30"
                     >
                       <span className="font-semibold">#{c.candleNumber}</span>
                       <span className="text-[10px] text-emerald-400/80">({c.ist})</span>
+                      <span className="text-[10px] text-emerald-100/90">H {c.high}</span>
+                      <span className="text-[10px] text-emerald-100/90">L {c.low}</span>
                     </span>
                   ))}
                 </div>
               )}
             </div>
           </div>
+
 
           {(
             [

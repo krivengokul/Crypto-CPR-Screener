@@ -985,6 +985,48 @@ export function allCandlesThroughLevel(
   return matches;
 }
 
+/** Split completed 15m candles relative to a price level (wick range).
+ *  above: entire range above level (low > level)
+ *  touch: range spans level (low <= level <= high)
+ *  below: entire range below level (high < level)
+ */
+export function classifyCandlesVsLevel(
+  candles: OHLC[],
+  level: number,
+  startTime: number,
+  now: number,
+): { above: CandleBodyLevelMatch[]; touch: CandleBodyLevelMatch[]; below: CandleBodyLevelMatch[] } {
+  const above: CandleBodyLevelMatch[] = [];
+  const touch: CandleBodyLevelMatch[] = [];
+  const below: CandleBodyLevelMatch[] = [];
+  if (!Number.isFinite(level)) return { above, touch, below };
+  const completed = candles
+    .filter(
+      (c) =>
+        Number.isFinite(c.openTime) &&
+        c.openTime >= startTime &&
+        c.openTime + CANDLE_INTERVAL_MS <= now &&
+        Number.isFinite(c.low) &&
+        Number.isFinite(c.high),
+    )
+    .sort((a, b) => a.openTime - b.openTime);
+  for (const c of completed) {
+    const row: CandleBodyLevelMatch = {
+      candleNumber: Math.floor((c.openTime - startTime) / CANDLE_INTERVAL_MS) + 1,
+      openTime: new Date(c.openTime).toISOString(),
+      ist: new Date(c.openTime + 19_800_000).toISOString().slice(11, 16),
+      open: c.open,
+      close: c.close,
+      high: c.high,
+      low: c.low,
+    };
+    if (c.low > level) above.push(row);
+    else if (c.high < level) below.push(row);
+    else touch.push(row);
+  }
+  return { above, touch, below };
+}
+
 export function formatQualifyCandle(
   q: CandleBodyLevelMatch,
   levelName: string,
