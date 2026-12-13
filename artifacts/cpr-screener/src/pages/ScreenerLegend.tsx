@@ -606,14 +606,14 @@ function FocusToastCard({ focusToast }: { focusToast: ScreenerLegendFocusToast }
 
 /**
  * The 3-card legend grid shown above the controls row.
- * Card 1: View name, then the View's chart-link cameras (second row onward).
- * Card 2: toast-focused row SignalCode + PDay + MATCH (no legacy pattern text).
- * Card 3: selected View trade sheet (name, code, direction, entry/target/stop).
+ * Card 1 (was 3): selected View trade sheet (symbol, status, entry/target/stop).
+ * Card 2 (was 1): View name + chart-link cameras.
+ * Card 3 (was 2): toast-focused row SignalCode + PDay + MATCH.
  */
 export default function ScreenerLegend(props: ScreenerLegendProps) {
   const { focusToast } = props;
   // The toast-focused row's View wins; otherwise the left-nav selection.
-  // Cards 1 and 3 both fill in from this same View.
+  // Trade sheet + cameras both fill in from this same View.
   const focusedViewCode =
     focusToast?.signalCode && focusToast.signalCode !== "—" ? focusToast.signalCode : "";
   const shownView = focusedViewCode || props.activeSignal;
@@ -627,19 +627,7 @@ export default function ScreenerLegend(props: ScreenerLegendProps) {
         showFocusCard ? "sm:grid-cols-3" : "sm:grid-cols-2"
       }`}
     >
-      {/* Card 1: View name (row 1) + chart-link cameras (row 2 onward) */}
-      <div className="rounded-lg border border-border bg-card p-3">
-        <ViewCamerasCard viewKey={shownView} />
-      </div>
-
-      {/* Card 2: toast-focused row — only when a real focus/toast has data */}
-      {showFocusCard && focusToast ? (
-        <div className="rounded-lg border border-border bg-card p-3">
-          <FocusToastCard focusToast={focusToast} />
-        </div>
-      ) : null}
-
-      {/* Card 3: selected View — name, code, direction, entry / target / stop */}
+      {/* Card 1: selected View — symbol, status, direction, entry / target / stop */}
       <div className="rounded-lg border border-border bg-card p-3">
         <SelectedViewTradeCard
           activeSignal={shownView}
@@ -648,6 +636,18 @@ export default function ScreenerLegend(props: ScreenerLegendProps) {
           sessionExtreme={focusToast?.sessionExtreme}
         />
       </div>
+
+      {/* Card 2: View name (row 1) + chart-link cameras (row 2 onward) */}
+      <div className="rounded-lg border border-border bg-card p-3">
+        <ViewCamerasCard viewKey={shownView} />
+      </div>
+
+      {/* Card 3: toast-focused row — only when a real focus/toast has data */}
+      {showFocusCard && focusToast ? (
+        <div className="rounded-lg border border-border bg-card p-3">
+          <FocusToastCard focusToast={focusToast} />
+        </div>
+      ) : null}
     </div>
   );
 }
