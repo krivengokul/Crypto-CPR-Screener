@@ -1274,9 +1274,14 @@ function ScreenerTableRow({
   const viewLadders = matchingSignals.map((v) => {
     const viewDef = getView(v.id);
     const defs = viewDef?.levelCheckDefs;
-    const prevDefs = viewDef?.prevLevelCheckDefs?.length
-      ? viewDef.prevLevelCheckDefs
-      : defs;
+    // P-13/13 block only for Views with P-13/13 MATCH turned on; otherwise it
+    // would show a (non-enforced) red 0/13 re-using the normal Level Check defs.
+    const prevDefs =
+      viewDef?.requirePrevFullMatch === true
+        ? viewDef.prevLevelCheckDefs?.length
+          ? viewDef.prevLevelCheckDefs
+          : defs
+        : undefined;
     return {
       id: v.id,
       label: v.label,
@@ -1312,12 +1317,19 @@ function ScreenerTableRow({
   const firstDefinedView = viewLadders.find((v) => v.ladder.hasConditions);
   const selectedViewDef = activeSignal ? getView(activeSignal) : undefined;
   const firstDefinedViewDef = firstDefinedView ? getView(firstDefinedView.id) : undefined;
-  const selectedViewPrevDefs = selectedViewDef?.prevLevelCheckDefs?.length
-    ? selectedViewDef.prevLevelCheckDefs
-    : selectedViewDef?.levelCheckDefs ?? levelCheckConditions;
-  const firstDefinedViewPrevDefs = firstDefinedViewDef?.prevLevelCheckDefs?.length
-    ? firstDefinedViewDef.prevLevelCheckDefs
-    : firstDefinedViewDef?.levelCheckDefs;
+  // Same rule as above: P-13/13 only when the View has P-13/13 MATCH ON.
+  const selectedViewPrevDefs =
+    selectedViewDef?.requirePrevFullMatch === true
+      ? selectedViewDef.prevLevelCheckDefs?.length
+        ? selectedViewDef.prevLevelCheckDefs
+        : selectedViewDef.levelCheckDefs ?? levelCheckConditions
+      : undefined;
+  const firstDefinedViewPrevDefs =
+    firstDefinedViewDef?.requirePrevFullMatch === true
+      ? firstDefinedViewDef.prevLevelCheckDefs?.length
+        ? firstDefinedViewDef.prevLevelCheckDefs
+        : firstDefinedViewDef.levelCheckDefs
+      : undefined;
   const primaryView = hasSelectedView
     ? {
         name: viewName,
