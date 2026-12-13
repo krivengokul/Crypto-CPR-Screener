@@ -2223,6 +2223,10 @@ type PrevDayDiagnosis = {
   } | null;
   ppPivotCeilingCandles: CandleBodyLevelMatch[];
   ppPivotCandles: CandleBodyLevelMatch[];
+  ppPivotAboveCandles: CandleBodyLevelMatch[];
+  ppPivotTouchCandles: CandleBodyLevelMatch[];
+  ppPivotBelowCandles: CandleBodyLevelMatch[];
+  ppPivotClassifyLevel: number | null;
   ppConA: PrevDayCheckBlock | null;
   ppConB: PrevDayCheckBlock | null;
   ppMomA: PrevDayCheckBlock | null;
@@ -2757,6 +2761,10 @@ function PreviousDaySection() {
       let ppLevels: PrevDayDiagnosis["ppLevels"] = null;
       let ppPivotCeilingCandles: CandleBodyLevelMatch[] = [];
       let ppPivotCandles: CandleBodyLevelMatch[] = [];
+      let ppPivotAboveCandles: CandleBodyLevelMatch[] = [];
+      let ppPivotTouchCandles: CandleBodyLevelMatch[] = [];
+      let ppPivotBelowCandles: CandleBodyLevelMatch[] = [];
+      let ppPivotClassifyLevel: number | null = null;
       let ppConA: PrevDayCheckBlock | null = null;
       let ppConB: PrevDayCheckBlock | null = null;
       let ppMomA: PrevDayCheckBlock | null = null;
@@ -2830,6 +2838,16 @@ function PreviousDaySection() {
           );
           ppPivotCeilingCandles = allCandlesThroughLevel(ppCandles, ppBPivot, ppStart, ppEnd);
           ppPivotCandles = allCandlesThroughLevel(ppCandles, ppConAFloor, ppStart, ppEnd);
+          ppPivotClassifyLevel = Number.isFinite(pp.pivot) ? pp.pivot : ppConAFloor;
+          const ppClassified = classifyCandlesVsLevel(
+            ppCandles,
+            ppPivotClassifyLevel,
+            ppStart,
+            ppEnd,
+          );
+          ppPivotAboveCandles = ppClassified.above;
+          ppPivotTouchCandles = ppClassified.touch;
+          ppPivotBelowCandles = ppClassified.below;
           const ppPivotCeilingTouch = ppPivotCeilingCandles[0] ?? null;
           const ppPivotTouch = ppPivotCandles[0] ?? null;
           const ppConBNote = ppFailConB
@@ -3142,6 +3160,10 @@ function PreviousDaySection() {
         ppLevels,
         ppPivotCeilingCandles,
         ppPivotCandles,
+        ppPivotAboveCandles,
+        ppPivotTouchCandles,
+        ppPivotBelowCandles,
+        ppPivotClassifyLevel,
         ppPivotFloorRefCandle,
         ppConAFloorPass,
         ppPivotRefCandle,
@@ -4027,44 +4049,99 @@ function PreviousDaySection() {
                   </div>
                 );
               })()}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="rounded-xl border border-pink-400/35 bg-[#141220] p-3.5">
-                  <div className="mb-2 font-mono text-xs font-bold text-[#ff6bb5]">
-                    PP CANDLES TOUCHING {result.ppLevels.pivotCeilingName.toUpperCase()} ({result.ppLevels.conBPivot})
+                  <div className="flex items-center justify-between mb-2 gap-2">
+                    <span className="font-mono text-xs font-bold text-[#ff6bb5] tracking-wide">
+                      PP CANDLES BELOW PPDAY PIVOT
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-pink-400/15 text-[#ff6bb5] border border-pink-400/40 shrink-0">
+                      {result.ppPivotBelowCandles.length}
+                    </span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {result.ppPivotCeilingCandles.length === 0 ? (
-                      <span className="text-[11px] text-slate-500 italic">none</span>
-                    ) : (
-                      result.ppPivotCeilingCandles.map((c) => (
+                  <div className="text-[10px] text-slate-400 font-mono mb-2">
+                    Pivot {result.ppPivotClassifyLevel ?? result.ppLevels.referenceFloor}
+                  </div>
+                  {result.ppPivotBelowCandles.length === 0 ? (
+                    <div className="text-[11px] text-slate-500 italic">None fully below Pivot</div>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                      {result.ppPivotBelowCandles.map((c) => (
                         <span
-                          key={c.candleNumber}
-                          className="inline-flex px-2 py-0.5 rounded font-mono text-[11px] bg-pink-400/15 text-pink-200 border border-pink-400/40"
+                          key={`pp-below-${c.candleNumber}`}
+                          title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
+                          className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-pink-400/15 text-pink-200 border border-pink-400/40 min-w-0"
                         >
-                          #{c.candleNumber} ({c.ist})
+                          <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
+                          <span className="text-[9px] text-[#ff6bb5]/80">({c.ist})</span>
+                          <span className="text-[10px] text-pink-100/90 mt-0.5 leading-tight">H {c.high}</span>
+                          <span className="text-[10px] text-pink-100/90 leading-tight">L {c.low}</span>
                         </span>
-                      ))
-                    )}
+                      ))}
+                    </div>
+                  )}
+                </div>
+                <div className="rounded-xl border border-amber-400/40 bg-[#1a1810] p-3.5">
+                  <div className="flex items-center justify-between mb-2 gap-2">
+                    <span className="font-mono text-xs font-bold text-amber-300 tracking-wide">
+                      PP CANDLES TOUCHING PPDAY PIVOT
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/40 shrink-0">
+                      {result.ppPivotTouchCandles.length}
+                    </span>
                   </div>
+                  <div className="text-[10px] text-slate-400 font-mono mb-2">
+                    Pivot {result.ppPivotClassifyLevel ?? result.ppLevels.referenceFloor}
+                  </div>
+                  {result.ppPivotTouchCandles.length === 0 ? (
+                    <div className="text-[11px] text-slate-500 italic">None touching Pivot</div>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                      {result.ppPivotTouchCandles.map((c) => (
+                        <span
+                          key={`pp-touch-${c.candleNumber}`}
+                          title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
+                          className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-amber-400/15 text-amber-100 border border-amber-400/40 min-w-0"
+                        >
+                          <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
+                          <span className="text-[9px] text-amber-300/80">({c.ist})</span>
+                          <span className="text-[10px] text-amber-50/90 mt-0.5 leading-tight">H {c.high}</span>
+                          <span className="text-[10px] text-amber-50/90 leading-tight">L {c.low}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="rounded-xl border border-emerald-500/25 bg-[#0e1c1e] p-3.5">
-                  <div className="mb-2 font-mono text-xs font-bold text-emerald-400">
-                    PP CANDLES TOUCHING PPDAY PIVOT (REFERENCE FLOOR) ({result.ppLevels.referenceFloor})
+                  <div className="flex items-center justify-between mb-2 gap-2">
+                    <span className="font-mono text-xs font-bold text-emerald-400 tracking-wide">
+                      PP CANDLES ABOVE PPDAY PIVOT
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
+                      {result.ppPivotAboveCandles.length}
+                    </span>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {result.ppPivotCandles.length === 0 ? (
-                      <span className="text-[11px] text-slate-500 italic">none</span>
-                    ) : (
-                      result.ppPivotCandles.map((c) => (
+                  <div className="text-[10px] text-slate-400 font-mono mb-2">
+                    Pivot {result.ppPivotClassifyLevel ?? result.ppLevels.referenceFloor}
+                  </div>
+                  {result.ppPivotAboveCandles.length === 0 ? (
+                    <div className="text-[11px] text-slate-500 italic">None fully above Pivot</div>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                      {result.ppPivotAboveCandles.map((c) => (
                         <span
-                          key={c.candleNumber}
-                          className="inline-flex px-2 py-0.5 rounded font-mono text-[11px] bg-emerald-500/15 text-emerald-200 border border-emerald-500/30"
+                          key={`pp-above-${c.candleNumber}`}
+                          title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
+                          className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-emerald-500/15 text-emerald-200 border border-emerald-500/30 min-w-0"
                         >
-                          #{c.candleNumber} ({c.ist})
+                          <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
+                          <span className="text-[9px] text-emerald-400/80">({c.ist})</span>
+                          <span className="text-[10px] text-emerald-100/90 mt-0.5 leading-tight">H {c.high}</span>
+                          <span className="text-[10px] text-emerald-100/90 leading-tight">L {c.low}</span>
                         </span>
-                      ))
-                    )}
-                  </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
               {(
