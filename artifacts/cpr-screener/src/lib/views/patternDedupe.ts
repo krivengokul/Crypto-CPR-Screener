@@ -37,7 +37,7 @@ export interface PatternTwin {
 export interface PatternDedupe {
   /** Selection values of copies that the picker should not render. */
   hidden: ReadonlySet<string>;
-  /** Visible copy's selection value → its hidden twins (for chips). */
+  /** Visible copy's selection value → its twins, hidden or kept visible, for chips. */
   twins: ReadonlyMap<string, PatternTwin[]>;
   /** Selection value → its section label, for every member of a duplicate group. */
   contextOf: ReadonlyMap<string, string>;
@@ -220,6 +220,13 @@ export function computePatternDedupe(tree: ViewTreeNode[]): PatternDedupe {
       if (redundant.get(e.value)) {
         hidden.add(e.value);
         primaryOf.set(e.value, primary.value);
+        const list = twins.get(primary.value) ?? [];
+        list.push({ value: e.value, catKey: e.catKey, context: e.context });
+        twins.set(primary.value, list);
+      } else if (e !== primary) {
+        // Kept visible because it has Views of its own (e.g. OutCPR's copy), but it is
+        // still the same pattern: offer a chip on the primary row too. Not hidden, so
+        // its own row stays where it is.
         const list = twins.get(primary.value) ?? [];
         list.push({ value: e.value, catKey: e.catKey, context: e.context });
         twins.set(primary.value, list);
