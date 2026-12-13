@@ -5303,6 +5303,6 @@ export const COMPRESSED_VIEWS: ViewDef[] = [
         ]
       }
     ],
-        requireFullMatch: true,
+        requireFullMatch: false,
       }
 ];
