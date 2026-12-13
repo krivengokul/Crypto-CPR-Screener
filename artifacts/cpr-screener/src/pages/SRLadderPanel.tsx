@@ -732,15 +732,8 @@ function CPRLevelChartView({
 
   return (
     <div className="min-w-0">
-      <div className="mb-1.5 flex flex-nowrap items-center gap-1.5 pl-2 text-left">
-        <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-          Levels VIEW
-        </p>
-        {/* Attach Chart moved here from the right-side toolbar — same
-            ChartLinkControl, just relocated next to "Levels VIEW" so it
-            sits where the ViewNameBadge/Viewcode used to. The
-            ViewNameBadge/Viewcode text now lives in that toolbar instead
-            (see SRLadderPanel's "Top Right Section"). */}
+      <div className="mb-1.5 flex w-full flex-nowrap items-center justify-start text-left">
+        {/* Keep the chart-link control at the chart's left edge. */}
         {rowKey && <ChartLinkControl viewKey={chartViewKey ?? viewKey ?? ""} rowKey={rowKey} />}
       </div>
       <svg
