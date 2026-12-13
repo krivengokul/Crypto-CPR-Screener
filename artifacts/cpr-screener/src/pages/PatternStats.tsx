@@ -21,6 +21,7 @@ import {
   Target,
   Crosshair,
   ExternalLink,
+  X,
 } from "lucide-react";
 import {
   explainPD15MBelowTCFailure,
@@ -193,7 +194,7 @@ const SIGNALS_OPTION: CategoryOption = {
 const PREVIOUS_DAY_CATEGORY_KEY = "previous-day";
 const PREVIOUS_DAY_OPTION: CategoryOption = {
   id: PREVIOUS_DAY_CATEGORY_KEY,
-  label: "Previous Day",
+  label: "CANDLES",
   subtitle: "Why P-CONSOLIDATE-A / P-CONSOLIDATE-B failed (or passed) on the previous 15m session for one symbol + date.",
   icon: Search,
 };
@@ -3199,7 +3200,7 @@ function PreviousDaySection() {
   return (
     <section className="space-y-4">
       <div className="rounded-xl border border-[#22354a] bg-[#0c131f] p-4">
-        <h2 className="mb-1 text-sm font-semibold text-teal-300">Previous Day — 15m P- / PP- rule checks</h2>
+        <h2 className="mb-1 text-sm font-semibold text-teal-300">CANDLES — 15m P- / PP- rule checks</h2>
         <p className="mb-3 text-[11px] text-slate-400">
           Enter a symbol and entry date (UTC session day). Checks each P- and PP- rule against its
           corresponding 15m session, including the floor/ceiling conditions that distinguish VOL-A,
@@ -3211,13 +3212,25 @@ function PreviousDaySection() {
             <div className="relative">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-teal-400" />
               <input
-                type="search"
+                type="text"
                 value={symbol}
-                onChange={(e) => setSymbol(e.target.value)}
+                onChange={(e) => setSymbol(e.target.value.toUpperCase())}
                 onKeyDown={(e) => e.key === "Enter" && void run()}
                 placeholder="BTCUSDT"
-                className={`${CONTROL_BOX} w-44 py-1.5 pl-8 pr-3`}
+                autoCapitalize="characters"
+                spellCheck={false}
+                className={`${CONTROL_BOX} w-44 py-1.5 pl-8 pr-8 uppercase`}
               />
+              {symbol.trim() !== "" && (
+                <button
+                  type="button"
+                  aria-label="Clear symbol"
+                  onClick={() => setSymbol("")}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-200 hover:bg-slate-700/50"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </label>
           <DateField
