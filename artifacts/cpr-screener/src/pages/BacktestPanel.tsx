@@ -1,5 +1,12 @@
 import { useState, useEffect, useRef, useMemo, useDeferredValue, Fragment } from "react";
 import { upperCaseInput } from "@/lib/inputUtils";
+import {
+  CPR_WIDTH_FILTERS,
+  CPR_TOUCH_FILTERS,
+  CPR_PDHL_FILTERS,
+  matchesCprTouchFilter,
+  matchesPdhlFilter,
+} from "@/lib/cprRowFilters";
 import { setPendingWorkflowCommand } from "@/lib/pendingWorkflowCommand";
 import {
   RefreshCw,
@@ -2664,6 +2671,12 @@ export default function BacktestPanel() {
   const [showCandleList, setShowCandleList] = useState(false);
   const [pCandleFilter, setPCandleFilter] = useState("");
   const [ppCandleFilter, setPPCandleFilter] = useState("");
+  // CPR / TOUCH / PDH-PDL chips (like the Screener's "CPR" panel). Width+TOUCH
+  // chips are single-select; PDH/PDL chips are multi-select. All combine (AND).
+  const [showCprList, setShowCprList] = useState(false);
+  const [cprTouchFilter, setCprTouchFilter] = useState("");
+  const [pdhlFilters, setPdhlFilters] = useState<Set<string>>(() => new Set());
+  const cprFilterActive = !!cprTouchFilter || pdhlFilters.size > 0;
 
   // Pattern picker (replaces the old native <select>) — supports search
   // and collapsible top-level groups, which a native <select>/<option>
@@ -3079,34 +3092,36 @@ export default function BacktestPanel() {
   // counts above the table (symbols matched / pass / fail / hit rate)
   // keep reporting the full run, not just what's currently visible.
   const passesCandleFilters = (raw: CPRResult | undefined): boolean => {
-    if (!pCandleFilter && !ppCandleFilter) return true;
+    if (!pCandleFilter && !ppCandleFilter && !cprFilterActive) return true;
     if (!raw) return false;
     if (pCandleFilter && !matchesCandleCheck(raw, pCandleFilter)) return false;
     if (ppCandleFilter && !matchesCandleCheck(raw, ppCandleFilter)) return false;
+    if (cprTouchFilter && !matchesCprTouchFilter(raw, cprTouchFilter)) return false;
+    for (const id of pdhlFilters) if (!matchesPdhlFilter(raw, id)) return false;
     return true;
   };
 
   const filteredCategoryRows = useMemo(() => {
     const q = deferredResultSearch.trim().toLowerCase();
-    if (!q && !pCandleFilter && !ppCandleFilter) return categoryRows;
+    if (!q && !pCandleFilter && !ppCandleFilter && !cprFilterActive) return categoryRows;
     return categoryRows.filter(
       (r) =>
         (!q || r.symbol.toLowerCase().includes(q) || r.entryDate.toLowerCase().includes(q)) &&
         passesCandleFilters(r.raw)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categoryRows, deferredResultSearch, pCandleFilter, ppCandleFilter]);
+  }, [categoryRows, deferredResultSearch, pCandleFilter, ppCandleFilter, cprTouchFilter, pdhlFilters]);
 
   const filteredRows = useMemo(() => {
     const q = deferredResultSearch.trim().toLowerCase();
-    if (!q && !pCandleFilter && !ppCandleFilter) return rows;
+    if (!q && !pCandleFilter && !ppCandleFilter && !cprFilterActive) return rows;
     return rows.filter(
       (r) =>
         (!q || r.symbol.toLowerCase().includes(q) || r.entryDate.toLowerCase().includes(q)) &&
         passesCandleFilters(r.raw)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, deferredResultSearch, pCandleFilter, ppCandleFilter]);
+  }, [rows, deferredResultSearch, pCandleFilter, ppCandleFilter, cprTouchFilter, pdhlFilters]);
 
   const rowResult = (row: BacktestRow) =>
     isViewOnly ? row.result : row.viewOutcome?.result;
@@ -3373,6 +3388,33 @@ export default function BacktestPanel() {
           </button>
           <button
             type="button"
+            onClick={() => setShowCprList((v) => !v)}
+            className={`flex items-center gap-0.5 text-xs font-bold uppercase tracking-wide px-2 py-1 rounded border border-border transition-colors shrink-0 ${
+              showCprList || cprFilterActive
+                ? "bg-foreground/15 text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+            title={showCprList ? "Hide CPR filters" : "Show CPR filters"}
+          >
+            <span className="leading-none">{showCprList ? "−" : "+"}</span>
+            CPR
+          </button>
+          {cprFilterActive && (
+            <button
+              type="button"
+              onClick={() => {
+                setCprTouchFilter("");
+                setPdhlFilters(new Set());
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 transition cursor-pointer shrink-0"
+              title="Clear CPR filters"
+            >
+              <X className="w-3 h-3" />
+              <span>Clear</span>
+            </button>
+          )}
+          <button
+            type="button"
             onClick={() => setShowCandleList((v) => !v)}
             className={`flex items-center gap-0.5 text-xs font-bold uppercase tracking-wide px-2 py-1 rounded border border-border transition-colors shrink-0 ${
               showCandleList || pCandleFilter || ppCandleFilter
@@ -3479,6 +3521,51 @@ export default function BacktestPanel() {
                       {selected
                         ? `✕ ${option.label.split(" (")[0]}`
                         : option.label.split(" (")[0]}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+        {showCprList && (
+          <div className="mt-1.5 space-y-1.5">
+            {([
+              { label: "CPR:", chips: CPR_WIDTH_FILTERS, multi: false },
+              { label: "TOUCH:", chips: CPR_TOUCH_FILTERS, multi: false },
+              { label: "PDH/PDL:", chips: CPR_PDHL_FILTERS, multi: true },
+            ] as const).map((group) => (
+              <div key={group.label} className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 min-w-[64px] text-[10px] font-semibold uppercase tracking-wider text-cyan-400 whitespace-nowrap">
+                  {group.label}
+                </span>
+                {(group.chips as ReadonlyArray<{ id: string; label: string; title?: string }>).map((chip) => {
+                  const selected = group.multi ? pdhlFilters.has(chip.id) : cprTouchFilter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => {
+                        if (group.multi) {
+                          setPdhlFilters((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(chip.id)) next.delete(chip.id);
+                            else next.add(chip.id);
+                            return next;
+                          });
+                        } else {
+                          setCprTouchFilter(selected ? "" : chip.id);
+                        }
+                      }}
+                      className={`rounded-md border px-2 py-1 text-[11px] transition ${
+                        selected
+                          ? "border-cyan-500/50 bg-cyan-500/15 text-cyan-300 font-bold"
+                          : "border-border/70 bg-background text-muted-foreground hover:border-cyan-500/40 hover:text-foreground"
+                      }`}
+                      title={chip.title ?? `Show only rows matching ${chip.label}`}
+                    >
+                      {selected ? `✕ ${chip.label}` : chip.label}
                     </button>
                   );
                 })}
