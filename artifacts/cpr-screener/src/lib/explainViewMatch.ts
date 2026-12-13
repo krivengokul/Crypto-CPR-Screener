@@ -26,7 +26,7 @@ export function explainViewMatch(symbol: string, viewQuery?: string) {
   }
   const q = (viewQuery ?? "").toLowerCase();
   const views = VIEWS.filter(
-    (v) => v.kind === "view" && q && (v.key.toLowerCase().includes(q) || (v.label ?? "").toLowerCase().includes(q)),
+    (v) => (v.kind === "view" || (v.kind === "pattern" && v.key.toLowerCase() === q)) && q && (v.key.toLowerCase().includes(q) || (v.label ?? "").toLowerCase().includes(q)),
   );
   if (!views.length) {
     console.warn(`[cprExplainView] no View matches "${viewQuery}".`);

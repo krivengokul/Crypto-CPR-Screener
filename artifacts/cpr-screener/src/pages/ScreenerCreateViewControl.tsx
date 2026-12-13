@@ -82,7 +82,11 @@ export default function ScreenerCreateViewControl({
   // When the combined code isn't a registered node (e.g. Touch rows: OUT-…/OVA-…/INCPR-…
   // patterns), use the deepest registered pattern under the row's category that the row passes.
   const rowPatternKey = useMemo(() => {
-    if (rowPatternCode && getView(rowPatternCode)?.kind === "pattern") return rowPatternCode;
+    // The plain code may be registered under ANOTHER section (e.g. Compressed's
+    // "C-C-BB-AA-CL3U3" for an Overlap row); only accept it when the row passes it.
+    if (rowPatternCode && getView(rowPatternCode)?.kind === "pattern" && passesView(row, rowPatternCode)) {
+      return rowPatternCode;
+    }
     if (matchingPattern || !categoryKey) return "";
     const depthUnder = (key: string): number => {
       let depth = 0;
