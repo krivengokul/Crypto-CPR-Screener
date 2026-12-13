@@ -2658,6 +2658,12 @@ export default function BacktestPanel() {
   const [todayCPRSizeFilter, setTodayCPRSizeFilter] = useState<CPRSizeKey | "">("");
   /** SIZE panel open/closed — same toggle pattern as Screener. */
   const [showSizeList, setShowSizeList] = useState(false);
+  // Previous-day / prevprev-day 15m session candle filters (like the Screener's
+  // "Candle" panel). Applied to the displayed result rows via each row's own
+  // 15m flags; a P-code and a PP-code combine (AND).
+  const [showCandleList, setShowCandleList] = useState(false);
+  const [pCandleFilter, setPCandleFilter] = useState("");
+  const [ppCandleFilter, setPPCandleFilter] = useState("");
 
   // Pattern picker (replaces the old native <select>) — supports search
   // and collapsible top-level groups, which a native <select>/<option>
@@ -3072,21 +3078,35 @@ export default function BacktestPanel() {
   // categoryRows/rows (rather than filtering in place) so the summary
   // counts above the table (symbols matched / pass / fail / hit rate)
   // keep reporting the full run, not just what's currently visible.
+  const passesCandleFilters = (raw: CPRResult | undefined): boolean => {
+    if (!pCandleFilter && !ppCandleFilter) return true;
+    if (!raw) return false;
+    if (pCandleFilter && !matchesCandleCheck(raw, pCandleFilter)) return false;
+    if (ppCandleFilter && !matchesCandleCheck(raw, ppCandleFilter)) return false;
+    return true;
+  };
+
   const filteredCategoryRows = useMemo(() => {
     const q = deferredResultSearch.trim().toLowerCase();
-    if (!q) return categoryRows;
+    if (!q && !pCandleFilter && !ppCandleFilter) return categoryRows;
     return categoryRows.filter(
-      (r) => r.symbol.toLowerCase().includes(q) || r.entryDate.toLowerCase().includes(q)
+      (r) =>
+        (!q || r.symbol.toLowerCase().includes(q) || r.entryDate.toLowerCase().includes(q)) &&
+        passesCandleFilters(r.raw)
     );
-  }, [categoryRows, deferredResultSearch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [categoryRows, deferredResultSearch, pCandleFilter, ppCandleFilter]);
 
   const filteredRows = useMemo(() => {
     const q = deferredResultSearch.trim().toLowerCase();
-    if (!q) return rows;
+    if (!q && !pCandleFilter && !ppCandleFilter) return rows;
     return rows.filter(
-      (r) => r.symbol.toLowerCase().includes(q) || r.entryDate.toLowerCase().includes(q)
+      (r) =>
+        (!q || r.symbol.toLowerCase().includes(q) || r.entryDate.toLowerCase().includes(q)) &&
+        passesCandleFilters(r.raw)
     );
-  }, [rows, deferredResultSearch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, deferredResultSearch, pCandleFilter, ppCandleFilter]);
 
   const rowResult = (row: BacktestRow) =>
     isViewOnly ? row.result : row.viewOutcome?.result;
@@ -3351,6 +3371,43 @@ export default function BacktestPanel() {
               </span>
             )}
           </button>
+          <button
+            type="button"
+            onClick={() => setShowCandleList((v) => !v)}
+            className={`flex items-center gap-0.5 text-xs font-bold uppercase tracking-wide px-2 py-1 rounded border border-border transition-colors shrink-0 ${
+              showCandleList || pCandleFilter || ppCandleFilter
+                ? "bg-foreground/15 text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+            title={showCandleList ? "Hide previous session candle filters" : "Show previous session candle filters"}
+          >
+            <span className="leading-none">{showCandleList ? "−" : "+"}</span>
+            CANDLE
+            {(pCandleFilter || ppCandleFilter) && (
+              <span className="ml-1 text-[10px] font-semibold text-cyan-300">
+                {[
+                  ppCandleFilter && PP_CANDLE_CHECK_OPTIONS.find((o) => o.value === ppCandleFilter)?.label,
+                  pCandleFilter && CANDLE_CHECK_OPTIONS.find((o) => o.value === pCandleFilter)?.label,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </span>
+            )}
+          </button>
+          {(pCandleFilter || ppCandleFilter) && (
+            <button
+              type="button"
+              onClick={() => {
+                setPCandleFilter("");
+                setPPCandleFilter("");
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 transition cursor-pointer shrink-0"
+              title="Clear candle filters"
+            >
+              <X className="w-3 h-3" />
+              <span>Clear</span>
+            </button>
+          )}
           {(prevCPRSizeFilter || todayCPRSizeFilter) && (
             <button
               type="button"
@@ -3422,6 +3479,54 @@ export default function BacktestPanel() {
                       {selected
                         ? `✕ ${option.label.split(" (")[0]}`
                         : option.label.split(" (")[0]}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
+        {showCandleList && (
+          <div className="mt-1.5 space-y-1.5">
+            {([
+              {
+                label: "Previous day session candles:",
+                codes: ["CA", "MA", "CB", "MB", "VR", "VA", "VB"],
+                options: CANDLE_CHECK_OPTIONS,
+                value: pCandleFilter,
+                onChange: setPCandleFilter,
+              },
+              {
+                label: "Prevprev day session candles:",
+                codes: ["PPCA", "PPCB", "PPMA", "PPMB", "PPVR", "PPVA", "PPVB"],
+                options: PP_CANDLE_CHECK_OPTIONS,
+                value: ppCandleFilter,
+                onChange: setPPCandleFilter,
+              },
+            ] as const).map((group) => (
+              <div key={group.label} className="flex flex-wrap items-center gap-1">
+                <span className="mr-1 text-[10px] font-semibold uppercase tracking-wider text-cyan-400 whitespace-nowrap">
+                  {group.label}
+                </span>
+                {group.codes.map((code) => {
+                  const label = (group.options as ReadonlyArray<{ value: string; label: string }>).find(
+                    (o) => o.value === code
+                  )?.label ?? code;
+                  const selected = group.value === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => group.onChange(selected ? "" : code)}
+                      className={`rounded-md border px-2 py-1 text-[11px] transition ${
+                        selected
+                          ? "border-cyan-500/50 bg-cyan-500/15 text-cyan-300 font-bold"
+                          : "border-border/70 bg-background text-muted-foreground hover:border-cyan-500/40 hover:text-foreground"
+                      }`}
+                      title={selected ? `Clear ${label} filter` : `Show only rows that match ${label}`}
+                    >
+                      {selected ? `✕ ${label}` : label}
                     </button>
                   );
                 })}
