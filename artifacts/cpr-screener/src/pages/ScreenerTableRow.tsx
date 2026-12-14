@@ -868,6 +868,29 @@ export function renderGapBadge(r: CPRResult) {
 }
 
 /**
+ * Plain-text GapBadge for Active Views column — same visual language as the
+ * pattern code (font-mono, bold, no pill), shown inline next to it.
+ */
+export function renderGapBadgeText(r: CPRResult) {
+  const label = computeGapBadge(r);
+  if (!label) return null;
+  const colorClass =
+    label.startsWith("R")
+      ? "text-emerald-400"
+      : label.startsWith("S")
+      ? "text-[#ff6bb5]"
+      : "text-amber-300";
+  return (
+    <span
+      className={`font-mono text-[11px] font-bold tracking-tight whitespace-nowrap select-all ${colorClass}`}
+      title={`GapBadge: ${label} — RRSSGap x PDHPDLGap x prev/today HLSwitch`}
+    >
+      {label}
+    </span>
+  );
+}
+
+/**
  * renderPivotAndGapBadges — PivotPattern badge + GapBadge together on one
  * line, for the Pattern column's second row (ScreenerTableRow). Thin
  * combinator over computeInnerLevelPattern/getBadgeClasses (mirroring
@@ -1517,10 +1540,11 @@ function ScreenerTableRow({
               showTrigger={!hasSpecificMatchingView}
             />
           </div>
-          {/* Combined pattern code (e.g. B-B-BB-BB-L4U4) — moved here from the Pattern column; PP/P badges now live in Pattern row 1. */}
-          {getCombinedPatternCode(r).combined && (
-            <div className="mt-1 flex flex-nowrap items-center gap-1 whitespace-nowrap">
+          {/* Combined pattern code + GapBadge as plain text (e.g. C-B-BB-C-CL3U2  RH-GapAB). */}
+          {(getCombinedPatternCode(r).combined || computeGapBadge(r)) && (
+            <div className="mt-1 flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
               {renderCombinedPatternLabel(r)}
+              {renderGapBadgeText(r)}
             </div>
           )}
           {/* P-day badge renders only when the shared exclusive classifier
