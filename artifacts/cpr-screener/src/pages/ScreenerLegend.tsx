@@ -36,6 +36,8 @@ export interface ScreenerLegendFocusToast {
    * e.g. "PP-CONSOLIDATE-A", "PP-CONSOLIDATE-B", or both joined with " + ".
    */
   ppDayText?: string;
+  /** Composite GapBadge, e.g. "RH-GapAB" — shown as Gap: above MATCH. */
+  gapBadge?: string;
   /** Level-check score, e.g. "11/13" or "—". */
   matchText: string;
   /** Per-symbol trade status for the focused View (same as STATUS column). */
@@ -576,24 +578,42 @@ function FocusToastCard({ focusToast }: { focusToast: ScreenerLegendFocusToast }
       >
         {focusToast.signalCode || "—"}
       </div>
-      <div className="text-xs font-semibold font-mono leading-tight">
-        <span className="text-muted-foreground">PDay:</span>
+      {/* Price Action: PDay + PPDay on one line */}
+      <div className="text-xs font-semibold font-mono leading-tight flex flex-wrap items-center gap-x-1.5">
+        <span className="text-muted-foreground">Price Action:</span>
         <span
           className={PDAY_COLORS[focusToast.pDayText] ? undefined : "text-slate-200"}
           style={PDAY_COLORS[focusToast.pDayText] ? { color: PDAY_COLORS[focusToast.pDayText] } : undefined}
         >
-          {focusToast.pDayText}
+          {focusToast.pDayText || "—"}
         </span>
+        {focusToast.ppDayText ? (
+          <>
+            <span className="text-slate-500">·</span>
+            {focusToast.ppDayText.split(" + ").map((part, i) => (
+              <span key={part}>
+                {i > 0 ? <span className="text-slate-500"> + </span> : null}
+                <span style={{ color: PPDAY_COLORS[part] ?? "#94a3b8" }}>{part}</span>
+              </span>
+            ))}
+          </>
+        ) : null}
       </div>
-      {focusToast.ppDayText ? (
-        <div className="text-xs font-semibold font-mono leading-tight flex flex-wrap items-center gap-x-1">
-          <span className="text-muted-foreground">PPDay:</span>
-          {focusToast.ppDayText.split(" + ").map((part, i) => (
-            <span key={part}>
-              {i > 0 ? <span className="text-slate-500"> + </span> : null}
-              <span style={{ color: PPDAY_COLORS[part] ?? "#94a3b8" }}>{part}</span>
-            </span>
-          ))}
+      {/* Gap badge above MATCH */}
+      {focusToast.gapBadge ? (
+        <div className="text-xs font-semibold font-mono leading-tight">
+          <span className="text-muted-foreground">Gap:</span>{" "}
+          <span
+            className={
+              focusToast.gapBadge.startsWith("R")
+                ? "text-emerald-400"
+                : focusToast.gapBadge.startsWith("S")
+                  ? "text-[#ff6bb5]"
+                  : "text-amber-300"
+            }
+          >
+            {focusToast.gapBadge}
+          </span>
         </div>
       ) : null}
       <div className="text-xs font-semibold font-mono leading-tight">

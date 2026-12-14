@@ -872,6 +872,12 @@ export default function Screener({
             : matchesPriceBreakoutActive(row)
               ? "active"
               : viewStatus;
+      let gapBadge: string | undefined;
+      try {
+        gapBadge = computeGapBadge(row) || undefined;
+      } catch {
+        gapBadge = undefined;
+      }
       setLegendToastFocus({
         symbol: row.symbol,
         source: row.source,
@@ -879,6 +885,7 @@ export default function Screener({
         direction,
         pDayText,
         ppDayText,
+        gapBadge,
         matchText,
         status: effectiveStatus,
         sessionExtreme: sessionExtreme ?? null,
