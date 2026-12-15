@@ -32,9 +32,6 @@ export type ExclusiveCandleRuleInputs = {
   volCLime: boolean;
   volALime: boolean;
   volBLime: boolean;
-  /** VOL-C Candle1 one-sided → CON-CA / CON-CB (not normal CON-A / CON-B). */
-  volCConCA?: boolean;
-  volCConCB?: boolean;
 };
 
 /** Shared exclusive P/PP rule priority. Callers provide evaluated rule results. */
@@ -42,9 +39,6 @@ export function classifyExclusiveCandleLabel(
   rules: ExclusiveCandleRuleInputs,
 ): string | null {
   const { prefix, conA, conB, conSide, momA, momB, inside, volA, volB } = rules;
-  // VOL-C Candle1 one-sided reclass (before normal CON-A / CON-B)
-  if (rules.volCConCB) return `${prefix}-CON-CB`;
-  if (rules.volCConCA) return `${prefix}-CON-CA`;
   const exclusiveConB = conB && (!conA || conSide === "B");
   const exclusiveConA = conA && (!conB || conSide !== "B");
   if (exclusiveConB) return `${prefix}-CON-B`;
@@ -64,9 +58,9 @@ export function classifyExclusiveCandleLabel(
 }
 
 export function exclusiveCandleLabelColor(label: string): string {
-  if (label.includes("CON-CB") || label.includes("CON-B")) return "#ff6bb5";
+  if (label.includes("CON-B")) return "#ff6bb5";
   if (label.includes("MOM-B")) return "#ff6bb5"; // bright pink
-  if (label.includes("CON-CA") || label.includes("CON-A")) return label.startsWith("PP-") ? "#2dd4bf" : "#03b07c";
+  if (label.includes("CON-A")) return label.startsWith("PP-") ? "#2dd4bf" : "#03b07c";
   if (label.includes("MOM-A")) return "#4ade80"; // green
   if (label.includes("VOL-") && label.includes("✗")) return "#ff637e";
   if (label.includes("VOL-")) return "#a3e635";
@@ -126,8 +120,9 @@ export function exclusivePDayBadge(
 ): ExclusiveCandleBadge | null {
   if (!r) return null;
   const row = mergePStampsWithProps(r, props);
-  const conA = row.PD15MConsolidateAPass === true;
-  const conB = row.PD15MBelowTCPass === true;
+  // VOL-C Candle1 one-sided break → CON (not MOM)
+  const conA = row.PD15MConsolidateAPass === true || row.PD15MVolCMomAPass === true;
+  const conB = row.PD15MBelowTCPass === true || row.PD15MVolCMomBPass === true;
   const volAFromR2 = row.PD15MVolAR2Pass === true && row.PD15MVolAPass === true;
   const momA = !volAFromR2 && (row.PD15MAboveBCPass === true || row.PD15MVolAMomAPass === true);
   const volBFromS2 = row.PD15MVolBS2Pass === true && row.PD15MVolBPass === true;
@@ -144,8 +139,6 @@ export function exclusivePDayBadge(
     inside,
     volA: row.PD15MVolAPass === true,
     volB: row.PD15MVolBPass === true,
-    volCConCA: row.PD15MVolCMomAPass === true,
-    volCConCB: row.PD15MVolCMomBPass === true,
     // P-VOL lime: touch today (cpr-pcpr) OR touch (pcpr-ppcpr) OR micro/tiny/mini size.
     volCLime: !!(
       row.touchCategory || row.ppTouchCategory || prevIsMicroTinyOrMini ||
@@ -199,10 +192,10 @@ export function exclusivePPDayBadge(
 ): ExclusiveCandleBadge | null {
   if (!r) return null;
   const row = mergePPStampsWithProps(r, props);
-  const conB = row.PD15MPPConsolidateBPass === true;
+  const conB = row.PD15MPPConsolidateBPass === true || row.PD15MPPVolCMomBPass === true;
   const ppVolBFromS2 = row.PD15MPPVolBS2Pass === true && row.PD15MPPVolBPass === true;
   const momB = !ppVolBFromS2 && (row.PD15MPPMomentumBPass === true || row.PD15MPPVolBMomBPass === true);
-  const conA = row.PD15MPPConsolidateAPass === true;
+  const conA = row.PD15MPPConsolidateAPass === true || row.PD15MPPVolCMomAPass === true;
   const ppVolAFromR2 = row.PD15MPPVolAR2Pass === true && row.PD15MPPVolAPass === true;
   const momA = !ppVolAFromR2 && (row.PD15MPPMomentumAPass === true || row.PD15MPPVolAMomAPass === true);
   const inside = row.PD15MPPInsideR1S1Pass === true;
@@ -217,8 +210,6 @@ export function exclusivePPDayBadge(
     inside,
     volA: row.PD15MPPVolAPass === true,
     volB: row.PD15MPPVolBPass === true,
-    volCConCA: row.PD15MPPVolCMomAPass === true,
-    volCConCB: row.PD15MPPVolCMomBPass === true,
     // PP-VOL lime: touch (pcpr-ppcpr) OR touch (ppcpr-pppcpr) OR micro/tiny/mini size.
     volCLime: !!(
       row.ppTouchCategory || row.pppTouchCategory || ppIsMicroTinyOrMini ||

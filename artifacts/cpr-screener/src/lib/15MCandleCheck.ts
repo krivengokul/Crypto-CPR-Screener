@@ -2022,12 +2022,12 @@ export interface PreviousUpexScanResults {
   momAFromVolAIncluded?: Set<string>;
   /**
    * Candle1 Reference Check on VOL-C: later body fully above Candle 1 High
-   * → reclassified as CON-CA (else keep VOL-C). Stored in momAFromVolC set for cache compatibility.
+   * → reclassified as CON-A (else keep VOL-C). Stored in momAFromVolC set for cache compatibility.
    */
   momAFromVolCIncluded?: Set<string>;
   /**
    * Candle1 Reference Check on VOL-C: later body fully below Candle 1 Low
-   * → reclassified as CON-CB (else keep VOL-C). Stored in momBFromVolC set for cache compatibility.
+   * → reclassified as CON-B (else keep VOL-C). Stored in momBFromVolC set for cache compatibility.
    */
   momBFromVolCIncluded?: Set<string>;
   /** VOL-A symbols classified by the R2-touch exception. */
@@ -3029,8 +3029,8 @@ export type InsideR1S1Failure = {
  * Candle 1 = first completed 15m of the session.
  *
  * After the VOL-C base band passes:
- *   "conCB" → later body fully below Candle 1 Low, and none fully above Candle 1 High
- *   "conCA" → later body fully above Candle 1 High, and none fully below Candle 1 Low
+ *   "conB" → later body fully below Candle 1 Low, and none fully above Candle 1 High
+ *   "conA" → later body fully above Candle 1 High, and none fully below Candle 1 Low
  *   "volC" → neither side, or both sides broke (keep VOL-C)
  *
  * One-sided Candle1 breaks reclassify to CON (not MOM), for both P- and PP- paths.
@@ -3045,7 +3045,7 @@ export function classifyVolCByCandle1Rule(
   s2?: number,
   pivotA?: number,
   pivotB?: number,
-): "volC" | "conCA" | "conCB" | false | null {
+): "volC" | "conA" | "conB" | false | null {
   const base = passesInsideR1S1Filter(
     candles, floor, ceiling, startTime, now, r2, s2, pivotA, pivotB,
   );
@@ -3067,12 +3067,12 @@ export function classifyVolCByCandle1Rule(
     (c) => Math.min(c.open, c.close) > candle1High,
   );
 
-  // One-sided only → CON-CA / CON-CB (distinct from normal CON-A / CON-B):
-  //   CON-CB = later body fully below Candle 1 Low, none fully above Candle 1 High
-  //   CON-CA = later body fully above Candle 1 High, none fully below Candle 1 Low
+  // One-sided only → CON (not MOM):
+  //   CON-B = later body fully below Candle 1 Low, none fully above Candle 1 High
+  //   CON-A = later body fully above Candle 1 High, none fully below Candle 1 Low
   // If both sides break (or neither), keep VOL-C.
-  if (bodyBelowCandle1Low && !bodyAboveCandle1High) return "conCB";
-  if (bodyAboveCandle1High && !bodyBelowCandle1Low) return "conCA";
+  if (bodyBelowCandle1Low && !bodyAboveCandle1High) return "conB";
+  if (bodyAboveCandle1High && !bodyBelowCandle1Low) return "conA";
   return "volC";
 }
 
@@ -3198,7 +3198,7 @@ export async function findInsideR1S1Symbols(
   const endTime = upexSessionStartUtcMs(now);
   const startTime = previousUpexSessionStartUtcMs(now);
   const result = await findInsideR1S1ForSession(candidates, startTime, endTime, onProgress);
-  // Persist Candle1 reclassifications from VOL-C → CON-CA / CON-CB (legacy VolCMom cache keys).
+  // Persist Candle1 reclassifications from VOL-C → CON-A / CON-B (legacy VolCMom cache keys).
   if (result.momAFromVolCIncluded) {
     const map = new Map<string, boolean | null>();
     for (const [key, outcome] of result.outcomes) {
@@ -3235,10 +3235,10 @@ async function findInsideR1S1ForSession(
         const floor = candidate.floor;
         const ceiling = candidate.ceiling;
         if (floor === undefined || ceiling === undefined) {
-          return { candidate, classification: null as "volC" | "conCA" | "conCB" | false | null };
+          return { candidate, classification: null as "volC" | "conA" | "conB" | false | null };
         }
         const candles = await fetchUpexCandles(candidate, startTime, endTime);
-        if (!candles) return { candidate, classification: null as "volC" | "conCA" | "conCB" | false | null };
+        if (!candles) return { candidate, classification: null as "volC" | "conA" | "conB" | false | null };
         return {
           candidate,
           classification: classifyVolCByCandle1Rule(
@@ -3261,12 +3261,12 @@ async function findInsideR1S1ForSession(
       if (classification === "volC") {
         outcomes.set(symbolKey, true);
         included.add(symbolKey);
-      } else if (classification === "conCA") {
+      } else if (classification === "conA") {
         outcomes.set(symbolKey, false);
-        momAFromVolCIncluded.add(symbolKey); // CON-CA from VOL-C (cache key legacy name)
-      } else if (classification === "conCB") {
+        momAFromVolCIncluded.add(symbolKey); // CON-A from VOL-C (cache key legacy name)
+      } else if (classification === "conB") {
         outcomes.set(symbolKey, false);
-        momBFromVolCIncluded.add(symbolKey); // CON-CB from VOL-C (cache key legacy name)
+        momBFromVolCIncluded.add(symbolKey); // CON-B from VOL-C (cache key legacy name)
       } else {
         outcomes.set(symbolKey, classification); // false or null
         if (classification === null) unavailable++;
@@ -3753,7 +3753,7 @@ async function findVolBForSession(
 // ── Candle1 Reference Check Rule: MOM-B-from-VOL-B caches ───────────────────
 
 
-// ── Candle1 Reference Check Rule: CON-CA/CON-CB from VOL-C ───────────────────
+// ── Candle1 Reference Check Rule: CON-A/CON-B from VOL-C ───────────────────
 
 function loadVolCMomResults(cacheKey: string, sessionStart: number): Map<string, boolean | null> {
   try {
@@ -4381,7 +4381,7 @@ const previousInsideR1S1PassCache = new Map<
 >();
 
 /**
- * Previous-session INSIDE-R1S1 (VOL-C) pass + Candle-1 CON-CA/CON-CB reclass
+ * Previous-session INSIDE-R1S1 (VOL-C) pass + Candle-1 CON-A/CON-B reclass
  * (fields still named momA/momB for call-site compatibility; values mean CON).
  * reclassification for one symbol (max R1/PH – min S1/PL).
  * Independent of CON-A / CON-B.
