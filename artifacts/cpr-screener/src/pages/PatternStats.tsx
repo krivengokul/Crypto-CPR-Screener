@@ -3345,9 +3345,11 @@ function PreviousDaySection() {
           {/* Exclusive P-bucket: a PASS can still hide the label (same as Screener). */}
           {(() => {
             // `pass` can be null (check not evaluated) — treat as not passed.
-            const conB = result.conB.pass === true;
+            const volCToConBEarly = result.insideR1S1?.detail.includes("reclassified to P-CON-B") ?? false;
+            const volCToConAEarly = result.insideR1S1?.detail.includes("reclassified to P-CON-A") ?? false;
+            const conB = result.conB.pass === true || volCToConBEarly;
             const rawMomB = result.momB.pass === true;
-            const conA = result.conA.pass === true;
+            const conA = result.conA.pass === true || volCToConAEarly;
             const rawMomA = result.momA.pass === true;
             const vol = result.insideR1S1.pass === true;
             const volA = result.volA.pass === true;
@@ -3358,14 +3360,14 @@ function PreviousDaySection() {
             // MOM-A: CON-A ceiling rule fails OR a wick reached R2 (CON-A's R2 rule; MOM-A has no R2 check).
             const momBGuard = result.volAFloorPass === false || result.s2WickCandle !== null;
             const momAGuard = result.volBCeilingPass === false || result.r2WickCandle !== null;
+            const volCToConB = volCToConBEarly;
+            const volCToConA = volCToConAEarly;
             const momB = !result.pVolBFromS2 &&
               ((rawMomB && momBGuard) ||
-                (result.volB?.detail.includes("reclassified to P-MOM-B") ?? false) ||
-                (result.insideR1S1?.detail.includes("reclassified to P-CON-B") ?? false));
+                (result.volB?.detail.includes("reclassified to P-MOM-B") ?? false));
             const momA = !result.pVolAFromR2 &&
               ((rawMomA && momAGuard) ||
-                (result.volA?.detail.includes("reclassified to P-MOM-A") ?? false) ||
-                (result.insideR1S1?.detail.includes("reclassified to P-CON-A") ?? false));
+                (result.volA?.detail.includes("reclassified to P-MOM-A") ?? false));
             const floorRefNote = result.floorRefCandle
               ? ` Floor reference (min S1/PL ${result.floorLevel}): candle #${result.floorRefCandle.candleNumber} (low ${result.floorRefCandle.low}, high ${result.floorRefCandle.high}).`
               : ` Floor reference (min S1/PL ${result.floorLevel}): none — no candle touched the floor.`;
@@ -3434,7 +3436,9 @@ function PreviousDaySection() {
                 name: "P-CON-A",
                 pass: conA,
                 shown: displayed === "P-CON-A",
-                reason: !conA
+                reason: volCToConA
+                  ? (result.insideR1S1?.detail ?? "Reclassified from P-VOL-C (Candle1 Reference Check) to P-CON-A.")
+                  : !conA
                   ? `CON-A failed — ${result.conA.label}: ${result.conA.detail}`
                   : displayed === "P-CON-A"
                     ? conB
@@ -3450,7 +3454,9 @@ function PreviousDaySection() {
                 name: "P-CON-B",
                 pass: conB,
                 shown: displayed === "P-CON-B",
-                reason: displayed === "P-CON-B"
+                reason: volCToConB
+                  ? (result.insideR1S1?.detail ?? "Reclassified from P-VOL-C (Candle1 Reference Check) to P-CON-B.")
+                  : displayed === "P-CON-B"
                   ? conA
                     ? `Both CON-A and CON-B passed; ${pivotSplit ?? `zone B midpoints (${result.zoneCounts?.zoneB ?? 0}) > zone A (${result.zoneCounts?.zoneA ?? 0})`} → exclusive CON-B.`
                     : "CON-B passed and CON-A failed → exclusive CON-B."
@@ -3468,8 +3474,6 @@ function PreviousDaySection() {
                   ? "P-VOL-B passed its ceiling and CON-B Pivot-ceiling checks; the S2 touch qualifies VOL-B instead of MOM-B."
                   : result.volB?.detail.includes("reclassified to P-MOM-B")
                   ? result.volB.detail
-                  : result.insideR1S1?.detail.includes("reclassified to P-CON-B")
-                  ? result.insideR1S1.detail
                   : !momBGuard && result.volAFloorPass === true
                   ? `MOM-B FAIL: it can qualify only when CON-B's S1/PL reference-floor rule fails or a wick reaches S2; the floor rule passed and no candle reached S2.${floorRefNote}`
                   : !momBGuard
@@ -3876,16 +3880,17 @@ function PreviousDaySection() {
                 {" · levels from ppCPR"}
               </div>
               {(() => {
-                const ppB = result.ppConB?.pass === true;
+                const volCToConB = result.ppVolatile?.detail.includes("reclassified to PP-CON-B") ?? false;
+                const volCToConA = result.ppVolatile?.detail.includes("reclassified to PP-CON-A") ?? false;
+                // VOL-C Candle1 → CON-B/A: count as CON pass for this list, never as MOM.
+                const ppB = result.ppConB?.pass === true || volCToConB;
                 const ppMomB = !result.ppVolBFromS2 &&
                   (result.ppMomB?.pass === true ||
-                    (result.ppVolB?.detail.includes("reclassified to PP-MOM-B") ?? false) ||
-                    (result.ppVolatile?.detail.includes("reclassified to PP-CON-B") ?? false));
-                const ppA = result.ppConA?.pass === true;
+                    (result.ppVolB?.detail.includes("reclassified to PP-MOM-B") ?? false));
+                const ppA = result.ppConA?.pass === true || volCToConA;
                 const ppMomA = !result.ppVolAFromR2 &&
                   (result.ppMomA?.pass === true ||
-                    (result.ppVolA?.detail.includes("reclassified to PP-MOM-A") ?? false) ||
-                    (result.ppVolatile?.detail.includes("reclassified to PP-CON-A") ?? false));
+                    (result.ppVolA?.detail.includes("reclassified to PP-MOM-A") ?? false));
                 const ppVol = result.ppVolatile?.pass === true;
                 const ppVolA = result.ppVolA?.pass === true;
                 const ppVolB = result.ppVolB?.pass === true;
@@ -3895,7 +3900,9 @@ function PreviousDaySection() {
                     name: "PP-CON-A",
                     pass: ppA,
                     shown: displayed === "PP-CON-A",
-                    reason: !ppA
+                    reason: volCToConA
+                      ? (result.ppVolatile?.detail ?? "Reclassified from PP-VOL-C (Candle1 Reference Check) to PP-CON-A.")
+                      : !ppA
                       ? `PP-CON-A failed — ${result.ppConA?.label}: ${result.ppConA?.detail}`
                       : ppB || ppMomB
                         ? `PP-CON-A passed its rule; ${displayed} is shown for another matching PP rule.`
@@ -3905,7 +3912,9 @@ function PreviousDaySection() {
                     name: "PP-CON-B",
                     pass: ppB,
                     shown: displayed === "PP-CON-B",
-                    reason: ppB
+                    reason: volCToConB
+                      ? (result.ppVolatile?.detail ?? "Reclassified from PP-VOL-C (Candle1 Reference Check) to PP-CON-B.")
+                      : ppB
                       ? `PP-CON-B passed its Pivot Ceiling reference and min(S1,PL) Floor rule${
                           result.ppFloorRefCandle
                             ? ` (candle #${result.ppFloorRefCandle.candleNumber}: low ${result.ppFloorRefCandle.low}, high ${result.ppFloorRefCandle.high})`
@@ -3921,8 +3930,6 @@ function PreviousDaySection() {
                       ? "PP-VOL-B passed its ceiling and CON-B Pivot-ceiling checks; the S2 touch qualifies VOL-B instead of MOM-B."
                       : result.ppVolB?.detail.includes("reclassified to PP-MOM-B")
                         ? result.ppVolB.detail
-                        : result.ppVolatile?.detail.includes("reclassified to PP-CON-B")
-                          ? result.ppVolatile.detail
                           : !ppMomB
                       ? `PP-MOM-B failed — ${result.ppMomB?.label}: ${result.ppMomB?.detail}`
                       : ppB
@@ -3948,8 +3955,6 @@ function PreviousDaySection() {
                     shown: displayed === "PP-MOM-A",
                     reason: result.ppVolA?.detail.includes("reclassified to PP-MOM-A")
                       ? result.ppVolA.detail
-                      : result.ppVolatile?.detail.includes("reclassified to PP-CON-A")
-                        ? result.ppVolatile.detail
                         : !ppMomA
                       ? `PP-MOM-A failed — ${result.ppMomA?.label}: ${result.ppMomA?.detail}`
                       : ppB || ppMomB || ppA
