@@ -120,12 +120,13 @@ export function exclusivePDayBadge(
 ): ExclusiveCandleBadge | null {
   if (!r) return null;
   const row = mergePStampsWithProps(r, props);
-  const conA = row.PD15MConsolidateAPass === true;
-  const conB = row.PD15MBelowTCPass === true;
+  // VOL-C Candle1 one-sided break → CON (not MOM)
+  const conA = row.PD15MConsolidateAPass === true || row.PD15MVolCMomAPass === true;
+  const conB = row.PD15MBelowTCPass === true || row.PD15MVolCMomBPass === true;
   const volAFromR2 = row.PD15MVolAR2Pass === true && row.PD15MVolAPass === true;
-  const momA = !volAFromR2 && (row.PD15MAboveBCPass === true || row.PD15MVolAMomAPass === true || row.PD15MVolCMomAPass === true);
+  const momA = !volAFromR2 && (row.PD15MAboveBCPass === true || row.PD15MVolAMomAPass === true);
   const volBFromS2 = row.PD15MVolBS2Pass === true && row.PD15MVolBPass === true;
-  const momB = !volBFromS2 && (row.PD15MMomentumBPass === true || row.PD15MVolBMomBPass === true || row.PD15MVolCMomBPass === true);
+  const momB = !volBFromS2 && (row.PD15MMomentumBPass === true || row.PD15MVolBMomBPass === true);
   const inside = row.PD15MInsideR1S1Pass === true;
   const prevIsMicroTinyOrMini = isMicroTinyOrMiniCPRSize(row.prevCPR?.widthPct);
   return badgeFromLabel(classifyExclusiveCandleLabel({
@@ -191,12 +192,12 @@ export function exclusivePPDayBadge(
 ): ExclusiveCandleBadge | null {
   if (!r) return null;
   const row = mergePPStampsWithProps(r, props);
-  const conB = row.PD15MPPConsolidateBPass === true;
+  const conB = row.PD15MPPConsolidateBPass === true || row.PD15MPPVolCMomBPass === true;
   const ppVolBFromS2 = row.PD15MPPVolBS2Pass === true && row.PD15MPPVolBPass === true;
-  const momB = !ppVolBFromS2 && (row.PD15MPPMomentumBPass === true || row.PD15MPPVolBMomBPass === true || row.PD15MPPVolCMomBPass === true);
-  const conA = row.PD15MPPConsolidateAPass === true;
+  const momB = !ppVolBFromS2 && (row.PD15MPPMomentumBPass === true || row.PD15MPPVolBMomBPass === true);
+  const conA = row.PD15MPPConsolidateAPass === true || row.PD15MPPVolCMomAPass === true;
   const ppVolAFromR2 = row.PD15MPPVolAR2Pass === true && row.PD15MPPVolAPass === true;
-  const momA = !ppVolAFromR2 && (row.PD15MPPMomentumAPass === true || row.PD15MPPVolAMomAPass === true || row.PD15MPPVolCMomAPass === true);
+  const momA = !ppVolAFromR2 && (row.PD15MPPMomentumAPass === true || row.PD15MPPVolAMomAPass === true);
   const inside = row.PD15MPPInsideR1S1Pass === true;
   const ppIsMicroTinyOrMini = isMicroTinyOrMiniCPRSize(row.ppCPR?.widthPct);
   return badgeFromLabel(classifyExclusiveCandleLabel({
