@@ -7753,13 +7753,12 @@ export const MISC_VIEWS: ViewDef[] = [
         requireFullMatch: true,
       },
     {
-        key: "S1-PPCB-pMini+Medium-OUT-E-E-OA-BB-EL3U3-SH-AAGap-R4",
+        key: "S1-pMini+Medium-OUT-E-E-OA-BB-EL3U3-SH-AAGap-R4",
         createdAt: "2026-12-16T01:21:09.094Z",
         label: "5AM-ODNXT-MIN273MED-6AM",
         parentKey: "OUT-E-E-OA-BB-EL3U3",
-        condition: (r) => passesView(r, "OUT-E-E-OA-BB-EL3U3") && matchesGapBadge(r, "SH-AAGap") && matchesCandleCheck(r, "PPCB") && matchesCPRSize(r, "mini", undefined) && matchesCPRSize(r, undefined, "medium"),
+        condition: (r) => passesView(r, "OUT-E-E-OA-BB-EL3U3") && matchesGapBadge(r, "SH-AAGap") && matchesCPRSize(r, "mini", undefined) && matchesCPRSize(r, undefined, "medium"),
         standalone: true,
-        candleCheck: "PPCB",
         prevCPRSize: "mini",
         todayCPRSize: "medium",
         kind: "view",
@@ -7877,6 +7876,7 @@ export const MISC_VIEWS: ViewDef[] = [
       }
     ],
         requireFullMatch: true,
+        requirePrevFullMatch: false,
       }
 ];
 
