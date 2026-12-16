@@ -2455,11 +2455,15 @@ export const LEVELSBELOW_VIEWS: ViewDef[] = [
         requireFullMatch: true,
       },
     {
-        key: "S1-B-B-BB-BB-CL4U2-RH-GapAA-S4",
-        label: "3.38L-54-1.92MED",
+        key: "S1-CB-pLarge+Medium-B-B-BB-BB-CL4U2-RH-GapAA-S4",
+        createdAt: "2026-10-26T21:52:07.000Z",
+        label: "12PM-3.38L-54-1.92MED-6PM",
         parentKey: "B-B-BB-BB-CL4U2",
-        condition: (r) => passesView(r, "B-B-BB-BB-CL4U2") && matchesGapBadge(r, "RH-GapAA"),
+        condition: (r) => passesView(r, "B-B-BB-BB-CL4U2") && matchesGapBadge(r, "RH-GapAA") && matchesCandleCheck(r, "CB") && matchesCPRSize(r, "large", undefined) && matchesCPRSize(r, undefined, "medium"),
         standalone: true,
+        candleCheck: "CB",
+        prevCPRSize: "large",
+        todayCPRSize: "medium",
         kind: "view",
         direction: "Down",
         targetLabel: "L4 (today's S4)",
@@ -2575,6 +2579,7 @@ export const LEVELSBELOW_VIEWS: ViewDef[] = [
       }
     ],
         requireFullMatch: true,
+        requirePrevFullMatch: false,
       },
     {
         key: "S1-CB-C-B-BB-C-CL3U3-RH-GapAB-PS4",
