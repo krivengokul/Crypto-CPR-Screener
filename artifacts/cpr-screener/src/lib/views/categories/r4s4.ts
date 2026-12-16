@@ -5984,7 +5984,7 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
     {
         key: "TC-MB-pLarge+Large-B-B-BB-BB-L3U3-RH-GapAA-PR4",
         label: "11AM-PLREV-2CPRINPLPH-7PM",
-        parentKey: "R1AbovePR4",
+        parentKey: "B-B-BB-BB-L3U3",
         condition: (r) => passesView(r, "B-B-BB-BB-L3U3") && matchesGapBadge(r, "RH-GapAA") && matchesCandleCheck(r, "MB") && matchesCPRSize(r, "large", undefined) && matchesCPRSize(r, undefined, "large"),
         standalone: true,
         candleCheck: "MB",
