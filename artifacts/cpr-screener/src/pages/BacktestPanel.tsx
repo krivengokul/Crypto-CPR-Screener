@@ -2674,6 +2674,8 @@ export default function BacktestPanel() {
   // "Candle" panel). Applied to the displayed result rows via each row's own
   // 15m flags; a P-code and a PP-code combine (AND).
   const [showCandleList, setShowCandleList] = useState(false);
+  const [showGapList, setShowGapList] = useState(false);
+  const [gapFilters, setGapFilters] = useState<Set<string>>(() => new Set());
   const [pCandleFilter, setPCandleFilter] = useState("");
   const [ppCandleFilter, setPPCandleFilter] = useState("");
   // CPR / TOUCH / PDH-PDL chips (like the Screener's "CPR" panel). Width+TOUCH
@@ -3093,36 +3095,71 @@ export default function BacktestPanel() {
   // counts above the table (symbols matched / pass / fail / hit rate)
   // keep reporting the full run, not just what's currently visible.
   const passesCandleFilters = (raw: CPRResult | undefined): boolean => {
-    if (!pCandleFilter && !ppCandleFilter && !cprFilterActive) return true;
+    if (!pCandleFilter && !ppCandleFilter && !cprFilterActive && gapFilters.size === 0) return true;
     if (!raw) return false;
     if (pCandleFilter && !matchesCandleCheck(raw, pCandleFilter)) return false;
     if (ppCandleFilter && !matchesCandleCheck(raw, ppCandleFilter)) return false;
     if (cprTouchFilter && !matchesCprTouchFilter(raw, cprTouchFilter)) return false;
     for (const id of pdhlFilters) if (!matchesPdhlFilter(raw, id)) return false;
+    if (gapFilters.size > 0) {
+      try {
+        const badge = computeGapBadge(raw);
+        if (!badge || !gapFilters.has(badge)) return false;
+      } catch {
+        return false;
+      }
+    }
     return true;
   };
 
+  const toggleGapFilter = (badge: string) => {
+    setGapFilters((prev) => {
+      const next = new Set(prev);
+      if (next.has(badge)) next.delete(badge);
+      else next.add(badge);
+      return next;
+    });
+  };
+
+  const gapBadgeCounts = useMemo(() => {
+    const pool = rows.length > 0 ? rows : categoryRows;
+    const map = new Map<string, number>();
+    for (const r of pool) {
+      if (!r.raw) continue;
+      try {
+        const badge = computeGapBadge(r.raw);
+        if (!badge) continue;
+        map.set(badge, (map.get(badge) ?? 0) + 1);
+      } catch {
+        /* ignore */
+      }
+    }
+    return Array.from(map.entries())
+      .map(([badge, count]) => ({ badge, count }))
+      .sort((a, b) => b.count - a.count || a.badge.localeCompare(b.badge));
+  }, [rows, categoryRows]);
+
   const filteredCategoryRows = useMemo(() => {
     const q = deferredResultSearch.trim().toLowerCase();
-    if (!q && !pCandleFilter && !ppCandleFilter && !cprFilterActive) return categoryRows;
+    if (!q && !pCandleFilter && !ppCandleFilter && !cprFilterActive && gapFilters.size === 0) return categoryRows;
     return categoryRows.filter(
       (r) =>
         (!q || r.symbol.toLowerCase().includes(q) || r.entryDate.toLowerCase().includes(q)) &&
         passesCandleFilters(r.raw)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categoryRows, deferredResultSearch, pCandleFilter, ppCandleFilter, cprTouchFilter, pdhlFilters]);
+  }, [categoryRows, deferredResultSearch, pCandleFilter, ppCandleFilter, cprTouchFilter, pdhlFilters, gapFilters]);
 
   const filteredRows = useMemo(() => {
     const q = deferredResultSearch.trim().toLowerCase();
-    if (!q && !pCandleFilter && !ppCandleFilter && !cprFilterActive) return rows;
+    if (!q && !pCandleFilter && !ppCandleFilter && !cprFilterActive && gapFilters.size === 0) return rows;
     return rows.filter(
       (r) =>
         (!q || r.symbol.toLowerCase().includes(q) || r.entryDate.toLowerCase().includes(q)) &&
         passesCandleFilters(r.raw)
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, deferredResultSearch, pCandleFilter, ppCandleFilter, cprTouchFilter, pdhlFilters]);
+  }, [rows, deferredResultSearch, pCandleFilter, ppCandleFilter, cprTouchFilter, pdhlFilters, gapFilters]);
 
   const rowResult = (row: BacktestRow) =>
     isViewOnly ? row.result : row.viewOutcome?.result;
@@ -3451,6 +3488,35 @@ export default function BacktestPanel() {
               <span>Clear</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => setShowGapList((v) => !v)}
+            className={`flex items-center gap-0.5 text-xs font-bold uppercase tracking-wide px-2 py-1 rounded border border-border transition-colors shrink-0 ${
+              showGapList || gapFilters.size > 0
+                ? "bg-foreground/15 text-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+            title={showGapList ? "Hide GAP filters" : "Show GAP filters"}
+          >
+            <span className="leading-none">{showGapList ? "−" : "+"}</span>
+            GAP
+            {gapFilters.size > 0 && (
+              <span className="ml-1 text-[10px] font-semibold text-emerald-300">
+                {gapFilters.size}
+              </span>
+            )}
+          </button>
+          {gapFilters.size > 0 && (
+            <button
+              type="button"
+              onClick={() => setGapFilters(new Set())}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-rose-300 transition cursor-pointer shrink-0"
+              title="Clear GAP filters"
+            >
+              <X className="w-3 h-3" />
+              <span>Clear</span>
+            </button>
+          )}
           {(prevCPRSizeFilter || todayCPRSizeFilter) && (
             <button
               type="button"
@@ -3622,6 +3688,67 @@ export default function BacktestPanel() {
             ))}
           </div>
         )}
+        {showGapList && (() => {
+          const gapA: typeof gapBadgeCounts = [];
+          const gapB: typeof gapBadgeCounts = [];
+          const aGap: typeof gapBadgeCounts = [];
+          const bGap: typeof gapBadgeCounts = [];
+          const other: typeof gapBadgeCounts = [];
+          for (const item of gapBadgeCounts) {
+            const b = item.badge;
+            if (b.includes("-GapA")) gapA.push(item);
+            else if (b.includes("-GapB")) gapB.push(item);
+            else if (b.endsWith("AGap")) aGap.push(item);
+            else if (b.endsWith("BGap")) bGap.push(item);
+            else other.push(item);
+          }
+          const groups: { key: string; items: typeof gapBadgeCounts }[] = [
+            { key: "gapA", items: gapA },
+            { key: "gapB", items: gapB },
+            { key: "aGap", items: aGap },
+            { key: "bGap", items: bGap },
+            { key: "other", items: other },
+          ].filter((g) => g.items.length > 0);
+          if (groups.length === 0) {
+            return (
+              <div className="mt-1.5 text-[11px] text-muted-foreground italic">
+                No GAP badges in current results — run a backtest first.
+              </div>
+            );
+          }
+          return (
+            <div className="mt-1.5 space-y-1.5">
+              {groups.map((group, groupIdx) => (
+                <div key={group.key} className="flex items-start gap-1.5 flex-wrap">
+                  <span className="text-[10px] text-sky-400/90 uppercase tracking-wider mr-0.5 font-semibold w-14 shrink-0 pt-1">
+                    {groupIdx === 0 ? "GAP:" : " "}
+                  </span>
+                  <div className="flex flex-1 flex-wrap items-center gap-1.5 min-w-0">
+                    {group.items.map(({ badge, count }) => {
+                      const isActive = gapFilters.has(badge);
+                      return (
+                        <button
+                          key={badge}
+                          type="button"
+                          onClick={() => toggleGapFilter(badge)}
+                          className={`text-xs px-2.5 py-1 rounded border transition-colors font-mono ${
+                            isActive
+                              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                              : "border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                          title={`Filter rows with GapBadge ${badge}`}
+                        >
+                          {isActive ? `✕ ${badge}` : badge}
+                          <span className="text-[11px] font-mono text-muted-foreground ml-1">({count})</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
       </div>
 
       <div className="flex flex-wrap items-end gap-3 mb-4">
