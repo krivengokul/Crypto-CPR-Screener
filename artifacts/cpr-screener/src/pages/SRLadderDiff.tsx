@@ -133,7 +133,7 @@ export function compareSRLadders(
     const valueInBand = inBandTolerant(subjectVal, lower, upper);
 
     const selfLabel = levelLabel(cond.key);
-    const subjectPrefix = subjectIsToday ? (labelPrefixes?.subject ?? "") : "Previous ";
+    const subjectPrefix = subjectIsToday ? (labelPrefixes?.subject ?? "") : "P-";
     const bandPrefix = subjectIsToday ? (labelPrefixes?.band ?? "P-") : "";
     // Name of the level under test in the "(X above Y)" detail.
     const selfName = subjectIsToday && labelPrefixes ? `${labelPrefixes.subject}${selfLabel}` : selfLabel;
