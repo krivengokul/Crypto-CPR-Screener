@@ -27,6 +27,7 @@ import {
 import {
   postAlertWebhook,
   buildEntryCrossWebhookPayload,
+  getLastAlertWebhookError,
 } from "@/lib/alertWebhook";
 import { sessionReachedTarget } from "@/lib/signalOutcome";
 import { toast } from "@/hooks/use-toast";
@@ -442,7 +443,7 @@ function App() {
         if (!ok) {
           toast({
             title: "Telegram alert failed",
-            description: `${candidate.symbol}: check Hook URL / Cloudflare Worker (see console).`,
+            description: `${candidate.symbol}: ${getLastAlertWebhookError() || "check Hook URL / Cloudflare Worker (see console)."}`,
             duration: 8_000,
           });
         }

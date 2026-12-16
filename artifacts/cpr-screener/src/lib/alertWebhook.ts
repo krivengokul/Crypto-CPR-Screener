@@ -63,6 +63,12 @@ export interface AlertWebhookPayload {
   useTelegramTextOnly: true;
 }
 
+let lastAlertWebhookError = "";
+/** Short human reason for the most recent failed post (shown in the failure toast). */
+export function getLastAlertWebhookError(): string {
+  return lastAlertWebhookError;
+}
+
 export function getAlertWebhookUrl(): string {
   try {
     return (localStorage.getItem(STORAGE_KEY) || "").trim();
@@ -127,6 +133,22 @@ function shouldSkipDuplicatePost(idempotencyKey: string): boolean {
     return false;
   } catch {
     return false;
+  }
+}
+
+/** Forget a duplicate-guard mark so a FAILED send can be retried (not suppressed for 5 min). */
+function clearDuplicateMark(idempotencyKey: string): void {
+  if (typeof localStorage === "undefined" || !idempotencyKey) return;
+  try {
+    const raw = localStorage.getItem(RECENT_POST_KEY);
+    if (!raw) return;
+    const map: Record<string, number> = JSON.parse(raw);
+    if (idempotencyKey in map) {
+      delete map[idempotencyKey];
+      localStorage.setItem(RECENT_POST_KEY, JSON.stringify(map));
+    }
+  } catch {
+    /* ignore */
   }
 }
 
@@ -258,9 +280,23 @@ function resolveLevelLabels(args: {
  * can surface a short error next to the entry-cross toast.
  */
 export async function postAlertWebhook(payload: AlertWebhookPayload): Promise<boolean> {
+  lastAlertWebhookError = "";
+  const ok = await postAlertWebhookInner(payload);
+  if (!ok) {
+    if (!lastAlertWebhookError) lastAlertWebhookError = "Send failed";
+    // The duplicate guard marks the key BEFORE sending; undo it so a retry is not swallowed.
+    clearDuplicateMark(payload.idempotencyKey);
+  }
+  return ok;
+}
+
+async function postAlertWebhookInner(payload: AlertWebhookPayload): Promise<boolean> {
   const url = getAlertWebhookUrl();
   if (!url || !isPlausibleWebhookUrl(url)) {
     console.warn("[alertWebhook] no valid Hook URL configured");
+    lastAlertWebhookError = url
+      ? "Hook URL is not a valid http(s) URL"
+      : "No Hook URL set (it is lost when browser data is cleared) — re-enter it in Settings → Hook";
     return false;
   }
 
@@ -302,11 +338,14 @@ export async function postAlertWebhook(payload: AlertWebhookPayload): Promise<bo
       if (!res.ok) {
         const text = await res.text().catch(() => "");
         console.warn("[alertWebhook] worker returned", res.status, text);
+        lastAlertWebhookError = `Worker returned ${res.status}${text ? `: ${text.slice(0, 120)}` : ""}`;
         return false;
       }
       return true;
     } catch (err) {
       console.warn("[alertWebhook] post failed", err);
+      lastAlertWebhookError =
+        "Request blocked or network error — usually the Worker URL is wrong/deleted or the Worker sends no CORS headers";
       // Last resort when fetch cannot run (e.g. page unloading mid-request).
       return tryBeacon();
     }
@@ -425,4 +464,46 @@ export function buildEntryCrossWebhookPayload(args: {
     telegramParseMode: "HTML",
     useTelegramTextOnly: true,
   };
+}
+
+/**
+ * Settings → Hook "Test" button: send one clearly-labelled test message and
+ * report the exact outcome (never deduped, never beacon).
+ */
+export async function sendTestAlert(): Promise<{ ok: boolean; message: string }> {
+  const url = getAlertWebhookUrl();
+  if (!url || !isPlausibleWebhookUrl(url)) {
+    return { ok: false, message: "No valid Hook URL saved. Paste your Worker URL and press Save first." };
+  }
+  const payload = buildEntryCrossWebhookPayload({
+    symbol: "TESTUSDT",
+    source: "test",
+    direction: "Up",
+    price: 1,
+    entry: 1,
+    entryLevel: "TC",
+    target: 1.02,
+    targetLevel: "R1",
+    stop: 0.98,
+    stopLevel: "S1",
+    viewCode: `test-${Date.now()}`,
+  });
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const text = await res.text().catch(() => "");
+    if (!res.ok) {
+      return { ok: false, message: `Worker returned ${res.status}${text ? `: ${text.slice(0, 160)}` : ""}` };
+    }
+    return { ok: true, message: "Worker accepted it (2xx). Check Telegram — if nothing arrives, the Worker's bot token / chat id is the problem, not the app." };
+  } catch (err) {
+    return {
+      ok: false,
+      message: `Request blocked or network error (${err instanceof Error ? err.message : "unknown"}). Wrong/deleted Worker URL, or the Worker sends no CORS headers (it must answer OPTIONS and add Access-Control-Allow-Origin).`,
+    };
+  }
 }

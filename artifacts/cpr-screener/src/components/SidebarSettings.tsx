@@ -10,6 +10,7 @@ import {
   getAlertWebhookUrl,
   setAlertWebhookUrl,
   ALERT_WEBHOOK_CHANGED_EVENT,
+  sendTestAlert,
 } from "@/lib/alertWebhook";
 import {
   isWeekend,
@@ -41,6 +42,7 @@ export function SidebarSettings({
   const [webhookUrl, setWebhookUrlState] = useState(() => getAlertWebhookUrl());
   const [webhookDraft, setWebhookDraft] = useState(() => getAlertWebhookUrl());
   const [hookEditorOpen, setHookEditorOpen] = useState(false);
+  const [testState, setTestState] = useState<{ busy: boolean; ok?: boolean; message?: string }>({ busy: false });
   const [hideTradfiWeekend, setHideTradfiWeekend] = useState(() => readHideTradfiWeekend());
   const weekendNow = isWeekend();
   const rootRef = useRef<HTMLDivElement | null>(null);
@@ -250,6 +252,47 @@ export function SidebarSettings({
                     Clear
                   </button>
                 </div>
+                <button
+                  type="button"
+                  disabled={testState.busy}
+                  onClick={async () => {
+                    // Test the URL currently typed, even if not saved yet.
+                    if (webhookDraft.trim() !== getAlertWebhookUrl()) {
+                      setAlertWebhookUrl(webhookDraft);
+                      setWebhookUrlState(webhookDraft.trim());
+                    }
+                    setTestState({ busy: true });
+                    const r = await sendTestAlert();
+                    setTestState({ busy: false, ok: r.ok, message: r.message });
+                  }}
+                  style={{
+                    marginTop: 6,
+                    width: "100%",
+                    fontSize: 11,
+                    fontWeight: 600,
+                    padding: "5px 8px",
+                    borderRadius: 6,
+                    border: "1px solid rgba(148,163,184,0.35)",
+                    background: "rgba(148,163,184,0.10)",
+                    color: "#e2e8f0",
+                    cursor: testState.busy ? "wait" : "pointer",
+                  }}
+                >
+                  {testState.busy ? "Sending…" : "Send test alert"}
+                </button>
+                {testState.message ? (
+                  <div
+                    style={{
+                      marginTop: 6,
+                      fontSize: 10,
+                      lineHeight: 1.35,
+                      color: testState.ok ? "#4ade80" : "#f87171",
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {testState.message}
+                  </div>
+                ) : null}
               </div>
             )}
 
