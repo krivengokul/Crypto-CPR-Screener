@@ -1974,30 +1974,12 @@ function buildVolCCheckBlock(opts: {
   const pivotCeilingLabel = `${pivotCeilingName} ${pivotB}`;
 
   if (insideRaw === true) {
-    if (conAFloorPass === true && conBCeilingPass === true) {
-      return {
-        pass: false,
-        label: "FAIL",
-        detail: `${prefix}-VOL-C FAIL: CON-A's floor rule passed (${pivotFloorLabel}) and CON-B's ceiling rule passed (${pivotCeilingLabel}); VOL-C requires these Pivot reference rules to fail.`,
-        failCandleNumber: pivotFloorRefCandle?.candleNumber ?? pivotRefCandle?.candleNumber ?? null,
-      };
-    }
-    if (conAFloorPass === true) {
-      return {
-        pass: false,
-        label: "FAIL",
-        detail: `${prefix}-VOL-C FAIL: CON-A's floor rule (Pivot Reference Candle rule) passed (${pivotFloorLabel}); VOL-C requires this floor rule to fail.`,
-        failCandleNumber: pivotFloorRefCandle?.candleNumber ?? null,
-      };
-    }
-    if (conBCeilingPass === true) {
-      return {
-        pass: false,
-        label: "FAIL",
-        detail: `${prefix}-VOL-C FAIL: CON-B's ceiling rule (Pivot Reference Candle rule) passed (${pivotCeilingLabel}); VOL-C requires this ceiling rule to fail.`,
-        failCandleNumber: pivotRefCandle?.candleNumber ?? null,
-      };
-    }
+    // VOL-C no longer fails when CON-A Pivot-floor / CON-B Pivot-ceiling rules pass.
+    // Those only gate exclusive CON/MOM; band hold + no R2/S2 is enough for VOL-C.
+    void conAFloorPass;
+    void conBCeilingPass;
+    void pivotFloorLabel;
+    void pivotCeilingLabel;
     const volCClass = classifyVolCByCandle1Rule(
       candles,
       floor,
@@ -2640,7 +2622,7 @@ function PreviousDaySection() {
         pivotRefCandle,
         candle1Low,
         candle1High,
-        passDetail: `P-VOL-C PASS: floor reference min(S1,PL) ${floor} and ceiling reference max(R1,PH) ${ceiling} both held — every completed 15m candle stayed inside that band, CON/MOM Pivot reference rules failed, and no one-sided Candle 1 breakout/breakdown reclassified it.`,
+        passDetail: `P-VOL-C PASS: floor reference min(S1,PL) ${floor} and ceiling reference max(R1,PH) ${ceiling} both held — every completed 15m candle stayed inside floor min(S1,PL)–ceiling max(R1,PH) with no R2/S2 wick, and no one-sided Candle 1 breakout/breakdown reclassified it.`,
         noDataDetail: "P-VOL-C: no usable completed 15m candles for the previous session band check.",
       });
       const candle1Breakdown =
@@ -2949,7 +2931,7 @@ function PreviousDaySection() {
             pivotRefCandle: ppPivotRefCandle,
             candle1Low: ppCandle1Low,
             candle1High: ppCandle1High,
-            passDetail: `PP-VOL-C: every PP-day 15m candle stayed inside floor ${ppFloor} – ceiling ${ppCeiling}, CON/MOM Pivot reference rules failed, and no one-sided Candle 1 breakout/breakdown reclassified it.`,
+            passDetail: `PP-VOL-C: every PP-day 15m candle stayed inside floor ${ppFloor} – ceiling ${ppCeiling} with no R2/S2 wick, and no one-sided Candle 1 breakout/breakdown reclassified it.`,
             noDataDetail: "PP-VOL-C: no usable completed PP-day 15m candles.",
           });
           ppSessionLabel = new Date(ppStart).toISOString().slice(0, 10);
@@ -3423,7 +3405,7 @@ function PreviousDaySection() {
               return (
                 `${statuses.join(", ")}. ` +
                 `Floor reference min(S1,PL) ${result.levels.floor} and ceiling reference max(R1,PH) ${result.levels.ceiling}: ` +
-                `every completed 15m candle stayed inside that band and CON/MOM Pivot reference rules failed → exclusive label is P-VOL-C.`
+                `every completed 15m candle stayed inside that band with no R2/S2 wick → exclusive label is P-VOL-C.`
               );
             };
             const whyVolAExclusive = () => {
@@ -3600,7 +3582,7 @@ function PreviousDaySection() {
                 <p className="text-[11px] text-slate-400 leading-relaxed">
                   Classification rules:{" "}
                   <span className="font-mono text-slate-300">
-                    MOM-B requires the CON-B floor check to fail or an S2 wick; MOM-A requires the CON-A ceiling check to fail or an R2 wick; P-VOL-C requires both band checks to pass and CON/MOM Pivot reference rules to fail; P-VOL-A requires its floor and CON-A Pivot-floor rules to pass/fail respectively; P-VOL-B requires its ceiling and CON-B Pivot-ceiling rules plus either a failed CON-B S1/PL reference-floor rule or an S2 wick. VOL-A does not require the R1/PH ceiling check to fail. If CON-A and CON-B both pass, zone counts choose the CON side (tie→A).
+                    MOM-B requires the CON-B floor check to fail or an S2 wick; MOM-A requires the CON-A ceiling check to fail or an R2 wick; P-VOL-C requires both band checks (min S1/PL floor and max R1/PH ceiling) to pass with no R2/S2 wick; P-VOL-A requires its floor and CON-A Pivot-floor rules to pass/fail respectively; P-VOL-B requires its ceiling and CON-B Pivot-ceiling rules plus either a failed CON-B S1/PL reference-floor rule or an S2 wick. VOL-A does not require the R1/PH ceiling check to fail. If CON-A and CON-B both pass, zone counts choose the CON side (tie→A).
                   </span>
                   . Each row below reports its own rule result; the displayed label is the rule-based category shown by Screener / Backtest.
                 </p>
@@ -4043,7 +4025,7 @@ function PreviousDaySection() {
                     <p className="text-[11px] text-slate-400">
                       Rule conditions:{" "}
                       <span className="font-mono text-slate-300">
-                        PP-VOL-C requires both band checks to pass and CON/MOM Pivot reference rules to fail; PP-VOL-A requires its floor and CON-A Pivot-floor rules; PP-VOL-B requires its ceiling and CON-B Pivot-ceiling rules plus either a failed CON-B S1/PL reference-floor rule or an S2 wick. PP-VOL-A does not require the R1/PH ceiling check to fail.
+                        PP-VOL-C requires both band checks (min S1/PL floor and max R1/PH ceiling) to pass with no R2/S2 wick; PP-VOL-A requires its floor and CON-A Pivot-floor rules; PP-VOL-B requires its ceiling and CON-B Pivot-ceiling rules plus either a failed CON-B S1/PL reference-floor rule or an S2 wick. PP-VOL-A does not require the R1/PH ceiling check to fail.
                       </span>
                       {" "}Each PP-VOL status is determined by these conditions.
                     </p>

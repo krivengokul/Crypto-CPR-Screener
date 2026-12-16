@@ -2814,25 +2814,11 @@ export function passesInsideR1S1Filter(
   if (Number.isFinite(r2) && completed.some((candle) => candle.high >= r2!)) return false;
   if (Number.isFinite(s2) && completed.some((candle) => candle.low <= s2!)) return false;
 
-  if (pivotA !== undefined && Number.isFinite(pivotA)) {
-    const conAFloorFailure = explainUpexFailure(
-      candles, pivotA, startTime, now, undefined, undefined, undefined,
-    );
-    if (conAFloorFailure === null) {
-      // CON-A/MOM-A Floor rule (Pivot Reference Candle rule) passed → VOL-C fails
-      return false;
-    }
-  }
-
-  if (pivotB !== undefined && Number.isFinite(pivotB)) {
-    const conBCeilingFailure = explainPD15MBelowTCFailure(
-      candles, pivotB, startTime, now, undefined, undefined, undefined,
-    );
-    if (conBCeilingFailure === null) {
-      // CON-B/MOM-B Ceiling rule (Pivot Reference Candle rule) passed → VOL-C fails
-      return false;
-    }
-  }
+  // VOL-C does NOT require CON-A Pivot-floor or CON-B Pivot-ceiling rules to fail.
+  // When min(S1,PL) floor and max(R1,PH) ceiling both hold and no R2/S2 wick,
+  // the session is VOL-C (exclusive CON/MOM still win when they pass on their own rules).
+  void pivotA;
+  void pivotB;
 
   return true;
 }

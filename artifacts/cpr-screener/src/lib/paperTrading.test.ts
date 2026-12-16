@@ -2993,7 +2993,7 @@ test("findPivotFloorReferenceCandle and VOL-A CON-A floor failure rule", () => {
   assert.equal(passesVolAExclusiveFilter([c1, c2, ceilingFail, breakFloor], floor, ceiling, start, now, pivot), true);
 });
 
-test("passesInsideR1S1Filter and VOL-C CON/MOM Pivot reference failure rules", () => {
+test("passesInsideR1S1Filter: VOL-C uses band hold only (Pivot reference rules do not gate VOL-C)", () => {
   const start = Date.parse("2026-10-02T00:00:00.000Z");
   const now = start + 24 * 60 * 60 * 1000;
   const mk = (n: number, open: number, high: number, low: number, close: number) => ({
@@ -3004,26 +3004,22 @@ test("passesInsideR1S1Filter and VOL-C CON/MOM Pivot reference failure rules", (
   const ceiling = 110;
 
   // Candle #1 spans pivot (98..102), Candle #2 spans pivot (96..104)
-  // Ref floor low is 96, ref ceiling high is 104.
   const c1 = mk(1, 99, 102, 98, 101);
   const c2 = mk(2, 99, 104, 96, 101);
 
-  // Both outer bands (90..110) hold.
-  // But both CON-A floor rule (bodies >= 96) and CON-B ceiling rule (bodies <= 104) PASS:
-  // VOL-C must FAIL!
-  assert.equal(passesInsideR1S1Filter([c1, c2], floor, ceiling, start, now, undefined, undefined, pivot, pivot), false);
+  // Both outer bands (90..110) hold. CON Pivot rules may pass; VOL-C still PASSES.
+  assert.equal(passesInsideR1S1Filter([c1, c2], floor, ceiling, start, now, undefined, undefined, pivot, pivot), true);
 
-  // Candle #3 breaks CON-A floor rule (body max 95 < 96, above floor 90):
-  // CON-A floor rule fails, BUT CON-B ceiling rule still passes:
-  // VOL-C must still FAIL!
+  // Breaking CON pivot rules must not be required for VOL-C.
   const breakConAFloor = mk(3, 94, 95.5, 93, 95);
-  assert.equal(passesInsideR1S1Filter([c1, c2, breakConAFloor], floor, ceiling, start, now, undefined, undefined, pivot, pivot), false);
+  assert.equal(passesInsideR1S1Filter([c1, c2, breakConAFloor], floor, ceiling, start, now, undefined, undefined, pivot, pivot), true);
 
-  // Candle #4 breaks CON-B ceiling rule (body min 105 > 104, below ceiling 110):
-  // Now BOTH CON-A floor rule AND CON-B ceiling rule FAIL (and both bands 90..110 hold):
-  // VOL-C must PASS!
   const breakConBCeiling = mk(4, 106, 108, 105, 107);
   assert.equal(passesInsideR1S1Filter([c1, c2, breakConAFloor, breakConBCeiling], floor, ceiling, start, now, undefined, undefined, pivot, pivot), true);
+
+  // Band break still fails VOL-C.
+  const breakBand = mk(5, 120, 122, 119, 121); // body fully above ceiling 110
+  assert.equal(passesInsideR1S1Filter([c1, c2, breakBand], floor, ceiling, start, now, undefined, undefined, pivot, pivot), false);
 });
 
 test("classifyVolCByCandle1Rule: reclassifies VOL-C to CON-B / CON-A based on Candle 1 high/low", () => {
