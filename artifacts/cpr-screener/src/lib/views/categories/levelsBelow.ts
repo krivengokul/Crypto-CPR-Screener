@@ -3936,12 +3936,13 @@ export const LEVELSBELOW_VIEWS: ViewDef[] = [
         requireFullMatch: true,
       },
     {
-        key: "TC-PPCB+MB-pSmall+Medium-B-B-BB-BB-L3U4-SL-AAGap-R4",
-        label: "3PM-5PM",
+        key: "TC-MB-pSmall+Medium-B-B-BB-BB-L3U4-SL-AAGap-R4",
+        createdAt: "2026-11-09T09:03:05.000Z",
+        label: "3PM-QUP-S212MED-5PM",
         parentKey: "B-B-BB-BB-L3U4",
-        condition: (r) => passesView(r, "B-B-BB-BB-L3U4") && matchesGapBadge(r, "SL-AAGap") && matchesCandleCheck(r, "PPCB+MB") && matchesCPRSize(r, "small", undefined) && matchesCPRSize(r, undefined, "medium"),
+        condition: (r) => passesView(r, "B-B-BB-BB-L3U4") && matchesGapBadge(r, "SL-AAGap") && matchesCandleCheck(r, "MB") && matchesCPRSize(r, "small", undefined) && matchesCPRSize(r, undefined, "medium"),
         standalone: true,
-        candleCheck: "PPCB+MB",
+        candleCheck: "MB",
         prevCPRSize: "small",
         todayCPRSize: "medium",
         kind: "view",
@@ -4059,6 +4060,7 @@ export const LEVELSBELOW_VIEWS: ViewDef[] = [
       }
     ],
         requireFullMatch: true,
+        requirePrevFullMatch: false,
       },
     {
         key: "R1-PPCA+MB-pMini+Small-B-B-BB-BB-EL2U3-SL-AAGap-R4",
