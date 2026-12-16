@@ -502,7 +502,7 @@ export default function Screener({
 
 
   const [previousCandleFilter, setPreviousCandleFilter] = useState<
-    "all" | "consolidate-a" | "pp-consolidate-a" | "pp-consolidate-b" | "pp-momentum-a" | "pp-momentum-b" | "pp-volatile-r1s1" | "pp-vol-a" | "pp-vol-b" | "momentum-a" | "consolidate-b" | "momentum-b" | "inside-r1s1" | "vol-a" | "vol-b" | "p-cprbo"
+    "all" | "consolidate-a" | "pp-consolidate-a" | "pp-consolidate-b" | "pp-momentum-a" | "pp-momentum-b" | "pp-volatile-r1s1" | "pp-vol-a" | "pp-vol-b" | "momentum-a" | "consolidate-b" | "momentum-b" | "inside-r1s1" | "vol-a" | "vol-b"
   >("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "activedown" | "ready" | "pass" | "fail">("all");
   // Independent of All/Active/Ready/Pass/Fail: drop rows already at target so the
@@ -1005,13 +1005,9 @@ export default function Screener({
   reclaimResetRef.current = resetReclaimUi;
 
   const {
-    cprboFilter,
-    setCprboFilter,
-    cprboMatches,
     cprboProgress,
     cprboReady,
     cprboMessage,
-    previousCPRBOMatches,
     pdhboFilter,
     setPdhboFilter,
     pdhboMatches,
@@ -1447,10 +1443,8 @@ export default function Screener({
       previousInsideR1S1IncludedCount: 0,
       previousVolAIncludedCount: 0,
       previousVolBIncludedCount: 0,
-      previousCPRBOIncludedCount: 0,
       reclaimSCount: 0,
       reclaimRCount: 0,
-      cprboCount: 0,
       pdhboCount: 0,
       pdlboCount: 0,
       strongBarUpCount: 0,
@@ -1460,8 +1454,6 @@ export default function Screener({
     for (const row of activePool) {
       if (!matchesBaseVisibility(row)) continue;
       if (row.source !== "coindcx") {
-        counts.cprboCount += Number(cprboMatches.has(`${row.source}:${row.symbol}`));
-        counts.previousCPRBOIncludedCount += Number(previousCPRBOMatches.has(`${row.source}:${row.symbol}`));
         counts.pdhboCount += Number(pdhboMatches.has(`${row.source}:${row.symbol}`));
         counts.pdlboCount += Number(pdlboMatches.has(`${row.source}:${row.symbol}`));
       }
@@ -1495,8 +1487,6 @@ export default function Screener({
     activePool,
     matchesBaseVisibility,
     reclaimDepths,
-    cprboMatches,
-    previousCPRBOMatches,
     pdhboMatches,
     pdlboMatches,
     hasConsolidateA,
@@ -1529,10 +1519,8 @@ export default function Screener({
     previousInsideR1S1IncludedCount,
     previousVolAIncludedCount,
     previousVolBIncludedCount,
-    previousCPRBOIncludedCount,
     reclaimSCount,
     reclaimRCount,
-    cprboCount,
     pdhboCount,
     pdlboCount,
     strongBarUpCount,
@@ -1819,16 +1807,10 @@ export default function Screener({
         previousCandleFilter !== "vol-b" ||
         hasVolB(r)
     )
-    .filter(
-      (r) =>
-        previousCandleFilter !== "p-cprbo" ||
-        previousCPRBOMatches.has(`${r.source}:${r.symbol}`)
-    )
     // RECLAIM-S / RECLAIM-R — live failed breakdown / breakout (independent of
     // the previous-session Consolidate/Momentum filters, so they combine).
     .filter((r) => !reclaimSFilter || !!reclaimStatesFor(r).s?.qualifies)
     .filter((r) => !reclaimRFilter || !!reclaimStatesFor(r).r?.qualifies)
-    .filter((r) => !cprboFilter || cprboMatches.has(`${r.source}:${r.symbol}`))
     .filter((r) => !pdhboFilter || pdhboMatches.has(`${r.source}:${r.symbol}`))
     .filter((r) => !pdlboFilter || pdlboMatches.has(`${r.source}:${r.symbol}`))
     .filter((r) => {
@@ -1887,15 +1869,12 @@ export default function Screener({
     matchesBaseVisibility,
     matchesS1R1In,
     priceFilters,
-    previousCPRBOMatches,
     PatternFilter,
     prevWidthFilter,
     previousCandleFilter,
     reclaimByRow,
     reclaimDepths,
     reclaimRFilter,
-    cprboFilter,
-    cprboMatches,
     reclaimSFilter,
     sortDir,
     sortKey,
@@ -2032,7 +2011,7 @@ export default function Screener({
   // Helper: is any sub-filter active (to decide the result count label)
   const anySubFilter =
     !!activeGenericSignal ||
-    !!PatternFilter || !!touchFilter || gapFilters.size > 0 || !!classFilter || !!prevWidthFilter || !!todayWidthFilter || priceFilters.size > 0 || previousCandleFilter !== "all" || reclaimSFilter || reclaimRFilter || cprboFilter || pdhboFilter || pdlboFilter || strongBarFilter !== "off" || statusFilter !== "all" || hidePass || !!entryLevelFilter;
+    !!PatternFilter || !!touchFilter || gapFilters.size > 0 || !!classFilter || !!prevWidthFilter || !!todayWidthFilter || priceFilters.size > 0 || previousCandleFilter !== "all" || reclaimSFilter || reclaimRFilter || pdhboFilter || pdlboFilter || strongBarFilter !== "off" || statusFilter !== "all" || hidePass || !!entryLevelFilter;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -3430,42 +3409,7 @@ export default function Screener({
                     : "RECLAIM-R…"}
               </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setPreviousCandleFilter((v) => v === "p-cprbo" ? "all" : "p-cprbo")}
-                disabled={!cprboReady || currentAllCount === 0 || activeTab === "coindcx" || activeTab === "nifty"}
-                aria-pressed={previousCandleFilter === "p-cprbo"}
-                className={`ml-1 text-xs px-2.5 py-1 rounded border transition-colors disabled:opacity-50 ${
-                  previousCandleFilter === "p-cprbo"
-                    ? "relative z-10 bg-foreground/15 text-foreground border-[#22354a] font-bold"
-                    : "border-[#22354a] text-slate-400 hover:text-white bg-[#151e2c]"
-                }`}
-                title="P-CPRBO: previous day's session-boundary 15m candle body touches/crosses the previous CPR's TC/Pivot/BC, or the prior CPR's TC/BC when the previous CPR was inside that prior CPR. Binance and Delta only."
-              >
-                {cprboProgress
-                  ? `P-CPRBO ${cprboProgress.done}/${cprboProgress.total}`
-                  : cprboReady
-                    ? `P-CPRBO (${previousCPRBOIncludedCount})`
-                    : "P-CPRBO…"}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCprboFilter((value) => !value)}
-                disabled={!cprboReady || currentAllCount === 0 || activeTab === "coindcx" || activeTab === "nifty"}
-                className={`ml-1 text-xs px-2.5 py-1 rounded border transition-colors disabled:opacity-50 ${
-                  cprboFilter
-                    ? "relative z-10 bg-foreground/15 text-foreground border-[#22354a] font-bold"
-                    : "border-[#22354a] text-slate-400 hover:text-white bg-[#151e2c]"
-                }`}
-                title={cprboMessage || "Qualifies when a session-boundary 15m candle body touches today's CPR TC/Pivot/BC, or—when today's CPR is inside the previous CPR—touches the previous CPR TC/BC. Binance and Delta only."}
-              >
-                {cprboProgress
-                  ? `CPRBO ${cprboProgress.done}/${cprboProgress.total}`
-                  : cprboReady
-                    ? `CPRBO (${cprboCount})`
-                    : "CPRBO…"}
-              </button>
-              <button
+                            <button
                 type="button"
                 onClick={() => setPdhboFilter((value) => !value)}
                 disabled={!cprboReady || currentAllCount === 0 || activeTab === "coindcx" || activeTab === "nifty"}
@@ -3858,8 +3802,6 @@ export default function Screener({
                         isVolB={hasVolB(r)}
                         isPPVolA={hasPPVolA(r)}
                         isPPVolB={hasPPVolB(r)}
-                        isPreviousCPRBO={previousCPRBOMatches.has(`${r.source}:${r.symbol}`)}
-                        isCPRBO={cprboMatches.has(`${r.source}:${r.symbol}`)}
                         isPDHBO={pdhboMatches.has(`${r.source}:${r.symbol}`)}
                         isPDLBO={pdlboMatches.has(`${r.source}:${r.symbol}`)}
                         reclaimS={reclaim.s?.qualifies ? reclaim.s : null}
