@@ -25,6 +25,8 @@ export interface ViewDef {
   kind: "category" | "pattern" | "view";
   /** ISO timestamp when this View was first created. */
   createdAt?: string;
+  /** ISO timestamp when this View was last edited (session or persisted). */
+  updatedAt?: string;
   standalone?: boolean;
   candleCheck?: string;
   /** Optional previous-day CPR size category filter (e.g. "mini", "mega"). Empty/undefined = any size. */

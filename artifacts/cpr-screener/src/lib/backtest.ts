@@ -849,6 +849,7 @@ export function editBacktestView(
     ...oldRest,
     key: newKey,
     createdAt: old.createdAt ?? getViewCreatedAt(old) ?? new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
     label: newLabel,
     parentKey: patternKey,
     direction: validated.isUp ? "Up" : "Down",

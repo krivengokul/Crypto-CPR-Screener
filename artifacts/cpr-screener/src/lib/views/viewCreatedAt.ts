@@ -272,6 +272,12 @@ export function getViewCreatedAt(view: Pick<ViewDef, "key" | "createdAt">): stri
   return view.createdAt ?? HISTORICAL_VIEW_CREATED_AT[view.key];
 }
 
+/** Last edit time when present (Create leaves this empty; Edit sets it). */
+export function getViewUpdatedAt(view: Pick<ViewDef, "updatedAt">): string | undefined {
+  const value = view.updatedAt?.trim();
+  return value || undefined;
+}
+
 export function sortViewsByCreatedAt<T extends { view: Pick<ViewDef, "key" | "createdAt">; pattern: string }>(
   rows: readonly T[],
   direction: "asc" | "desc",

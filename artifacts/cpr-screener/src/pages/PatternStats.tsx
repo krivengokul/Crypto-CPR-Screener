@@ -69,6 +69,7 @@ import {
   VIEWS,
   getView,
   getViewCreatedAt,
+  getViewUpdatedAt,
   getSessionViewsVersion,
   subscribeSessionViews,
   sortViewsByCreatedAt,
@@ -1735,6 +1736,8 @@ function SignalsSection({
                       {createdDateRows.map(({ view, pattern, charts }) => {
                         const createdAt = getViewCreatedAt(view);
                         const parsedCreatedAt = createdAt ? Date.parse(createdAt) : Number.NaN;
+                        const updatedAt = getViewUpdatedAt(view);
+                        const parsedUpdatedAt = updatedAt ? Date.parse(updatedAt) : Number.NaN;
                         return (
                           <tr key={view.key} className="border-b border-[#151e2c] hover:bg-[#0f1624]/90">
                             <td className="max-w-[420px] px-3 py-2 align-top">
@@ -1751,9 +1754,17 @@ function SignalsSection({
                               </div>
                             </td>
                             <td className="px-3 py-2 align-top font-mono text-[11px] text-slate-400">
-                              {Number.isFinite(parsedCreatedAt)
-                                ? formatChartSavedAt(new Date(parsedCreatedAt).toISOString())
-                                : "Unavailable"}
+                              <div>
+                                {Number.isFinite(parsedCreatedAt)
+                                  ? formatChartSavedAt(new Date(parsedCreatedAt).toISOString())
+                                  : "Unavailable"}
+                              </div>
+                              {Number.isFinite(parsedUpdatedAt) ? (
+                                <div className="mt-0.5 text-[10px] text-slate-500">
+                                  Updated:{" "}
+                                  {formatChartSavedAt(new Date(parsedUpdatedAt).toISOString())}
+                                </div>
+                              ) : null}
                             </td>
                             <td className="px-3 py-2 align-top">
                               <SignalChartLinks charts={charts} />
