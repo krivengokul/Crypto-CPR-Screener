@@ -850,7 +850,6 @@ export function editBacktestView(
     key: newKey,
     createdAt: old.createdAt ?? getViewCreatedAt(old) ?? new Date().toISOString(),
     updatedAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
     label: newLabel,
     parentKey: patternKey,
     direction: validated.isUp ? "Up" : "Down",
@@ -2864,7 +2863,6 @@ const TOP_MOVER_CATEGORIES = new Map<string, "gainers" | "losers">([
 // so the two lists can't drift apart.
 export const SYMBOL_LIST_ONLY_CATEGORY_KEYS = new Set([
   ...TOP_MOVER_CATEGORIES.keys(),
-  CPRBO_CATEGORY_KEY,
   PDHBO_CATEGORY_KEY,
   PDLBO_CATEGORY_KEY,
   PASS_R4_CATEGORY_KEY,

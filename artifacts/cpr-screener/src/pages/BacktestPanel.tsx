@@ -42,7 +42,6 @@ import {
   getAttachPointOptions,
   findContainingNodeKey,
   selectTopByChange,
-  CPRBO_CATEGORY_KEY,
   PDHBO_CATEGORY_KEY,
   PDLBO_CATEGORY_KEY,
   PASS_R4_CATEGORY_KEY,
@@ -2703,7 +2702,7 @@ export default function BacktestPanel() {
   const viewTree = useMemo(() => buildViewTree(), [VIEWS.length, sessionViewsVersion]);
 
   const isAllViews = selectedKey === ALL_VIEWS_KEY;
-  const isCategory = isAllViews || [CPRBO_CATEGORY_KEY, PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY, PASS_R4_CATEGORY_KEY, PASS_S4_CATEGORY_KEY].includes(selectedKey) || viewTree.some((c) => c.key === selectedKey);
+  const isCategory = isAllViews || [PDHBO_CATEGORY_KEY, PDLBO_CATEGORY_KEY, PASS_R4_CATEGORY_KEY, PASS_S4_CATEGORY_KEY].includes(selectedKey) || viewTree.some((c) => c.key === selectedKey);
 
   let activePatternInfo: {
     category: ViewTreeNode;
@@ -2761,8 +2760,6 @@ export default function BacktestPanel() {
 
   const symbolListLabel = isAllViews
     ? "ALL — any pattern"
-    : selectedKey === CPRBO_CATEGORY_KEY
-    ? "CPRBO"
     : selectedKey === PDHBO_CATEGORY_KEY
     ? "PDHBO"
     : selectedKey === PDLBO_CATEGORY_KEY
@@ -2830,8 +2827,6 @@ export default function BacktestPanel() {
 
   const triggerLabel = isAllViews
     ? "ALL — any pattern"
-    : selectedKey === CPRBO_CATEGORY_KEY
-    ? "CPRBO"
     : selectedKey === PDHBO_CATEGORY_KEY
     ? "PDHBO"
     : selectedKey === PDLBO_CATEGORY_KEY
@@ -3669,7 +3664,6 @@ export default function BacktestPanel() {
                   const hit = (s: string) => s.toLowerCase().includes(q);
                   const allLabel = "ALL — any pattern";
                   const showAllOption = !q || hit(allLabel) || hit("all") || hit("any");
-                  const showCPRBOOption = !q || hit("CPRBO") || hit("first 15m") || hit("first 15 minute");
                   const showPDHBOOption = !q || hit("PDHBO") || hit("PrevHigh") || hit("previous high");
                   const showPDLBOOption = !q || hit("PDLBO") || hit("PrevLow") || hit("previous low");
                   const showPassR4Option = !q || hit("PASS-R4") || hit("PASS R4") || hit("R4");
@@ -3825,7 +3819,7 @@ export default function BacktestPanel() {
 
                       const visiblePatterns = subCats.filter(patternIsVisible);
                       const visible = !q || catLabelHit || directHits.length > 0 || visiblePatterns.length > 0 ||
-                        (cat.key === "top15losers" && (showCPRBOOption || showPDHBOOption || showPDLBOOption || showPassR4Option || showPassS4Option));
+                        (cat.key === "top15losers" && (showPDHBOOption || showPDLBOOption || showPassR4Option || showPassS4Option));
                       if (!visible) return null;
                       const isExpanded = !!q || expandedCats.has(cat.key);
 
@@ -3865,24 +3859,6 @@ export default function BacktestPanel() {
                             </div>
                           )}
                         </div>
-                        {cat.key === "top15losers" && showCPRBOOption && (
-                          <button
-                            type="button"
-                            role="option"
-                            aria-selected={selectedKey === CPRBO_CATEGORY_KEY}
-                            onClick={() => selectAndClose(CPRBO_CATEGORY_KEY, cat.key)}
-                            className={`w-full flex items-center gap-2 text-left px-2 py-1.5 mb-0.5 rounded-md text-xs font-medium ${
-                              selectedKey === CPRBO_CATEGORY_KEY
-                                ? "bg-cyan-500/20 text-cyan-300"
-                                : "text-foreground/80 hover:bg-muted/40"
-                            }`}
-                            title="List symbols whose session-boundary 15-minute candle body touches selected day's CPR TC/Pivot/BC, or the previous CPR TC/BC when today's CPR is inside it; supports historical date ranges."
-                          >
-                            <span className="text-muted-foreground shrink-0">↳</span>
-                            <span>CPRBO</span>
-                            <span className="ml-auto text-[10px] text-muted-foreground">session boundary CPR body</span>
-                          </button>
-                        )}
                         {cat.key === "top15losers" && showPDHBOOption && (
                           <button type="button" role="option" aria-selected={selectedKey === PDHBO_CATEGORY_KEY}
                             onClick={() => selectAndClose(PDHBO_CATEGORY_KEY, cat.key)}
