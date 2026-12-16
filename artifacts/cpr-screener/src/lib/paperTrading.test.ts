@@ -1526,7 +1526,8 @@ test("pruneLegacy15MResultCaches removes only superseded cache versions", () => 
     cpr_previous_15m_vol_b_results_v2: "x",
     cpr_previous_15m_vol_b_results_v3: "x",
     cpr_previous_15m_vol_b_results_v4: "x",
-    cpr_previous_15m_vol_b_results_v7: "keep",
+    cpr_previous_15m_vol_b_results_v7: "x",
+    cpr_previous_15m_vol_b_results_v8: "keep",
     cpr_previous_15m_pp_vol_a_results_v1: "x",
     cpr_previous_15m_pp_vol_a_results_v2: "x",
     cpr_previous_15m_pp_vol_a_results_v3: "x",
@@ -1536,7 +1537,8 @@ test("pruneLegacy15MResultCaches removes only superseded cache versions", () => 
     cpr_previous_15m_pp_vol_b_results_v2: "x",
     cpr_previous_15m_pp_vol_b_results_v3: "x",
     cpr_previous_15m_pp_vol_b_results_v4: "x",
-    cpr_previous_15m_pp_vol_b_results_v7: "keep",
+    cpr_previous_15m_pp_vol_b_results_v7: "x",
+    cpr_previous_15m_pp_vol_b_results_v8: "keep",
     cpr_previous_15m_b_results_v1: "x",
     cpr_previous_15m_b_results_v3: "x",
     cpr_previous_15m_b_results_v4: "x",
@@ -1623,7 +1625,7 @@ test("pruneLegacy15MResultCaches removes only superseded cache versions", () => 
     }),
   });
   try {
-    assert.equal(pruneLegacy15MResultCaches(), 99);
+    assert.equal(pruneLegacy15MResultCaches(), 101);
     assert.deepEqual(Object.keys(store).sort(), [
       "cpr_previous_15m_b_results_v6",
       "cpr_previous_15m_consolidate_a_results_v23",
@@ -1633,10 +1635,10 @@ test("pruneLegacy15MResultCaches removes only superseded cache versions", () => 
       "cpr_previous_15m_pp_momentum_a_results_v6",
       "cpr_previous_15m_pp_momentum_b_results_v5",
       "cpr_previous_15m_pp_vol_a_results_v5",
-      "cpr_previous_15m_pp_vol_b_results_v7",
+      "cpr_previous_15m_pp_vol_b_results_v8",
       "cpr_previous_15m_tc_b_results_v19",
       "cpr_previous_15m_vol_a_results_v5",
-      "cpr_previous_15m_vol_b_results_v7",
+      "cpr_previous_15m_vol_b_results_v8",
       "cpr_previous_upex_results_v22",
       "cpr_symbols_2026-10-09",
     ]);
@@ -2946,14 +2948,12 @@ test("findPivotReferenceCandle and VOL-B CON-B ceiling failure rule", () => {
   assert.equal(ref?.high, 105);
   assert.equal(findPivotReferenceCandle([c1, c2], 120, start, now), null);
 
-  // When floor check fails (candle #3 body below floor 90) and ceiling check passes (within 110),
-  // but CON-B ceiling rule (Pivot Reference Candle rule) PASSES (candles stay within ref high 105):
-  // VOL-B must FAIL!
+  // When floor check fails (candle #3 body below floor 90) and ceiling band holds (within 110),
+  // VOL-B PASSES even if CON-B Pivot-ceiling rule would pass (pivot is not a gate).
   const floorFail = mk(3, 85, 88, 80, 86);
-  assert.equal(passesVolBExclusiveFilter([c1, c2, floorFail], floor, ceiling, start, now, pivot), false);
+  assert.equal(passesVolBExclusiveFilter([c1, c2, floorFail], floor, ceiling, start, now, pivot), true);
 
-  // If a candle body breaks above Pivot reference high 105 and the floor check fails,
-  // VOL-B PASSES:
+  // Body above pivot ref high is optional; still PASS with floor fail + ceiling band.
   const breakCeiling = mk(4, 106, 108, 104, 107); // body min 106 > 105, but within ceiling 110
   assert.equal(passesVolBExclusiveFilter([c1, c2, floorFail, breakCeiling], floor, ceiling, start, now, pivot), true);
 

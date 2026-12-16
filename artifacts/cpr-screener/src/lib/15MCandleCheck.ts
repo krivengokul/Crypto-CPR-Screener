@@ -23,17 +23,17 @@ const PREVIOUS_15M_PP_VOL_C_MOMA_CACHE_KEY = "cpr_previous_15m_pp_vol_c_moma_res
 const PREVIOUS_15M_VOL_C_MOMB_CACHE_KEY = "cpr_previous_15m_vol_c_momb_results_v2";
 const PREVIOUS_15M_PP_VOL_C_MOMB_CACHE_KEY = "cpr_previous_15m_pp_vol_c_momb_results_v2";
 const PREVIOUS_15M_VOL_A_CACHE_KEY = "cpr_previous_15m_vol_a_results_v5";
-const PREVIOUS_15M_VOL_B_CACHE_KEY = "cpr_previous_15m_vol_b_results_v7";
+const PREVIOUS_15M_VOL_B_CACHE_KEY = "cpr_previous_15m_vol_b_results_v8";
 const PREVIOUS_15M_PP_VOL_A_CACHE_KEY = "cpr_previous_15m_pp_vol_a_results_v5";
-const PREVIOUS_15M_PP_VOL_B_CACHE_KEY = "cpr_previous_15m_pp_vol_b_results_v7";
+const PREVIOUS_15M_PP_VOL_B_CACHE_KEY = "cpr_previous_15m_pp_vol_b_results_v8";
 const PREVIOUS_15M_VOL_A_MOMA_CACHE_KEY = "cpr_previous_15m_vol_a_moma_results_v3";
 const PREVIOUS_15M_PP_VOL_A_MOMA_CACHE_KEY = "cpr_previous_15m_pp_vol_a_moma_results_v3";
 const PREVIOUS_15M_VOL_A_R2_CACHE_KEY = "cpr_previous_15m_vol_a_r2_results_v2";
 const PREVIOUS_15M_PP_VOL_A_R2_CACHE_KEY = "cpr_previous_15m_pp_vol_a_r2_results_v2";
 const PREVIOUS_15M_VOL_B_S2_CACHE_KEY = "cpr_previous_15m_vol_b_s2_results_v4";
 const PREVIOUS_15M_PP_VOL_B_S2_CACHE_KEY = "cpr_previous_15m_pp_vol_b_s2_results_v3";
-const PREVIOUS_15M_VOL_B_MOMB_CACHE_KEY = "cpr_previous_15m_vol_b_momb_results_v4";
-const PREVIOUS_15M_PP_VOL_B_MOMB_CACHE_KEY = "cpr_previous_15m_pp_vol_b_momb_results_v4";
+const PREVIOUS_15M_VOL_B_MOMB_CACHE_KEY = "cpr_previous_15m_vol_b_momb_results_v5";
+const PREVIOUS_15M_PP_VOL_B_MOMB_CACHE_KEY = "cpr_previous_15m_pp_vol_b_momb_results_v5";
 const PREVIOUS_15M_CONSOLIDATE_ZONE_CACHE_KEY = "cpr_previous_15m_consolidate_zone_scores_v1";
 const PREVIOUS_15M_PP_CONSOLIDATE_ZONE_CACHE_KEY = "cpr_previous_15m_pp_consolidate_zone_scores_v1";
 
@@ -2902,9 +2902,9 @@ export function classifyVolAByCandle1Rule(
 }
 
 /**
- * VOL-B requires its ceiling rule to pass, either a failed CON-B S1/PL
- * reference-floor rule or an S2 wick, and (when supplied) a failed CON-B
- * Pivot-ceiling rule.
+ * VOL-B requires its ceiling rule (max R1/PH) to pass, and either a failed
+ * CON-B S1/PL reference-floor rule or an S2 wick.
+ * CON-B Pivot-ceiling pass does NOT fail VOL-B (same idea as VOL-C vs pivot).
  */
 export function passesVolBExclusiveFilter(
   candles: OHLC[],
@@ -2927,20 +2927,14 @@ export function passesVolBExclusiveFilter(
   const s2Wick = s2 !== undefined && Number.isFinite(s2)
     ? findWickReachingLevel(candles, startTime, now, s2, "atOrBelow") !== null
     : false;
+  // Eligibility: S2 wick OR S1/PL floor rule failed.
   if (!s2Wick && floorPass !== false) return floorPass === true ? false : null;
 
   const ceilingPass = passesVolBFilter(candles, ceiling, startTime, now);
   if (ceilingPass === false) return false;
   if (ceilingPass === true) {
-    if (pivot !== undefined && Number.isFinite(pivot)) {
-      const conBCeilingFailure = explainPD15MBelowTCFailure(
-        candles, pivot, startTime, now, undefined, undefined, undefined,
-      );
-      if (conBCeilingFailure === null) {
-        // CON-B Ceiling rule (Pivot Reference Candle rule) passed → VOL-B fails
-        return false;
-      }
-    }
+    // Pivot-ceiling is not a gate for VOL-B (exclusive CON-B/MOM-B still use it).
+    void pivot;
     return true;
   }
   return null;
@@ -2948,8 +2942,8 @@ export function passesVolBExclusiveFilter(
 
 /**
  * Candle1 Reference Check Rule — applied to a session that has already passed
- * the VOL-B base condition (ceiling passes, the CON-B floor-failure/S2 gate
- * passes, and CON-B's Pivot-ceiling rule fails).
+ * the VOL-B base condition (ceiling passes and the CON-B floor-failure/S2 gate
+ * passes; Pivot-ceiling is not required to fail).
  *
  * Candle 1 = first completed 15m candle of the session (by openTime).
  *
