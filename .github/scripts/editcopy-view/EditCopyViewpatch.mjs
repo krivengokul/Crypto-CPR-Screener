@@ -475,7 +475,7 @@ const createdAt =
 
 const newViewLiteral = `{
     key: "${escapeForDoubleQuotedString(newKey)}",
-    createdAt: "${createdAt}",
+    createdAt: "${createdAt}",${isEdit ? `\n    updatedAt: "${new Date().toISOString()}",` : ""}
     label: "${escapeForDoubleQuotedString(newLabel)}",
     parentKey: "${escapeForDoubleQuotedString(effectiveAttachKey)}",
     ${conditionField}${candleCheckProperty}${prevCPRSizeProperty}${todayCPRSizeProperty}
