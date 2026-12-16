@@ -9,6 +9,7 @@ import {
   openChartInNewTab,
   hasKnownChartMapping,
   renderPivotSizeCell,
+  renderCPRSizeBadge,
   getWidthCategory,
 } from "./ScreenerUtils";
 import type { CPRResult } from "@/lib/cpr";
@@ -768,21 +769,18 @@ const SignalDeskCard = memo(
                 </>
               )}
             </div>
-            <div className="flex items-center gap-1 min-w-0">
-              <span>PDay:</span>
-              {item.pDayText ? (
-                <strong className={item.pDayClassName || "text-slate-200"} style={item.pDayStyle}>
-                  {item.pDayText}
+            <div className="flex flex-nowrap items-center gap-1.5 min-w-0 whitespace-nowrap">
+              <span className="text-slate-400 shrink-0">Price Action:</span>
+              {item.ppDayText ? (
+                <strong className={item.ppDayClassName || "text-slate-200"} style={item.ppDayStyle}>
+                  {item.ppDayText}
                 </strong>
               ) : (
                 <strong className="text-slate-500 font-semibold">—</strong>
               )}
-            </div>
-            <div className="flex items-center gap-1 min-w-0">
-              <span>PPDay:</span>
-              {item.ppDayText ? (
-                <strong className={item.ppDayClassName || "text-slate-200"} style={item.ppDayStyle}>
-                  {item.ppDayText}
+              {item.pDayText ? (
+                <strong className={item.pDayClassName || "text-slate-200"} style={item.pDayStyle}>
+                  {item.pDayText}
                 </strong>
               ) : (
                 <strong className="text-slate-500 font-semibold">—</strong>
@@ -798,14 +796,27 @@ const SignalDeskCard = memo(
         {/* Card Action Footer — Pivot Size (Screener column) + Copy */}
         <div className="pt-2 border-t border-[#1e2d3d] flex items-center justify-between gap-2">
           <div className="min-w-0 overflow-x-auto">
-            {item.prevWidthPct != null &&
-            item.todayWidthPct != null &&
-            item.compressionRatio != null ? (
-              renderPivotSizeCell(
-                { widthPct: item.prevWidthPct },
-                { widthPct: item.todayWidthPct },
-                item.compressionRatio,
-              )
+            {item.prevWidthPct != null || item.todayWidthPct != null ? (
+              <div className="flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+                {item.prevWidthPct != null
+                  ? renderCPRSizeBadge(item.prevWidthPct, "p")
+                  : null}
+                {item.compressionRatio != null && Number.isFinite(item.compressionRatio) ? (
+                  <span
+                    className={`font-mono text-xs font-semibold leading-none ${
+                      item.compressionRatio <= 50 || item.compressionRatio > 200
+                        ? "text-green-400"
+                        : "text-slate-400"
+                    }`}
+                    title={`Compression (today width % ÷ prev width %): ${item.compressionRatio.toFixed(2)}%`}
+                  >
+                    {item.compressionRatio.toFixed(2)}%
+                  </span>
+                ) : null}
+                {item.todayWidthPct != null
+                  ? renderCPRSizeBadge(item.todayWidthPct, "")
+                  : null}
+              </div>
             ) : (
               <span className="text-[10px] text-slate-500">Pivot size unavailable</span>
             )}
