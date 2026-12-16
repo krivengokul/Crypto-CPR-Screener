@@ -101,7 +101,7 @@ export function passesView(r: CPRResult, key: string): boolean {
     if (!v) return false;
     if (v.prevCPRSize && !matchesCPRSize(r, v.prevCPRSize, undefined)) return false;
     if (v.todayCPRSize && !matchesCPRSize(r, undefined, v.todayCPRSize)) return false;
-    if (v.conditionKey && v.conditionKey !== key) return passesView(r, v.conditionKey);
+    if (!v.condition && v.conditionKey && v.conditionKey !== key) return passesView(r, v.conditionKey);
     if (v.parentKey && !v.standalone && v.parentKey !== key && !passesView(r, v.parentKey)) return false;
     return v.condition ? v.condition(r) : false;
   } finally {

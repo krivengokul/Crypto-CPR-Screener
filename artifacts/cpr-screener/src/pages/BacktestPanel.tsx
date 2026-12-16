@@ -39,8 +39,7 @@ import {
   prevLevelCheckFullyMatches,
   findTightestAdjacentBand,
   evaluateBacktestViewOutcome,
-  getAttachPointOptions,
-  findContainingNodeKey,
+  resolveGradingPatternKey,
   selectTopByChange,
   PDHBO_CATEGORY_KEY,
   PDLBO_CATEGORY_KEY,
@@ -52,7 +51,6 @@ import {
   type BacktestCPRSizeFilter,
   type CategoryScanRow,
   type BacktestSource,
-  type AttachPointOption,
 } from "@/lib/backtest";
 import {
   buildViewTree,
@@ -62,7 +60,6 @@ import {
   getView,
   getViewCreatedAt,
   passesView,
-  topLevelCategoryOf,
   VIEWS,
   ALL_GAP_BADGES,
   computeGapBadge,
@@ -87,7 +84,7 @@ import {
   type ViewDef,
   shortLevelLabel,
 } from "@/lib/views";
-import type { CPRSizeKey } from "@/lib/views/cprSizes";
+import { matchesCPRSize, type CPRSizeKey } from "@/lib/views/cprSizes";
 import { exclusivePDayBadge, exclusivePPDayBadge } from "@/lib/candleExclusiveBadges";
 import { computePatternDedupe } from "@/lib/views/patternDedupe";
 import {
@@ -260,7 +257,7 @@ const ALL_VIEWS_KEY = "__all__";
 function passesPatternNoLadder(r: CPRResult, pattern: string): boolean {
   const v = getView(pattern);
   if (!v) return false;
-  if (v.conditionKey && v.conditionKey !== pattern) {
+  if (!v.condition && v.conditionKey && v.conditionKey !== pattern) {
     return passesPatternNoLadder(r, v.conditionKey);
   }
   return passesView(r, pattern);
@@ -315,8 +312,12 @@ export function matchingViewDef(raw: CPRResult, selectedKey: string): ViewDef | 
   // Evaluate the child View's own predicate directly so a legacy View
   // whose parent metadata is incomplete cannot disappear from this column.
   const conditionMatches = (view: ViewDef): boolean => {
-    const ownConditionMatches = view.condition ? view.condition(raw) : false;
-    return ownConditionMatches || passesView(raw, view.key);
+    if (view.condition) {
+      if (view.prevCPRSize && !matchesCPRSize(raw, view.prevCPRSize, undefined)) return false;
+      if (view.todayCPRSize && !matchesCPRSize(raw, undefined, view.todayCPRSize)) return false;
+      return view.condition(raw);
+    }
+    return passesView(raw, view.key);
   };
 
   // Pass 1 (unchanged behaviour): same two-step grading as runBacktest —
@@ -337,16 +338,16 @@ export function matchingViewDef(raw: CPRResult, selectedKey: string): ViewDef | 
   // while scoring e.g. 11/13 on its Level Check. Rather than showing "—"
   // (and "LevelCheck UnDefined" in Ladder Check, which takes its defs from
   // the matched View), surface the View with the best partial ladder score.
-  // Only Views with their OWN condition and no conditionKey redirect are
-  // eligible — Copy Views redirect to their parent pattern, so their
-  // condition matches every row under it and they'd flood the column again.
-  // Views with requireFullMatch=true or requirePrevFullMatch=true never
-  // appear here: only genuine 13/13 (Pass 1) can surface them.
+  // Only Views with their OWN condition (filter predicate) are eligible —
+  // plain conditionKey-only Copy Views match every row under the parent
+  // pattern and would flood the column. Views with requireFullMatch=true or
+  // requirePrevFullMatch=true never appear here: only genuine 13/13 (Pass 1)
+  // can surface them.
   let best: ViewDef | null = null;
   let bestCount = -1;
   for (const view of candidates) {
     if (view.requireFullMatch === true || view.requirePrevFullMatch === true) continue;
-    if (view.conditionKey || !view.condition || !view.levelCheckDefs?.length) continue;
+    if (!view.condition || !view.levelCheckDefs?.length) continue;
     if (!conditionMatches(view)) continue;
     const summary = getCachedLadderMatchSummary(raw, view.levelCheckDefs);
     if (summary.matchingCount > bestCount) {
@@ -739,87 +740,6 @@ function deriveLevelCheckDefsForSymbol(
   return derived;
 }
 
-// Attach-point tree is stable for a session; cache once so Create/Edit/Copy
-// View does not rebuild + re-render hundreds of <option>s on every open
-// (that was the blank flash while the form "loaded all dropdowns").
-let cachedAttachPointOptions: AttachPointOption[] | null = null;
-function getCachedAttachPointOptions(): AttachPointOption[] {
-  if (!cachedAttachPointOptions) {
-    cachedAttachPointOptions = getAttachPointOptions();
-  }
-  return cachedAttachPointOptions;
-}
-
-/** Call after VIEWS tree mutations if attach points can change in-session. */
-export function invalidateAttachPointOptionsCache() {
-  cachedAttachPointOptions = null;
-}
-
-// Shared "attach under" dropdown for the Create/Copy View popovers.
-// Renders every Category/Pattern/Subpattern node in BACKTEST_CATEGORIES
-// (getAttachPointOptions — Views excluded, they're leaves) grouped by
-// category via <optgroup>, with nested Patterns/Subpatterns indented
-// beneath their category using the same "\u21B3" arrow treatment as the
-// "Category / Pattern / Subpattern / View" picker above, so a person can
-// file the new/copied View under any node in that same tree instead of
-// the flat, unrelated Screener-sidebar bucket list this replaced.
-function AttachPointSelect({
-  value,
-  onChange,
-  disabled,
-  ready = true,
-}: {
-  value: string;
-  onChange: (key: string) => void;
-  disabled?: boolean;
-  /** When false, render a lightweight placeholder instead of the full tree. */
-  ready?: boolean;
-}) {
-  const options = useMemo(() => (ready ? getCachedAttachPointOptions() : []), [ready]);
-  const byCategory = useMemo(() => {
-    const map = new Map<string, AttachPointOption[]>();
-    for (const opt of options) {
-      const list = map.get(opt.categoryLabel) ?? [];
-      list.push(opt);
-      map.set(opt.categoryLabel, list);
-    }
-    return map;
-  }, [options]);
-
-  if (!ready) {
-    return (
-      <select
-        disabled
-        aria-busy="true"
-        title="Loading attach points…"
-        className="w-full bg-background border border-cyan-500/40 rounded-md px-2 py-1 text-[11px] text-muted-foreground focus:outline-none disabled:opacity-70"
-      >
-        <option>Loading attach points…</option>
-      </select>
-    );
-  }
-
-  return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      title="Which Category, Pattern, or Subpattern this View should be nested under in the dropdown tree above — defaults to where it was created from."
-      className="w-full bg-background border border-cyan-500/40 rounded-md px-2 py-1 text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-cyan-500 disabled:opacity-50"
-    >
-      {[...byCategory.entries()].map(([categoryLabel, nodes]) => (
-        <optgroup key={categoryLabel} label={categoryLabel}>
-          {nodes.map((n) => (
-            <option key={n.key} value={n.key}>
-              {n.depth === 0 ? n.label : `${"\u2007\u2007".repeat(n.depth - 1)}\u21B3 ${n.label}`}
-            </option>
-          ))}
-        </optgroup>
-      ))}
-    </select>
-  );
-}
-
 /** Target dropdown choices per direction (PH / PL = previous day's high / low). */
 const UP_TARGETS = ["PH", "R1", "R2", "R3", "R4", "PR4"];
 const DOWN_TARGETS = ["PL", "S1", "S2", "S3", "S4", "PS4"];
@@ -971,8 +891,9 @@ function CopyViewControl({
   const [stoploss, setStoploss] = useState(initialStoploss);
   const [target, setTarget] = useState(initialTarget);
   const [label, setLabel] = useState(sourceLabel);
-  const [attachKey, setAttachKey] = useState(
-    () => sourceView?.parentKey ?? findContainingNodeKey(sourceKey) ?? sourceKey
+  const gradingKey = useMemo(
+    () => resolveGradingPatternKey(sourceView, sourceKey),
+    [sourceView, sourceKey],
   );
   const [candleCheck, setCandleCheck] = useState(initialCandleCheck);
   const [prevCPRSize, setPrevCPRSize] = useState(initialPrevCPRSize);
@@ -989,8 +910,7 @@ function CopyViewControl({
   const [levelCheckNote, setLevelCheckNote] = useState<string | null>(null);
 
   // Copy uses the same composed, readonly View code as Create/Edit. The
-  // source View's condition remains the grading condition; these controls
-  // choose the copied View's recipe and where it is attached.
+  // source View's grading pattern remains the parentKey and conditionKey.
   const viewKey = useMemo(() => {
     const trimmedGapBadge = gapBadge.trim();
     const trimmedCandleCheck = candleCheck.trim();
@@ -999,18 +919,17 @@ function CopyViewControl({
       entry,
       trimmedCandleCheck || undefined,
       joinedSize || undefined,
-      patternSegmentForViewCode(attachKey) || undefined,
+      patternSegmentForViewCode(gradingKey) || undefined,
       trimmedGapBadge || undefined,
       target,
     ].filter(Boolean).join("-");
-  }, [entry, candleCheck, prevCPRSize, todayCPRSize, attachKey, gapBadge, target]);
+  }, [entry, candleCheck, prevCPRSize, todayCPRSize, gradingKey, gapBadge, target]);
 
   function openForm() {
     setDirection(initialDirection);
     setEntry(initialEntry);
     setTarget(initialTarget);
     setLabel(sourceLabel);
-    setAttachKey(sourceView?.parentKey ?? findContainingNodeKey(sourceKey) ?? sourceKey);
     setCandleCheck(initialCandleCheck);
     setPrevCPRSize(initialPrevCPRSize);
     setTodayCPRSize(initialTodayCPRSize);
@@ -1061,7 +980,7 @@ function CopyViewControl({
 
       // Validate and resolve the key against existing VIEWS without mutating
       // the in-memory VIEWS array.
-      const result = copyBacktestView(sourceKey, viewKey, trimmedLabel, attachKey, derived, requireFullMatch, {
+      const result = copyBacktestView(sourceKey, viewKey, trimmedLabel, gradingKey, derived, requireFullMatch, {
         direction,
         target,
         entry,
@@ -1107,7 +1026,7 @@ function CopyViewControl({
         "-f direction=" + q(direction),
         "-f entry=" + q(entry),
         "-f target=" + q(target),
-        "-f attachKey=" + q(attachKey),
+        "-f attachKey=" + q(gradingKey),
         ...(trimmedCandleCheck ? ["-f candleCheck=" + q(trimmedCandleCheck)] : []),
         ...(trimmedGapBadge ? ["-f gapBadge=" + q(trimmedGapBadge)] : []),
         ...(trimmedPrevSize ? ["-f prevCPRSize=" + q(trimmedPrevSize)] : []),
@@ -1239,7 +1158,6 @@ function CopyViewControl({
         title="User-friendly display name for this copied View."
         className="w-full bg-background border border-cyan-500/40 rounded-md px-2 py-1 text-[11px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-cyan-500 disabled:opacity-50"
       />
-      <AttachPointSelect value={attachKey} onChange={setAttachKey} disabled={!!command} />
       <div className="flex gap-1.5">
         <select
           value={stoploss}
@@ -1411,7 +1329,10 @@ function EditViewControl({
       : (activeTarget.direction === "Up" ? "S1" : "R1");
   });
   const [label, setLabel] = useState(activeTarget.label);
-  const [attachKey, setAttachKey] = useState(() => activeTarget.parentKey ?? findContainingNodeKey(activeTarget.key) ?? activeTarget.key);
+  const gradingKey = useMemo(
+    () => resolveGradingPatternKey(activeTarget, activeTarget.key),
+    [activeTarget],
+  );
   // Preselected to whatever Gap Badge this View's own key already
   // encodes (via parsedKey) — previously this always started at "Any
   // Gap Badge" regardless of the View's actual filter, which both
@@ -1436,12 +1357,7 @@ function EditViewControl({
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
 
-  // Fully derived from the CURRENT dropdown selections — never pulled
-  // from stored keys or conditionKey. Composes as
-  // "{Entry}-{Pattern}[-{Gap Badge}]-{Target}" where "Pattern" is the
-  // attach-point dropdown's value (attachKey), so the View Key always
-  // reflects what's selected on-screen and old keys get renamed to
-  // the new format on save.
+  // Fully derived from the CURRENT dropdown selections and gradingKey.
   const viewKey = useMemo(() => {
     const trimmedGapBadge = gapBadge.trim();
     const trimmedCandleCheck = candleCheck.trim();
@@ -1450,11 +1366,11 @@ function EditViewControl({
       entry,
       trimmedCandleCheck || undefined,
       joinedSize || undefined,
-      patternSegmentForViewCode(attachKey) || undefined,
+      patternSegmentForViewCode(gradingKey) || undefined,
       trimmedGapBadge || undefined,
       target,
     ].filter(Boolean).join("-");
-  }, [entry, candleCheck, prevCPRSize, todayCPRSize, attachKey, gapBadge, target]);
+  }, [entry, candleCheck, prevCPRSize, todayCPRSize, gradingKey, gapBadge, target]);
 
   function openForm() {
     setDirection(activeTarget.direction ?? "Up");
@@ -1472,7 +1388,6 @@ function EditViewControl({
         : (activeTarget.direction === "Up" ? "S1" : "R1");
     });
     setLabel(activeTarget.label);
-    setAttachKey(activeTarget.parentKey ?? findContainingNodeKey(activeTarget.key) ?? activeTarget.key);
     setCandleCheck(rowCandleCheck?.trim() || (activeTarget.candleCheck ?? parsedKey.candleCheck ?? ""));
     setPrevCPRSize(normalizeCPRSizeKey(activeTarget.prevCPRSize ?? parsedKey.prevCPRSize) ?? "");
     setTodayCPRSize(normalizeCPRSizeKey(activeTarget.todayCPRSize ?? parsedKey.todayCPRSize) ?? "");
@@ -1539,7 +1454,7 @@ function EditViewControl({
       direction,
       target,
       entry,
-      attachKey,
+      gradingKey,
       gapBadge,
       derived,
       trimmedCandleCheck,
@@ -1573,7 +1488,7 @@ function EditViewControl({
     const q = (s: string) => `"${s.replace(/"/g, "")}"`;
     const finalKey = res.updated?.key ?? viewKey;
     const createdAt = res.updated?.createdAt ?? getViewCreatedAt(activeTarget) ?? new Date().toISOString();
-    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(gradingKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
     setCommand(cmd);
     setPendingWorkflowCommand({
       title: "View update is ready to save",
@@ -1688,7 +1603,6 @@ function EditViewControl({
         title="User-friendly display name for this View — shown in the dropdown tree, editable."
         className="w-full bg-background border border-cyan-500/40 rounded-md px-2 py-1 text-[11px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-cyan-500 disabled:opacity-50"
       />
-      <AttachPointSelect value={attachKey} onChange={setAttachKey} disabled={!!command} />
       <div className="flex gap-1.5">
         <select
           value={stoploss}
@@ -1957,13 +1871,6 @@ function CreateViewControl({
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
-  // Which Category/Pattern/Subpattern node (from the same tree as the
-  // "Category / Pattern / Subpattern / View" picker above) the new View
-  // is nested under. Defaults to patternKey — the node "Create View" was
-  // opened from — so leaving it untouched reproduces the original
-  // behavior; picking a different node files the View there instead
-  // while it still grades against patternKey's own condition.
-  const [attachKey, setAttachKey] = useState(patternKey);
   // Stoploss always follows direction alone (Up: S1, Down: R1) — see
   // e.g. "7PM:MoMi-<L4:2AM" for a real Down TC/BC/R1 example. Entry is
   // independently selectable via the Entry dropdown below (defaults to
@@ -2011,22 +1918,11 @@ function CreateViewControl({
   // a blank/white flash while hundreds of options are built.
   const [optionsReady, setOptionsReady] = useState(false);
 
-  // The node this View is actually created FOR — normally the one
-  // "Create View" was opened from, but for the TOP 15 buckets it follows
-  // the attach dropdown's top-level Category instead (see the note
-  // above). Everything downstream — the header, the default View name,
-  // createBacktestView's conditionKey, the composed View key, and the
-  // workflow command's patternKey — reads this, not patternKey.
-  const effectivePattern = useMemo(() => {
-    if (!SYMBOL_LIST_ONLY_CATEGORY_KEYS.has(patternKey)) {
-      return { key: patternKey, label: patternLabel };
-    }
-    const cat = topLevelCategoryOf(attachKey);
-    if (!cat || SYMBOL_LIST_ONLY_CATEGORY_KEYS.has(cat.key)) {
-      return { key: patternKey, label: patternLabel };
-    }
-    return { key: cat.key, label: cat.label };
-  }, [patternKey, patternLabel, attachKey]);
+  // The node this View is actually created FOR — always patternKey.
+  const effectivePattern = useMemo(
+    () => ({ key: patternKey, label: patternLabel }),
+    [patternKey, patternLabel],
+  );
 
   // The View key is fully derived, not typed — "{Entry}-{CandleCheck}-{Pattern key}
   // [-{Gap Badge}]-{Target}" (e.g. "R1-CA-B-B-BB-BB-EL3U4-SL-GapBA-R4"),
@@ -2074,7 +1970,6 @@ function CreateViewControl({
   }, [open]);
 
   function openForm() {
-    setAttachKey(patternKey);
     const direction = useRowDefaults ? initialDirection : "Up";
     setDirection(direction);
     setEntry(useRowDefaults ? (direction === "Up" ? "TC" : "BC") : "R1");
@@ -2124,7 +2019,7 @@ function CreateViewControl({
       direction,
       target,
       derived,
-      attachKey,
+      effectivePattern.key,
       trimmedGapBadge || undefined,
       entry,
       trimmedCandleCheck || undefined,
@@ -2163,7 +2058,7 @@ function CreateViewControl({
     const prevB64 = prevDerived ? encodeBase64Json(prevDerived) : "";
 
     const finalKey = result.created?.key ?? viewKey;
-    const workflowCommand = `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(result.created?.createdAt ?? new Date().toISOString())} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${requirePrevFullMatch ? " -f requirePrevFullMatch=true" : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    const workflowCommand = `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(result.created?.createdAt ?? new Date().toISOString())} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(effectivePattern.key)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${requirePrevFullMatch ? " -f requirePrevFullMatch=true" : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
     setCommand(workflowCommand);
     setPendingWorkflowCommand({
       title: "View created for this session",
@@ -2301,12 +2196,6 @@ function CreateViewControl({
         autoFocus
         title="User-friendly display name for this View — shown in the dropdown tree, editable."
         className="w-full bg-background border border-cyan-500/40 rounded-md px-2 py-1 text-[11px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-cyan-500 disabled:opacity-50"
-      />
-      <AttachPointSelect
-        value={attachKey}
-        onChange={setAttachKey}
-        disabled={!!command}
-        ready={optionsReady}
       />
       <div className="flex gap-1.5">
         <select

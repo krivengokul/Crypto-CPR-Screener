@@ -345,33 +345,23 @@ if (!(isEdit && newKey === sourceKey)) {
   newKey = resolvedKey.key;
 }
 
-const effectiveAttachKey =
-  attachKey && attachKey.trim() !== ""
-    ? attachKey
-    : getStringPropertyValue(sourceObj, "parentKey") ?? sourceKey;
-
-// Grading key: on Edit, the attach/pattern dropdown is the source of truth
-// (same as in-memory editBacktestView). On Copy, keep the source View's
-// conditionKey / extracted passesView target, falling back to attach/parent.
-let originalConditionKey;
-if (isEdit) {
-  originalConditionKey = effectiveAttachKey;
-} else {
-  originalConditionKey = getStringPropertyValue(sourceObj, "conditionKey");
-  if (!originalConditionKey || originalConditionKey === sourceKey) {
-    const condProp = getObjectProperty(sourceObj, "condition");
-    if (condProp) {
-      const condText = condProp.getInitializer()?.getText() ?? "";
-      const match = condText.match(/passesView\(r,\s*[\"\']([^\"\']+)[\"\']\)/);
-      if (match && match[1] && match[1] !== sourceKey) {
-        originalConditionKey = match[1];
-      }
+// Grading pattern: extract from source conditionKey / condition passesView. Never use free attachKey.
+let originalConditionKey = getStringPropertyValue(sourceObj, "conditionKey");
+if (!originalConditionKey || originalConditionKey === sourceKey) {
+  const condProp = getObjectProperty(sourceObj, "condition");
+  if (condProp) {
+    const condText = condProp.getInitializer()?.getText() ?? "";
+    const match = condText.match(/passesView\(r,\s*[\"\']([^\"\']+)[\"\']\)/);
+    if (match && match[1] && match[1] !== sourceKey) {
+      originalConditionKey = match[1];
     }
   }
-  if (!originalConditionKey || originalConditionKey === sourceKey) {
-    originalConditionKey = getStringPropertyValue(sourceObj, "parentKey") ?? effectiveAttachKey;
-  }
 }
+if (!originalConditionKey || originalConditionKey === sourceKey) {
+  originalConditionKey = getStringPropertyValue(sourceObj, "parentKey") ?? sourceKey;
+}
+// parentKey always equals the grading pattern (ATTACH_KEY ignored).
+const effectiveAttachKey = originalConditionKey;
 
 const rawDirection = overrides.direction ?? getStringPropertyValue(sourceObj, "direction") ?? "Up";
 const direction = rawDirection === "Down" || rawDirection === "bearish" ? "Down" : "Up";
@@ -434,7 +424,7 @@ if (gapBadge || candleCheck || prevCPRSize || todayCPRSize) {
   if (candleCheck) parts.push(`matchesCandleCheck(r, "${escapeForDoubleQuotedString(candleCheck)}")`);
   if (prevCPRSize) parts.push(`matchesCPRSize(r, "${escapeForDoubleQuotedString(prevCPRSize)}", undefined)`);
   if (todayCPRSize) parts.push(`matchesCPRSize(r, undefined, "${escapeForDoubleQuotedString(todayCPRSize)}")`);
-  conditionField = `condition: (r) => ${parts.join(" && ")},\n    standalone: true,`;
+  conditionField = `conditionKey: "${escapeForDoubleQuotedString(originalConditionKey)}",\n    condition: (r) => ${parts.join(" && ")},\n    standalone: true,`;
 } else {
   conditionField = `conditionKey: "${escapeForDoubleQuotedString(originalConditionKey)}",`;
 }
@@ -571,7 +561,7 @@ const viewsSidebarText = readFileSync(viewsSidebarFilePath, "utf-8");
 
 const levelCheckNote = levelCheckDefs ? ` with ${levelCheckDefs.length} symbol-derived levelCheckDefs` : "";
 console.log(
-  `Patched: "${sourceKey}" -> "${newKey}" under "${attachKey}" in ${arrName} (grades against "${originalConditionKey}")${levelCheckNote}`
+  `Patched: "${sourceKey}" -> "${newKey}" under "${effectiveAttachKey}" in ${arrName} (grades against "${originalConditionKey}")${levelCheckNote}`
 );
 
 if (isViewsStaticObjectLiteral(viewsSidebarText)) {

@@ -7,7 +7,7 @@ import {
   createBacktestView,
   deriveLevelCheckDefs,
   editBacktestView,
-  findContainingNodeKey,
+  resolveGradingPatternKey,
 } from "@/lib/backtest";
 import {
   ALL_GAP_BADGES,
@@ -182,12 +182,10 @@ export default function ScreenerCreateViewControl({
   const [label, setLabel] = useState(
     editingView?.label ?? `${genericSetup ? "Unclassified Setup" : patternLabel} — ${row.symbol}`,
   );
-  const initialAttachKey =
-    editingView?.parentKey ??
-    (editingView ? findContainingNodeKey(editingView.key) : null) ??
-    editingView?.conditionKey ??
-    patternKey;
-  const [attachKey, setAttachKey] = useState(initialAttachKey);
+  // Grading pattern: parentKey and conditionKey always equal this (no free attach point).
+  const gradingPoint = editingView
+    ? resolveGradingPatternKey(editingView, patternKey)
+    : patternKey;
   const [requireFullMatch, setRequireFullMatch] = useState(
     editingView ? editingView.requireFullMatch === true : (!!row.prevCPR && !!row.todayCPR),
   );
@@ -217,7 +215,7 @@ export default function ScreenerCreateViewControl({
     entry,
     candleCheck || undefined,
     joinedSize || undefined,
-    patternSegmentForViewCode(editingView ? attachKey : patternKey) || undefined,
+    patternSegmentForViewCode(gradingPoint) || undefined,
     gapBadge || undefined,
     target,
   ]
@@ -257,7 +255,6 @@ export default function ScreenerCreateViewControl({
         (editingView ? "" : initialTodaySize),
     );
     setLabel(editingView?.label ?? `${genericSetup ? "Unclassified Setup" : patternLabel} — ${row.symbol}`);
-    setAttachKey(initialAttachKey);
     setRequireFullMatch(
       editingView
         ? editingView.requireFullMatch === true
@@ -310,7 +307,7 @@ export default function ScreenerCreateViewControl({
   }, [open, command, error]);
 
   function createView() {
-    const attachPoint = editingView ? attachKey : patternKey;
+    const attachPoint = gradingPoint;
     if (!attachPoint) {
       setError("This row has no registered pattern or category to build a View from.");
       return;
@@ -419,7 +416,6 @@ export default function ScreenerCreateViewControl({
   const controlClass =
     "min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-[11px] text-foreground";
   const disabled = !!command;
-  const attachPointOptions = VIEWS.filter((view) => view.kind !== "view");
 
   return (
     <div className="relative" onClick={(event) => event.stopPropagation()}>
@@ -476,22 +472,6 @@ export default function ScreenerCreateViewControl({
               {(direction === "Up" ? UP_TARGETS : DOWN_TARGETS).map((value) => <option key={value} value={value}>Target {value}</option>)}
             </select>
           </div>
-          {editingView && (
-            <select
-              className={controlClass}
-              value={attachKey}
-              onChange={(event) => setAttachKey(event.target.value)}
-              disabled={disabled}
-              title="View category / pattern"
-            >
-              {!attachPointOptions.some((view) => view.key === attachKey) && (
-                <option value={attachKey}>{attachKey}</option>
-              )}
-              {attachPointOptions.map((view) => (
-                <option key={view.key} value={view.key}>{view.label}</option>
-              ))}
-            </select>
-          )}
           <div className="flex gap-1">
             <select
               className={controlClass}

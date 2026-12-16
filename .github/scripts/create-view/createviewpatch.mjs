@@ -309,7 +309,8 @@ if (!entryDef) {
   throw new Error(`"${entry}" isn't a valid Entry (see createviewpatch.mjs's ENTRY_DEFS).`);
 }
 
-const effectiveAttachKey = attachKey && attachKey.trim() !== "" ? attachKey : patternKey;
+// parentKey and conditionKey must always equal the grading patternKey (ignore ATTACH_KEY).
+const effectiveAttachKey = patternKey;
 
 const stoplossDef = ENTRY_DEFS[stoploss] || ENTRY_DEFS[direction === "Up" ? "S1" : "R1"];
 if (!stoplossDef) {
@@ -324,7 +325,7 @@ if (gapBadge || candleCheck || prevCPRSize || todayCPRSize) {
   if (candleCheck) parts.push(`matchesCandleCheck(r, "${escapeForDoubleQuotedString(candleCheck)}")`);
   if (prevCPRSize) parts.push(`matchesCPRSize(r, "${escapeForDoubleQuotedString(prevCPRSize)}", undefined)`);
   if (todayCPRSize) parts.push(`matchesCPRSize(r, undefined, "${escapeForDoubleQuotedString(todayCPRSize)}")`);
-  conditionText = `condition: (r) => ${parts.join(" && ")},\n    standalone: true,`;
+  conditionText = `conditionKey: "${escapeForDoubleQuotedString(patternKey)}",\n    condition: (r) => ${parts.join(" && ")},\n    standalone: true,`;
 } else {
   conditionText = `conditionKey: "${escapeForDoubleQuotedString(patternKey)}",`;
 }
@@ -434,7 +435,7 @@ const viewsSidebarText = readFileSync(viewsSidebarFilePath, "utf-8");
 console.log(
   `Created "${newKey}" (direction ${direction}, entry ${entry}, target ${target}, grades against "${patternKey}"${
     gapBadge ? ` AND Gap Badge "${gapBadge}"` : ""
-  }) under "${attachKey}" in ${arrName} with ${levelCheckDefs.length} symbol-derived levelCheckDefs`
+  }) under "${effectiveAttachKey}" in ${arrName} with ${levelCheckDefs.length} symbol-derived levelCheckDefs`
 );
 
 if (isViewsStaticObjectLiteral(viewsSidebarText)) {

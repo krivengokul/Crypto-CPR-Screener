@@ -788,9 +788,9 @@ export function passesPattern(r: CPRResult, pattern: string): boolean {
   const v = getView(pattern);
   if (!v) return false;
 
-  // Base match: conditionKey redirect (Copy/Create Views) or own condition.
+  // Base match: conditionKey redirect (when no custom condition) or own condition.
   const base =
-    v.conditionKey && v.conditionKey !== pattern
+    !v.condition && v.conditionKey && v.conditionKey !== pattern
       ? passesPattern(r, v.conditionKey)
       : passesView(r, pattern);
 
@@ -799,13 +799,13 @@ export function passesPattern(r: CPRResult, pattern: string): boolean {
   // 13/13 MATCH gate (ViewDef.requireFullMatch):
   //   true  → always require full Level Check match
   //   false → never require it (even for conditionKey Copy Views)
-  //   undefined → legacy: require it only for conditionKey redirects
+  //   undefined → legacy: require it only for conditionKey-only redirects
   const shouldRequireFullMatch =
     v.requireFullMatch === true
       ? true
       : v.requireFullMatch === false
         ? false
-        : Boolean(v.conditionKey && v.conditionKey !== pattern);
+        : Boolean(!v.condition && v.conditionKey && v.conditionKey !== pattern);
 
   if (shouldRequireFullMatch && !levelCheckFullyMatches(r, v.levelCheckDefs)) {
     return false;

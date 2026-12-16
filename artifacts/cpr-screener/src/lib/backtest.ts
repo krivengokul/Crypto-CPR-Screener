@@ -525,11 +525,37 @@ function buildFilterCondition(
   };
 }
 
+/**
+ * Resolve the authoritative grading pattern key for an existing ViewDef.
+ * Checks explicit conditionKey first, then a passesView(...) call inside a
+ * custom filter condition, and finally falls back to parentKey / fallbackKey.
+ */
+export function resolveGradingPatternKey(
+  view: ViewDef | undefined,
+  fallbackKey: string,
+): string {
+  if (!view) return fallbackKey;
+  if (view.conditionKey && view.conditionKey !== view.key) {
+    return view.conditionKey;
+  }
+  if (view.condition) {
+    const condText = view.condition.toString();
+    const match = condText.match(/\bpassesView\s*\([^,]+,\s*["']([^"']+)["']\)/);
+    if (match?.[1] && match[1] !== view.key) {
+      return match[1];
+    }
+  }
+  if (view.parentKey && view.parentKey !== view.key) {
+    return view.parentKey;
+  }
+  return fallbackKey;
+}
+
 export function copyBacktestView(
   sourceKey: string,
   newKey: string,
   newLabel: string,
-  attachKey?: string,
+  _attachKey?: string,
   levelCheckDefs?: LevelCheckCondition[],
   requireFullMatch?: boolean,
   overrides?: CopyViewOverrides,
@@ -561,8 +587,9 @@ export function copyBacktestView(
   }
   newKey = resolved.key;
 
-  const resolvedParentKey = attachKey ?? sourceView.parentKey ?? sourceKey;
-  const conditionKey = sourceView.conditionKey ?? sourceView.key;
+  // Tree parent and conditionKey always equal the grading pattern (attachKey ignored).
+  const conditionKey = resolveGradingPatternKey(sourceView, sourceKey);
+  const resolvedParentKey = conditionKey;
 
   const clonedLevelChecks: LevelCheckCondition[] | undefined = levelCheckDefs
     ? levelCheckDefs.map(d => ({ ...d, bandKeys: [d.bandKeys[0], d.bandKeys[1]] }))
@@ -583,7 +610,7 @@ export function copyBacktestView(
     });
     if (!validated.ok) return { ok: false, reason: validated.reason };
 
-    const patternKey = (attachKey && attachKey.trim()) || resolvedParentKey;
+    const patternKey = resolvedParentKey;
     const filterCondition = buildFilterCondition(
       patternKey,
       validated.trimmedGapBadge,
@@ -620,9 +647,10 @@ export function copyBacktestView(
         requireFullMatch !== undefined ? requireFullMatch : sourceView.requireFullMatch,
       prevLevelCheckDefs: clonedPrevLevelChecks,
       requirePrevFullMatch: effectiveReqPrevFull,
+      conditionKey: patternKey,
       ...(filterCondition
         ? { condition: filterCondition, standalone: true as const }
-        : { conditionKey: patternKey }),
+        : {}),
     };
     registerSessionView(newViewDef);
     return { ok: true, cloned: newViewDef };
@@ -748,25 +776,17 @@ export const STOPLOSS_DEFS = ENTRY_DEFS;
  * param. stoploss is unaffected — still fixed by direction alone (Up:
  * S1, Down: R1).
  *
- * `attachKey` (a Category/Pattern/Subpattern key from
- * getAttachPointOptions) picks where in the dropdown tree the new View
- * is filed. Defaults to `patternKey` itself — the node "Create View" was
- * opened from — so omitting it keeps the original behavior. `patternKey`
- * always stays what the View grades against (directly, or as the first
- * half of an AND when `gapBadge` is set below); `attachKey` only changes
- * where it's nested, so a View can be created from one Pattern's row but
- * filed under a different Subpattern.
+ * `_attachKey` is retained only for signature compatibility and is ignored:
+ * `parentKey` and `conditionKey` always stay pinned to the grading pattern
+ * (`patternKey` on create, or the resolved grading pattern on edit/copy).
  *
  * `gapBadge` (optional, one of views.ts's ALL_GAP_BADGES, e.g.
- * "RH-GapAB", "SL-GapBB") narrows the View further: instead of the plain
- * `conditionKey: patternKey` redirect, the created View gets its own
- * `condition` requiring BOTH patternKey's condition (via passesView) AND
- * this exact composite Gap Badge label (via matchesGapBadge — the same
- * label ScreenerUtils.tsx's Pattern-column badge would show for that
- * row). `standalone: true` so passesView doesn't also chain
- * resolvedParentKey/attachKey, which is only where the View is filed for
- * display and may differ from patternKey. Omit/leave blank to skip this
- * filter and keep the original conditionKey-redirect behavior.
+ * "RH-GapAB", "SL-GapBB") narrows the View further: the created View still
+ * writes `conditionKey: patternKey` AND gets a `condition` requiring BOTH
+ * patternKey's condition (via passesView) AND this exact composite Gap Badge
+ * label (via matchesGapBadge — the same label ScreenerUtils.tsx's
+ * Pattern-column badge would show for that row). Omit/leave blank to keep
+ * the plain `conditionKey` redirect without an extra `condition` filter.
  */
 
 /**
@@ -780,7 +800,7 @@ export function editBacktestView(
   direction: "Up" | "Down",
   target: string,
   entry: string,
-  attachKey?: string,
+  _attachKey?: string,
   gapBadge?: string,
   levelCheckDefs?: LevelCheckCondition[],
   candleCheck?: string,
@@ -822,11 +842,8 @@ export function editBacktestView(
   });
   if (!validated.ok) return { ok: false, reason: validated.reason };
 
-  const patternKey =
-    (attachKey && attachKey.trim()) ||
-    old.parentKey ||
-    old.conditionKey ||
-    oldKey;
+  // Grading pattern: never take attachKey. Prefer explicit conditionKey / passesView, else parentKey.
+  const patternKey = resolveGradingPatternKey(old, oldKey);
 
   const filterCondition = buildFilterCondition(
     patternKey,
@@ -867,9 +884,10 @@ export function editBacktestView(
       requireFullMatch === true ? true : requireFullMatch === false ? false : old.requireFullMatch,
     prevLevelCheckDefs: nextPrevLevelCheckDefs,
     requirePrevFullMatch: nextPrevFullMatch,
+    conditionKey: patternKey,
     ...(filterCondition
       ? { condition: filterCondition, standalone: true as const }
-      : { conditionKey: patternKey }),
+      : {}),
   };
 
   if (!replaceSessionView(oldKey, updatedDef)) {
@@ -885,7 +903,7 @@ export function createBacktestView(
   direction: "Up" | "Down",
   target: string,
   levelCheckDefs?: LevelCheckCondition[],
-  attachKey?: string,
+  _attachKey?: string,
   gapBadge?: string,
   entry?: string,
   candleCheck?: string,
@@ -921,7 +939,8 @@ export function createBacktestView(
   });
   if (!validated.ok) return { ok: false, reason: validated.reason };
 
-  const resolvedParentKey = attachKey ?? patternKey;
+  // Tree parent and conditionKey always equal the grading pattern (attachKey ignored).
+  const resolvedParentKey = patternKey;
   const filterCondition = buildFilterCondition(
     patternKey,
     validated.trimmedGapBadge,
@@ -954,9 +973,10 @@ export function createBacktestView(
       ? prevLevelCheckDefs.map(d => ({ ...d, bandKeys: [d.bandKeys[0], d.bandKeys[1]] }))
       : undefined,
     requirePrevFullMatch: requirePrevFullMatch === true ? true : undefined,
+    conditionKey: patternKey,
     ...(filterCondition
       ? { condition: filterCondition, standalone: true }
-      : { conditionKey: patternKey }),
+      : {}),
   };
 
   // Register for this browser session so Run Backtest / dropdowns see the View
@@ -1826,10 +1846,10 @@ export async function backtestSymbolOnDate(
     if (!matchesCPRSize(result, activePrevSize, activeTodaySize)) return null;
   }
 
-  // Grade against the parent pattern / own condition first (no ladder).
-  // Use conditionKey when present so Copy/Create Views still match their
-  // parent pattern; the optional 13/13 gate below is applied separately.
-  if (!passesPatternFn(result, target.conditionKey ?? target.key)) return null;
+  // Grade against the View's own condition when filters are present, or redirect
+  // via conditionKey when it has no custom condition; the optional 13/13 gate
+  // below is applied separately.
+  if (!passesPatternFn(result, target.condition ? target.key : (target.conditionKey ?? target.key))) return null;
 
   // 13/13 MATCH (ViewDef.requireFullMatch): when explicitly true, only keep
   // rows whose Level Check is a full match against this View's levelCheckDefs.
