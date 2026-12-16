@@ -1017,7 +1017,11 @@ export function renderMatchingSignals(
         const direction = v.direction || view?.direction;
         const isUp = direction === "Up";
         const isDown = direction === "Down";
-        const dirColor = isUp
+        // B-B-BB-BB-L3U3 is always shown in green in the VIEW column.
+        const forceGreen = v.id === "B-B-BB-BB-L3U3";
+        const dirColor = forceGreen
+          ? "text-green-400"
+          : isUp
           ? "text-emerald-400"
           : isDown
             ? "text-[#ff6bb5]"
@@ -1033,7 +1037,7 @@ export function renderMatchingSignals(
               </div>
               {view?.kind === "view" ? renderAction?.(v.id) : null}
             </div>
-            <span className="truncate font-mono text-[10px] leading-3 text-muted-foreground" title={v.id}>
+            <span className={`truncate font-mono text-[10px] leading-3 ${forceGreen ? "text-green-400" : "text-muted-foreground"}`} title={v.id}>
               {v.id}
             </span>
           </div>

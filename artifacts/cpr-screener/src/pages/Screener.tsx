@@ -2724,7 +2724,7 @@ export default function Screener({
                   { label: "CU4L3", active: getBadgeClasses("CU4L3") },
                   { label: "CL3U3", active: getBadgeClasses("CL3U3") },
                   { label: "L4U3", active: getBadgeClasses("L4U3") },
-                  { label: "L3U3", active: getBadgeClasses("L3U3") },
+                  { label: "L3U3", active: "border-green-400 text-green-400" },
                   { label: "L4U2", active: getBadgeClasses("L4U2") },
                   { label: "L3U2", active: getBadgeClasses("L3U2") },
                   { label: "L3U4", active: getBadgeClasses("L3U4") },
