@@ -121,6 +121,7 @@ import {
   renderLevelColumnRestBadges,
   renderScreenerSymbolCategoryBadge,
   renderGapBadge,
+  renderGapBadgeText,
 } from "./ScreenerTableRow";
 import { SRLadderRow, toSRLadderData, type ViewDirection } from "./SRLadderPanel";
 import { getLadderMatchSummary, LEVEL_KEYS, type LevelCheckCondition, type LevelKey } from "./SRLadderDiff";
@@ -574,7 +575,12 @@ function renderMatchingViewName(raw: CPRResult, selectedKey: string) {
       ) : (
         <span className="text-muted-foreground">—</span>
       )}
-      {patternLabel && <div className="mt-1">{patternLabel}</div>}
+      {(patternLabel || renderGapBadgeText(raw)) && (
+        <div className="mt-1 flex flex-nowrap items-center gap-1.5 whitespace-nowrap">
+          {patternLabel}
+          {renderGapBadgeText(raw)}
+        </div>
+      )}
     </div>
   );
 }
