@@ -2064,6 +2064,23 @@ export default function Screener({
     return pool.filter((r) => !shouldHideTradfiCommodRow(r.assetClass, hideTradfiWeekend)).length;
   })();
 
+  /** Header right strip: CRYPTO / TRADFI / COMMODITY / BINANCE counts (visible Binance pool). */
+  const headerClassCounts = useMemo(() => {
+    const pool = allResults.filter(
+      (r) => !shouldHideTradfiCommodRow(r.assetClass, hideTradfiWeekend),
+    );
+    let crypto = 0;
+    let tradfi = 0;
+    let commod = 0;
+    for (const r of pool) {
+      const ac = r.assetClass;
+      if (ac === "TRADFI") tradfi += 1;
+      else if (ac === "COMMOD") commod += 1;
+      else crypto += 1;
+    }
+    return { crypto, tradfi, commod, binance: pool.length };
+  }, [allResults, hideTradfiWeekend]);
+
   const currentError =
     activeTab === "delta" ? deltaError
     : activeTab === "coindcx" ? coindcxError
@@ -2146,24 +2163,29 @@ export default function Screener({
           </div>
 
           {currentStatus === "done" && (
-            <div className="grid grid-cols-2 gap-2 flex-1 min-w-[140px] max-w-xs">
-              <div className="rounded-lg border border-border bg-card px-3 py-1">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Symbols
-                </p>
-                <p className="mt-0.5 text-lg font-semibold">{combinedAllResults.length}</p>
-              </div>
-              <div className="rounded-lg border border-border bg-card px-3 py-1">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                  Binance
-                </p>
-                <p className="mt-0.5 text-lg font-semibold text-blue-300">{allResults.length}</p>
-              </div>
+            <div className="ml-auto flex flex-nowrap items-stretch justify-end gap-1.5 pr-10 md:pr-12">
+              {(
+                [
+                  { key: "crypto", label: "CRYPTO", value: headerClassCounts.crypto, valueClass: "text-foreground" },
+                  { key: "tradfi", label: "TRADFI", value: headerClassCounts.tradfi, valueClass: "text-violet-300" },
+                  { key: "commod", label: "COMMODITY", value: headerClassCounts.commod, valueClass: "text-amber-300" },
+                  { key: "binance", label: "BINANCE", value: headerClassCounts.binance, valueClass: "text-blue-300" },
+                ] as const
+              ).map((card) => (
+                <div
+                  key={card.key}
+                  className="rounded-md border border-border bg-card px-2 py-0.5 min-w-0 leading-tight"
+                >
+                  <p className="text-[9px] uppercase tracking-wide text-muted-foreground whitespace-nowrap">
+                    {card.label}
+                  </p>
+                  <p className={`text-base font-semibold tabular-nums leading-none ${card.valueClass}`}>
+                    {card.value}
+                  </p>
+                </div>
+              ))}
             </div>
           )}
-
-          {/* Keeps the cards clear of the global settings gear (top-right). */}
-          <div className="hidden w-12 shrink-0 md:block" aria-hidden />
         </div>
 
         {/* Legend — hidden while idle/scanning, and when nothing is selected
