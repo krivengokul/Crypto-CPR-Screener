@@ -1083,13 +1083,8 @@ export function ScreenerTableHeader({
         >
           Symbol <SortIcon k="symbol" />
         </th>
-        <th className="px-2 py-3 w-64 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size + compression · p/pp size badges">
-          <span className="inline-flex items-center gap-1">
-            CENTRAL PIVOT <PivotSizeInfo />
-          </span>
-        </th>
         <th
-          className="px-3 py-3 text-center text-xs font-semibold text-muted-foreground uppercase tracking-wider cursor-pointer hover:text-foreground whitespace-nowrap"
+          className="w-24 px-1 py-3 text-center text-xs font-semibold text-muted-foreground uppercase tracking-wider cursor-pointer hover:text-foreground whitespace-nowrap"
           onClick={() => toggleSort("change24h")}
           title="24h % change — same value as under the symbol. Click to sort."
         >
@@ -1100,6 +1095,11 @@ export function ScreenerTableHeader({
             <span className="absolute left-full top-1/2 -translate-y-1/2">
               <SortIcon k="change24h" reverse />
             </span>
+          </span>
+        </th>
+        <th className="px-2 py-3 w-64 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size + compression · p/pp size badges">
+          <span className="inline-flex items-center gap-1">
+            CENTRAL PIVOT <PivotSizeInfo />
           </span>
         </th>
         <th
@@ -1535,10 +1535,7 @@ function ScreenerTableRow({
             </div>
           </div>
         </td>
-        <td className="px-2 py-3 w-64">
-          {renderCentralPivotColumn(r)}
-        </td>
-        <td className="px-3 py-3 text-center whitespace-nowrap align-middle">
+        <td className="w-24 px-1 py-3 text-center whitespace-nowrap align-middle">
           <span
             className={`font-mono text-sm font-medium tabular-nums ${
               r.change24h >= 0 ? "text-green-400" : "text-orange-400"
@@ -1547,6 +1544,9 @@ function ScreenerTableRow({
           >
             {fmtPct(r.change24h)}
           </span>
+        </td>
+        <td className="px-2 py-3 w-64">
+          {renderCentralPivotColumn(r)}
         </td>
         <td className="px-3 py-3">
           {renderMatchingSignals(r, matchingSignals, (viewId) => (
