@@ -156,6 +156,11 @@ function isAllowlistedTradFi(symbol: string): boolean {
 // or "BINANCE/COM" under the symbol. Crypto perps have no entry.
 let assetClassBySymbol: Map<string, "COMMOD" | "TRADFI"> = new Map();
 
+/** TRADFI / COMMOD tag for a Binance perp symbol (undefined for plain crypto or before the symbol list loads). */
+export function getBinanceAssetClass(symbol: string): "COMMOD" | "TRADFI" | undefined {
+  return assetClassBySymbol.get(symbol.toUpperCase());
+}
+
 const PINNED_KEY_PREFIX = "cpr_symbols_";
 
 function getTodayISTDate(): string {

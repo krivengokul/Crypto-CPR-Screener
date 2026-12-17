@@ -9,6 +9,9 @@
 
 import { isPastSignalCarryWindow } from "./signalOutcome";
 import { isDeskSource } from "./deskSources";
+import { getBinanceAssetClass } from "./binance";
+import { getTradFiDisplay } from "./tradfiDisplay";
+import { readHideTradfiWeekend, shouldHideTradfiCommodRow } from "./weekendMarketFilter";
 
 const STORAGE_KEY = "cpr_signal_carry_v1";
 
@@ -97,6 +100,14 @@ export function listValidCarryRecords(now: number = Date.now()): SignalCarryReco
   return readAll().filter((r) => {
     if (!isDeskSource(r.source)) return false;
     if (isPastSignalCarryWindow(r.entryTimestamp, now)) return false;
+    // Same Week filter as the live pool: hidden TRADFI/COMMOD symbols must not
+    // be counted or shown via carry either.
+    if (r.source === "binance") {
+      const assetClass =
+        getBinanceAssetClass(r.symbol) ??
+        (getTradFiDisplay(r.symbol) ? "TRADFI" : undefined);
+      if (shouldHideTradfiCommodRow(assetClass, readHideTradfiWeekend())) return false;
+    }
     return true;
   });
 }
