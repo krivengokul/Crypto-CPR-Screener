@@ -166,8 +166,14 @@ export default function SettingsPage() {
           >
             {test.busy ? "Sending…" : "Send test alert"}
           </button>
-          <span className={`text-xs ${savedUrl ? "text-sky-300" : "text-muted-foreground"}`}>
-            {savedUrl ? "Hook · on" : "Hook · off"}
+          <span
+            className={`rounded-md border px-3 py-1.5 text-xs font-semibold uppercase tracking-wide ${
+              savedUrl
+                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                : "border-border bg-background text-muted-foreground"
+            }`}
+          >
+            {savedUrl ? "HOOK - ON" : "HOOK - OFF"}
           </span>
         </div>
         {test.message ? (
