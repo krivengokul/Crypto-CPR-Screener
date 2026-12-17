@@ -20,6 +20,19 @@ export interface SignalOutcome {
   exitPrice?: number;
 }
 
+/**
+ * Journal carry window (UTC days): a signal entered on day T may stay ACTIVE
+ * through T+1. From 00:00 UTC of T+2 onwards it is past the window and an
+ * unresolved ACTIVE becomes EXPIRED. UTC calendar days (same as CPR / Journal),
+ * not a rolling 24h from the clock time of entry.
+ */
+export function isPastSignalCarryWindow(entryTimestamp: number, now: number = Date.now()): boolean {
+  if (!Number.isFinite(entryTimestamp)) return false;
+  const d = new Date(entryTimestamp);
+  const startOfT2 = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 2);
+  return now >= startOfT2;
+}
+
 export function evaluateSignalCandles(
   signal: SignalOutcomeInput,
   candles: SignalOutcomeCandle[],
@@ -87,9 +100,11 @@ export function evaluateSignalCandles(
     }
   }
 
-  if (status === "ACTIVE" && now - signal.timestamp > 7 * 24 * 60 * 60 * 1000) {
+  // Active may carry only through T+1 (entry UTC day + next UTC day).
+  // From the start of T+2, unresolved ACTIVE becomes EXPIRED — not left open.
+  if (status === "ACTIVE" && isPastSignalCarryWindow(signal.timestamp, now)) {
     status = "EXPIRED";
-    outcomeNotes = "Session expired after 7 days without triggering SL or TP";
+    outcomeNotes = "Expired after T+1 without hitting target or stop";
   }
 
   return {

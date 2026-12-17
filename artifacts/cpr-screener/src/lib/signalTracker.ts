@@ -14,7 +14,7 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { getDb, ensureSignedIn } from "@/lib/firebase";
-import { evaluateSignalCandles, type SignalOutcomeCandle } from "./signalOutcome";
+import { evaluateSignalCandles, isPastSignalCarryWindow, type SignalOutcomeCandle } from "./signalOutcome";
 import { pickLegacyExchangeSignalIds, isJournalSource } from "./journalPurge";
 
 export interface LoggedSignal {
@@ -695,6 +695,15 @@ export async function evaluateSignalOutcome(
   livePrice?: number
 ): Promise<Partial<LoggedSignal> | null> {
   if (signal.status !== "ACTIVE") return null;
+
+  // Past T+1 with no TP/SL: expire even if klines are unavailable.
+  if (isPastSignalCarryWindow(signal.timestamp)) {
+    return {
+      status: "EXPIRED",
+      outcomeNotes: "Expired after T+1 without hitting target or stop",
+      evaluatedAt: Date.now(),
+    };
+  }
 
   try {
     const klines: SignalOutcomeCandle[] = (await fetchKlinesFast(signal)) ?? [];
