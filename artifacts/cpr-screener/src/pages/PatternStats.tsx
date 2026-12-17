@@ -3499,7 +3499,7 @@ function PreviousDaySection() {
                 pass: vol,
                 shown: displayed === "P-VOL-C" || displayed === "P-VOL-C ✗",
                 reason: !vol
-                  ? `P-VOL-C failed — ${result.insideR1S1.label}: ${result.insideR1S1.detail}`
+                  ? result.insideR1S1.detail
                   : conB || momB || conA || momA
                     ? `P-VOL-C passed both band rules and CON/MOM Pivot rules failed; ${displayed} is the displayed label for another matching rule.`
                     : whyVolCExclusive(),
@@ -3509,7 +3509,7 @@ function PreviousDaySection() {
                 pass: result.volA.pass,
                 shown: displayed === "P-VOL-A" || displayed === "P-VOL-A ✗",
                 reason: !volA
-                  ? `P-VOL-A ${result.volA.label.toLowerCase()} — ${result.volA.detail}`
+                  ? result.volA.detail
                   : result.pVolAFromR2
                     ? `${result.volA.detail}`
                   : conB || momB || conA || momA
@@ -3521,7 +3521,7 @@ function PreviousDaySection() {
                 pass: result.volB.pass,
                 shown: displayed === "P-VOL-B" || displayed === "P-VOL-B ✗",
                 reason: !volB
-                  ? `P-VOL-B ${result.volB.label.toLowerCase()} — ${result.volB.detail}`
+                  ? result.volB.detail
                   : result.pVolBFromS2
                     ? result.volB.detail
                   : conB || momB || conA || momA
@@ -3584,7 +3584,7 @@ function PreviousDaySection() {
                         <span className="text-slate-500 font-normal">
                           {" "}
                           {row.pass === true ? "PASS" : row.pass === false ? "FAIL" : "NO DATA"}
-                          {row.shown ? " · shown" : row.pass ? " · hidden" : ""}
+                          {row.shown ? " · Shown" : row.pass ? " · Hidden" : ""}
                         </span>
                       </span>
                       <span className="text-slate-400">{row.reason}</span>
@@ -3944,7 +3944,7 @@ function PreviousDaySection() {
                     pass: ppVol,
                     shown: displayed === "PP-VOL-C" || displayed === "PP-VOL-C ✗",
                     reason: !ppVol
-                      ? `PP-VOL-C failed — ${result.ppVolatile?.label}: ${result.ppVolatile?.detail}`
+                      ? (result.ppVolatile?.detail ?? "PP-VOL-C failed.")
                       : ppB || ppMomB || ppA || ppMomA
                         ? `PP-VOL-C passed its rule; ${displayed} is shown for another matching PP rule.`
                         : `Exclusive PP label is PP-VOL-C.`,
@@ -3954,7 +3954,7 @@ function PreviousDaySection() {
                     pass: result.ppVolA?.pass ?? null,
                     shown: displayed === "PP-VOL-A" || displayed === "PP-VOL-A ✗",
                     reason: !ppVolA
-                      ? `PP-VOL-A ${(result.ppVolA?.label ?? "NO DATA").toLowerCase()} — ${result.ppVolA?.detail}`
+                      ? (result.ppVolA?.detail ?? "PP-VOL-A failed.")
                       : result.ppVolAFromR2
                         ? `${result.ppVolA?.detail}`
                       : ppB || ppMomB || ppA || ppMomA
@@ -3966,7 +3966,7 @@ function PreviousDaySection() {
                     pass: result.ppVolB?.pass ?? null,
                     shown: displayed === "PP-VOL-B" || displayed === "PP-VOL-B ✗",
                     reason: !ppVolB
-                      ? `PP-VOL-B ${(result.ppVolB?.label ?? "NO DATA").toLowerCase()} — ${result.ppVolB?.detail}`
+                      ? (result.ppVolB?.detail ?? "PP-VOL-B failed.")
                       : result.ppVolBFromS2
                         ? result.ppVolB?.detail ?? "PP-VOL-B qualified by the S2 touch."
                       : ppB || ppMomB || ppA || ppMomA
@@ -4021,7 +4021,7 @@ function PreviousDaySection() {
                             {row.name}
                           </span>
                           {row.pass === true ? " PASS" : row.pass === false ? " FAIL" : " NO DATA"}
-                          {row.shown ? " · shown" : row.pass ? " · hidden" : ""}
+                          {row.shown ? " · Shown" : row.pass ? " · Hidden" : ""}
                           {" — "}
                           {row.reason}
                           {row.shown && (row.name === "PP-VOL-C" || row.name === "PP-VOL-A" || row.name === "PP-VOL-B") && (() => {
