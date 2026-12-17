@@ -1093,7 +1093,14 @@ export function ScreenerTableHeader({
           onClick={() => toggleSort("change24h")}
           title="24h % change — same value as under the symbol. Click to sort."
         >
-          Change <SortIcon k="change24h" reverse />
+          {/* The sort arrow hangs off the word (absolute) so the word CHANGE itself,
+              not word + arrow, is centered over the values below. */}
+          <span className="relative inline-block">
+            Change
+            <span className="absolute left-full top-1/2 -translate-y-1/2">
+              <SortIcon k="change24h" reverse />
+            </span>
+          </span>
         </th>
         <th
           className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[180px]"
