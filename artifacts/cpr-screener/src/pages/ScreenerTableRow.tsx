@@ -1083,7 +1083,7 @@ export function ScreenerTableHeader({
         >
           Symbol <SortIcon k="symbol" />
         </th>
-        <th className="px-2 py-3 w-80 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size + compression · p/pp size badges">
+        <th className="px-2 py-3 w-64 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size + compression · p/pp size badges">
           <span className="inline-flex items-center gap-1">
             CENTRAL PIVOT <PivotSizeInfo />
           </span>
@@ -1535,7 +1535,7 @@ function ScreenerTableRow({
             </div>
           </div>
         </td>
-        <td className="px-2 py-3 w-80">
+        <td className="px-2 py-3 w-64">
           {renderCentralPivotColumn(r)}
         </td>
         <td className="px-3 py-3 text-center whitespace-nowrap align-middle">
