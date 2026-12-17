@@ -152,9 +152,6 @@ const JournalRow = memo(function JournalRow({
               </span>
             )}
           </div>
-          <span className="mt-0.5 text-[10px] font-mono uppercase tracking-wide text-slate-400">
-            {item.source}
-          </span>
           <span className="mt-0.5 text-[10px] font-mono text-slate-400">
             {item.entryTimeSource === "exchange_trade"
               ? item.dateStr
@@ -182,9 +179,11 @@ const JournalRow = memo(function JournalRow({
         <div className="space-y-0.5">
           {isDown ? (
             <>
-              <div className="text-emerald-400">{fmt(item.sl)}</div>
+              <div className="text-rose-400" title="Stop loss">
+                <span className="text-xs mr-1 text-rose-500">◎</span>{fmt(item.sl)}
+              </div>
               <div className="text-sky-300">{fmt(item.entry)}</div>
-              <div style={{ color: "#ff6bb5" }}>
+              <div style={{ color: "#ff6bb5" }} title="Target">
                 <span className="text-xs mr-1" style={{ color: "#ff6bb5" }}>◎</span>{fmt(item.target)}
               </div>
             </>
