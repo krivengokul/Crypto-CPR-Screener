@@ -11,6 +11,7 @@ import {
   Zap,
   Activity,
   BookmarkCheck,
+  Settings,
 } from "lucide-react";
 import { getView, VIEWS, type ViewDef } from "@/lib/views";
 
@@ -109,7 +110,7 @@ export const SCREENER_PATTERN_IDS: ReadonlySet<string> = new Set<string>([
   ...LEGACY_SCREENER_PATTERN_IDS,
 ]);
 
-export type SidebarMode = "scanner" | "signals" | "stats" | "backtest" | "journal";
+export type SidebarMode = "scanner" | "signals" | "stats" | "backtest" | "journal" | "settings";
 
 /**
  * Flat id → label lookup covering every registry definition and navigation
@@ -326,6 +327,7 @@ export default function ViewsSidebar({
                 { id: "stats", label: "Stats", icon: Activity },
                 { id: "backtest", label: "Backtest", icon: FlaskConical },
                 { id: "journal", label: "Journal", icon: BookmarkCheck },
+                { id: "settings", label: "Settings", icon: Settings },
               ] as { id: SidebarMode; label: string; icon: React.ElementType }[]).map((tab, index) => {
                 const TabIcon = tab.icon;
                 const isSelected = mode === tab.id;
@@ -368,7 +370,7 @@ export default function ViewsSidebar({
         </div>
 
         {/* Tree nav */}
-        {mode !== "backtest" && mode !== "stats" && (
+        {mode !== "backtest" && mode !== "stats" && mode !== "settings" && (
         <nav
           style={{
             flex: 1,
@@ -658,6 +660,7 @@ export default function ViewsSidebar({
             { id: "stats", label: "Stats", icon: Activity },
             { id: "backtest", label: "Test", icon: FlaskConical },
             { id: "journal", label: "Journal", icon: BookmarkCheck },
+            { id: "settings", label: "Settings", icon: Settings },
           ] as { id: SidebarMode; label: string; icon: React.ElementType }[]).map((tab) => {
             const TabIcon = tab.icon;
             const isSelected = mode === tab.id;
@@ -697,7 +700,7 @@ export default function ViewsSidebar({
         />
 
         {/* One icon per pattern */}
-        {mode !== "backtest" && mode !== "stats" && visiblePivotCategories.map((pattern) => {
+        {mode !== "backtest" && mode !== "stats" && mode !== "settings" && visiblePivotCategories.map((pattern) => {
           const Icon = pattern.icon;
           const children = visibleChildren(pattern.id);
           const isHighlighted =

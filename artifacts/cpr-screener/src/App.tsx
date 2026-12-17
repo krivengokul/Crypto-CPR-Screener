@@ -37,7 +37,7 @@ import { PendingWorkflowCommandDialog } from "@/components/PendingWorkflowComman
 import PatternStats from "@/pages/PatternStats";
 import SignalsJournal from "./pages/SignalsJournal";
 import ViewsSidebar, { SCREENER_PATTERN_IDS, VIEW_LABEL_BY_ID, type SidebarMode } from "@/lib/ViewsSidebar";
-import { SidebarSettings } from "@/components/SidebarSettings";
+import SettingsPage from "./pages/SettingsPage";
 import { getView } from "@/lib/views";
 import { Menu } from "lucide-react";
 
@@ -64,7 +64,9 @@ function getSavedMode(): SidebarMode {
           ? "stats"
           : stored === "journal"
             ? "journal"
-            : "scanner";
+            : stored === "settings"
+              ? "settings"
+              : "scanner";
   } catch {
     return "scanner";
   }
@@ -143,7 +145,7 @@ function App() {
     try {
       const params = new URLSearchParams(window.location.search);
       const modeParam = params.get("mode");
-      if (modeParam === "signals" || modeParam === "journal" || modeParam === "stats" || modeParam === "backtest" || modeParam === "scanner") {
+      if (modeParam === "signals" || modeParam === "journal" || modeParam === "settings" || modeParam === "stats" || modeParam === "backtest" || modeParam === "scanner") {
         setMode(modeParam as SidebarMode);
         try { localStorage.setItem(MODE_KEY, modeParam); } catch { /* ignore */ }
       }
@@ -531,12 +533,6 @@ function App() {
                 <CurrentTimeStamp />
               </div>
             </header>
-            {/* Global settings (Sound / Hook / Week) — sits just below the strip, top-right */}
-            <div className="pointer-events-none absolute right-3 top-9 z-40 md:right-4">
-              <div className="pointer-events-auto">
-                <SidebarSettings />
-              </div>
-            </div>
             <main className="min-w-0 flex-1 overflow-auto">
               <button
                 className="md:hidden fixed top-3 left-3 z-30 flex items-center justify-center w-9 h-9 rounded-lg transition-colors"
@@ -604,6 +600,8 @@ function App() {
               {mode === "stats" && <PatternStats />}
 
               {mode === "journal" && <SignalsJournal />}
+
+              {mode === "settings" && <SettingsPage />}
             </main>
             <BuildFooter />
           </div>

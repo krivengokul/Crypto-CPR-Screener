@@ -77,8 +77,15 @@ export function getAlertWebhookUrl(): string {
   }
 }
 
+/** Add https:// when the user pasted a bare host (e.g. "x.workers.dev"). */
+function normalizeWebhookUrl(url: string): string {
+  const t = url.trim();
+  if (!t) return "";
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(t) ? t : `https://${t}`;
+}
+
 export function setAlertWebhookUrl(url: string): void {
-  const next = url.trim();
+  const next = normalizeWebhookUrl(url);
   try {
     if (next) localStorage.setItem(STORAGE_KEY, next);
     else localStorage.removeItem(STORAGE_KEY);
