@@ -1089,6 +1089,13 @@ export function ScreenerTableHeader({
           </span>
         </th>
         <th
+          className="px-2 py-3 text-right text-xs font-semibold text-muted-foreground uppercase tracking-wider cursor-pointer hover:text-foreground whitespace-nowrap"
+          onClick={() => toggleSort("change24h")}
+          title="24h % change — same value as under the symbol. Click to sort."
+        >
+          Change <SortIcon k="change24h" reverse />
+        </th>
+        <th
           className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[180px]"
           title="Every View this row currently satisfies, across all categories"
         >
@@ -1524,6 +1531,16 @@ function ScreenerTableRow({
         <td className="px-2 py-3 w-80">
           {renderCentralPivotColumn(r)}
         </td>
+        <td className="px-2 py-3 text-right whitespace-nowrap align-middle">
+          <span
+            className={`font-mono text-sm font-medium tabular-nums ${
+              r.change24h >= 0 ? "text-green-400" : "text-orange-400"
+            }`}
+            title="24h % change (same as Symbol column)"
+          >
+            {fmtPct(r.change24h)}
+          </span>
+        </td>
         <td className="px-3 py-3">
           {renderMatchingSignals(r, matchingSignals, (viewId) => (
             <ScreenerCreateViewControl
@@ -1930,7 +1947,7 @@ function ScreenerTableRow({
           key={`${rowKey}-sr`}
           r={toSRLadderData(r)}
           rowKey={rowKey}
-          colSpan={7}
+          colSpan={8}
           todayPatternBadge={renderTodayPatternBadges(r)}
           // CHANGED: "PDay S/R" now shows prev day's own "p-xxxx" pattern
           // (prevCPR vs ppCPR) instead of today's PivotPattern combo —
