@@ -1545,7 +1545,8 @@ export const EXPANDED_VIEWS: ViewDef[] = [
     {
         key: "BC-PPCB+VB-pMini+Small-E-E-AA-BB-EU2L2-SL-ABGap-S4",
         createdAt: "2026-12-17T00:15:20.107Z",
-        label: "10PM-NIGHTFALL-5AM",
+        updatedAt: "2026-12-17T00:20:55.935Z",
+        label: "10PM-MINI138S-FALL-5AM",
         parentKey: "E-E-AA-BB-EU2L2",
         conditionKey: "E-E-AA-BB-EU2L2",
         condition: (r) => passesView(r, "E-E-AA-BB-EU2L2") && matchesGapBadge(r, "SL-ABGap") && matchesCandleCheck(r, "PPCB+VB") && matchesCPRSize(r, "mini", undefined) && matchesCPRSize(r, undefined, "small"),
@@ -1668,5 +1669,6 @@ export const EXPANDED_VIEWS: ViewDef[] = [
       }
     ],
         requireFullMatch: true,
+        requirePrevFullMatch: false,
       }
 ];
