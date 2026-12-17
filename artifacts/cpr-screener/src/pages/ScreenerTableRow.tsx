@@ -1097,7 +1097,7 @@ export function ScreenerTableHeader({
             </span>
           </span>
         </th>
-        <th className="pl-4 pr-2 py-3 w-64 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size + compression · p/pp size badges">
+        <th className="pl-8 pr-2 py-3 w-64 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider" title="Today CPR size + compression · p/pp size badges">
           <span className="inline-flex items-center gap-1">
             CENTRAL PIVOT <PivotSizeInfo />
           </span>
@@ -1545,7 +1545,7 @@ function ScreenerTableRow({
             {fmtPct(r.change24h)}
           </span>
         </td>
-        <td className="pl-4 pr-2 py-3 w-64">
+        <td className="pl-8 pr-2 py-3 w-64">
           {renderCentralPivotColumn(r)}
         </td>
         <td className="px-3 py-3">
