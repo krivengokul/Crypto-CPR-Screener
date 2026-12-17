@@ -99,7 +99,7 @@ async function fetchWithRetry(
  * TradFi perpetuals are tagged contractType "TRADIFI_PERPETUAL" (not
  * "PERPETUAL"), so the strict PERPETUAL check in fetchActiveSymbols used to
  * drop them all. Binance lists ~200 of them; we admit three groups:
- *  1. ALWAYS_TRADFI_SYMBOLS — commodities: WTI, Brent, gold, silver.
+ *  1. ALWAYS_TRADFI_SYMBOLS — commodities: WTI, Brent, gold, silver, platinum, palladium.
  *  2. STOCK_INDEX_TRADFI — stock/index ETF perps (QQQ, SPY, NVDA, …) that
  *     mirror CoinDCX Global Futures–style names where Binance lists them.
  *  3. Any other TradFi perp whose base ticker also exists on Delta
@@ -108,7 +108,7 @@ async function fetchWithRetry(
  * Only TRADING USDT contracts from exchangeInfo are added; delisted names
  * in the allowlists are simply skipped.
  */
-const ALWAYS_TRADFI_SYMBOLS = new Set(["CLUSDT", "BZUSDT", "XAUUSDT", "XAGUSDT"]);
+const ALWAYS_TRADFI_SYMBOLS = new Set(["CLUSDT", "BZUSDT", "XAUUSDT", "XAGUSDT", "XPTUSDT", "XPDUSDT"]);
 
 /** Stock / index / popular equity TradFi perps — always scan when TRADING. */
 const STOCK_INDEX_TRADFI = new Set([
