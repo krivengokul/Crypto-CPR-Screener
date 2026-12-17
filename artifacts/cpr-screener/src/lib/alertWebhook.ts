@@ -71,7 +71,8 @@ export function getLastAlertWebhookError(): string {
 
 export function getAlertWebhookUrl(): string {
   try {
-    return (localStorage.getItem(STORAGE_KEY) || "").trim();
+    // Normalise on read too: a bare host saved before auto-prefixing still works.
+    return normalizeWebhookUrl(localStorage.getItem(STORAGE_KEY) || "");
   } catch {
     return "";
   }
