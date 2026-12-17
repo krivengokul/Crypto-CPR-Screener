@@ -23,6 +23,7 @@ import {
   matchesBelowPpLow,
   matchesPriceBreakdownActive,
 } from "@/lib/signalOutcome";
+import { syncCarryFromLiveMatches, listValidCarryRecords } from "@/lib/signalCarry";
 import {
   TrendingUp,
   RefreshCw,
@@ -1173,21 +1174,82 @@ export default function Screener({
     const pool = rawPool.filter(
       (r) => !shouldHideTradfiCommodRow(r.assetClass, hideTradfiWeekend),
     );
-    if (pool.length === 0) {
-      onCounts({});
-      return;
-    }
+
+    // Ready-match carry (T → T+1): persist live View matches that still have
+    // open TP/SL. Binance/NIFTY only; Delta / CoinDCX tabs never read or add carry.
+    // Does not read Journal.
+    const carryTab = activeTab !== "delta" && activeTab !== "coindcx";
+    const carryMatches: Parameters<typeof syncCarryFromLiveMatches>[0] = [];
+    // Live symbols per View (all sources in the pool) — used to add only the
+    // carry symbols that are NOT already matched live, so nothing double counts.
+    const liveSymbolsByView: Record<string, Set<string>> = {};
     const counts: Record<string, number> = {};
     for (const p of pivotcategories) {
       counts[p.id] = pool.filter((r) => passesPattern(r, p.id)).length;
     }
-    // Also compute counts for each sub-pattern so the left-nav can show
-    // "LA-BothTiny (2)" style badges next to each subfilter chip.
+    // Leaf View / sub-pattern counts: unchanged live counting (every pattern,
+    // every source in the active tab), plus carry candidates collected on the way.
     for (const subs of Object.values(Views)) {
       for (const s of subs) {
-        counts[s.id] = pool.filter((r) => passesPattern(r, s.id)).length;
+        const viewDef = carryTab ? getView(s.id) : undefined;
+        const canCarry = !!viewDef?.getEntry && !!viewDef?.getTarget;
+        let n = 0;
+        const live = new Set<string>();
+        for (const r of pool) {
+          if (!passesPattern(r, s.id)) continue;
+          n++;
+          live.add(r.symbol.toUpperCase());
+          if (!canCarry || !viewDef) continue;
+          const source = ((r as { source?: string }).source as string) || "binance";
+          if (source !== "binance" && source !== "nifty") continue;
+          const entry = viewDef.getEntry!(r);
+          const target = viewDef.getTarget!(r);
+          const isUp = viewDef.direction === "Up" || (viewDef.direction as string) === "bullish";
+          const sl =
+            viewDef.getStoploss?.(r) ??
+            (isUp ? r.todayCPR?.s1 : r.todayCPR?.r1);
+          if (!Number.isFinite(entry) || !Number.isFinite(target) || !Number.isFinite(sl)) continue;
+          carryMatches.push({
+            source,
+            symbol: r.symbol,
+            viewKey: s.id,
+            viewLabel: s.label || s.id,
+            direction: isUp ? "Up" : "Down",
+            entry: entry as number,
+            target: target as number,
+            sl: sl as number,
+            currentPrice: r.currentPrice,
+            targetLevel: viewDef.targetLabel,
+            entryLevel: viewDef.entryLabel,
+            stoplossLevel: viewDef.stoplossLabel,
+          });
+        }
+        counts[s.id] = n;
+        if (live.size > 0) liveSymbolsByView[s.id] = live;
       }
     }
+    if (carryTab) {
+      try {
+        if (carryMatches.length > 0) syncCarryFromLiveMatches(carryMatches);
+        // Add carry symbols (still inside T..T+1) that today's scan no longer matches.
+        const extra: Record<string, Set<string>> = {};
+        for (const c of listValidCarryRecords()) {
+          const sym = c.symbol.toUpperCase();
+          if (liveSymbolsByView[c.viewKey]?.has(sym)) continue;
+          (extra[c.viewKey] ||= new Set()).add(sym);
+        }
+        for (const [viewKey, set] of Object.entries(extra)) {
+          counts[viewKey] = (counts[viewKey] ?? 0) + set.size;
+        }
+      } catch {
+        /* storage */
+      }
+    }
+    if (pool.length === 0 && Object.keys(counts).every((k) => !counts[k])) {
+      onCounts({});
+      return;
+    }
+    // Category totals stay live-only; leaf View badges include carry.
     onCounts(counts);
   }, [allResults, deltaAllResults, coindcxAllResults, activeTab, onCounts, hideTradfiWeekend]);
 

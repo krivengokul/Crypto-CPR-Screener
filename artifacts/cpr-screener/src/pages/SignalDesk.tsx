@@ -32,6 +32,11 @@ import { getView, shortLevelLabel } from "@/lib/views";
 import { getRowCategory, getCategoryLabel } from "@/lib/rowCategory";
 import SignalProgressBar from "@/lib/SignalProgressBar";
 import { isDeskSource } from "@/lib/deskSources";
+import {
+  listValidCarryRecords,
+  subscribeSignalCarry,
+  type SignalCarryRecord,
+} from "@/lib/signalCarry";
 import { getLadderMatchSummary } from "./SRLadderDiff";
 import {
   Radio,
@@ -166,6 +171,8 @@ export interface SignalItem {
   triggeredAt?: string;
   /** Today's journal outcome for this card's setup, when one exists. */
   journalStatus?: "ACTIVE" | "PASS" | "FAIL" | "EXPIRED";
+  /** T+1 Ready-match carry (not a fresh same-day scan hit). */
+  isCarry?: boolean;
   /** Level-check MATCH score for the card's View (same as Screener MATCH column). */
   matchCount?: number;
   matchTotal?: number;
@@ -881,6 +888,9 @@ export default function SignalDesk({
   // (Watching) badges use. "all" applies no status filtering.
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [selectedSignalId, setSelectedSignalId] = useState<string>(activeSignal || "");
+  const [carryVersion, setCarryVersion] = useState(0);
+  useEffect(() => subscribeSignalCarry(() => setCarryVersion((v) => v + 1)), []);
+
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [journalSignals, setJournalSignals] = useState<LoggedSignal[]>([]);
 
@@ -962,9 +972,56 @@ export default function SignalDesk({
   // this is what the "Active Signals" strip actually renders, so it's the
   // one that responds to the Binance/Delta/All toggle.
   const displayViewPills = useMemo(() => {
-    if (sourceFilter === "all") return viewPills;
-    return buildPills((results ?? []).filter((r) => r.source === sourceFilter));
-  }, [results, sourceFilter, viewPills]);
+    const base =
+      sourceFilter === "all"
+        ? viewPills
+        : buildPills((results ?? []).filter((r) => r.source === sourceFilter));
+    // Unique carry symbols per View, respecting the Binance/Delta/All toggle.
+    const carrySymbols: Record<string, Set<string>> = {};
+    for (const c of listValidCarryRecords()) {
+      if (sourceFilter !== "all" && c.source !== sourceFilter) continue;
+      (carrySymbols[c.viewKey] ||= new Set()).add(c.symbol.toUpperCase());
+    }
+    const carryCounts: Record<string, number> = {};
+    for (const [k, set] of Object.entries(carrySymbols)) carryCounts[k] = set.size;
+    const byId = new Map(base.map((p) => [p.id, { ...p }]));
+    for (const [viewKey, n] of Object.entries(carryCounts)) {
+      if (n <= 0) continue;
+      const existing = byId.get(viewKey);
+      if (existing) {
+        // Merge: max ensures we don't double under-count; prefer union size via
+        // recompute from live + carry when we have both.
+        const liveIds = new Set(
+          (results ?? [])
+            .filter((r) => (sourceFilter === "all" || r.source === sourceFilter) && passesPattern(r, viewKey))
+            .map((r) => r.symbol.toUpperCase()),
+        );
+        for (const c of listValidCarryRecords()) {
+          if (c.viewKey !== viewKey) continue;
+          if (sourceFilter !== "all" && c.source !== sourceFilter) continue;
+          liveIds.add(c.symbol.toUpperCase());
+        }
+        existing.count = liveIds.size;
+      } else {
+        const v = getView(viewKey);
+        if (!v?.getEntry || !v?.getTarget) continue;
+        const isBullish = v.direction === "Up";
+        const isBearish = v.direction === "Down";
+        byId.set(viewKey, {
+          id: viewKey,
+          label: v.label || viewKey,
+          count: n,
+          direction: v.direction === "Down" ? "Down" : v.direction === "Up" ? "Up" : undefined,
+          activeColor: isBullish ? "#22c55e" : isBearish ? "#ff6bb5" : undefined,
+          activeText: isBullish ? "#4ade80" : isBearish ? "#ff6bb5" : undefined,
+          activeBg: isBullish ? "rgba(34, 197, 94, 0.14)" : isBearish ? "rgba(251, 100, 182, 0.14)" : undefined,
+        });
+      }
+    }
+    return Array.from(byId.values())
+      .filter((p) => p.count > 0)
+      .sort((a, b) => b.count - a.count);
+  }, [results, sourceFilter, viewPills, carryVersion]);
 
   const totalActiveSymbols = useMemo(() => {
     return displayViewPills.reduce((sum, p) => sum + p.count, 0);
@@ -1357,10 +1414,102 @@ export default function SignalDesk({
       }
     }
 
+    // T+1 Ready carry: cards for View×symbol still in the carry window that
+    // are not already represented by today's live match list.
+    const seen = new Set(list.map((item) => item.id));
+    const carryRows = listValidCarryRecords().filter((c) => {
+      if (selectedSignalId && c.viewKey !== selectedSignalId) return false;
+      if (sourceFilter !== "all" && c.source !== sourceFilter) return false;
+      return true;
+    });
+    for (const c of carryRows) {
+      const id = `${c.source}-${c.symbol}-${c.viewKey}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const live = (results ?? []).find(
+        (r) => r.symbol.toUpperCase() === c.symbol.toUpperCase() && r.source === c.source,
+      );
+      const direction: "Up" | "Down" = c.direction === "Down" ? "Down" : "Up";
+      const price = c.entry;
+      const targetPrice = c.target;
+      const stopPrice = c.sl;
+      const patternLabel = c.viewLabel || c.viewKey;
+      const patternId = c.viewKey;
+      const journalMatch = getJournalMatch(c.source as SourceId, c.symbol, patternId, patternLabel);
+      const rawJournalStatus = currentJournalStatus(journalMatch);
+      const livePx = live?.currentPrice ?? 0;
+      // No live price (symbol missing from this scan): never treat 0 as a
+      // touched entry / hit stop — fall back to the Journal status only.
+      const priceTouched = livePx > 0 && hasTouchedEntry(direction, price, livePx);
+      let journalStatus =
+        livePx > 0
+          ? resolveCardStatus(
+              rawJournalStatus,
+              direction,
+              price,
+              targetPrice,
+              stopPrice,
+              livePx,
+              live?.todayHigh,
+              live?.todayLow,
+            )
+          : rawJournalStatus;
+      if (live && sessionR4OrS4Hit(live)) journalStatus = "PASS";
+      const isTriggered =
+        priceTouched ||
+        journalStatus === "ACTIVE" ||
+        journalStatus === "PASS" ||
+        journalStatus === "FAIL" ||
+        journalStatus === "EXPIRED";
+      const risk = Math.max(0.0000001, Math.abs(price - stopPrice));
+      const reward = Math.abs(targetPrice - price);
+      const rrRatio = (reward / risk).toFixed(1);
+      const pivot = live?.todayCPR?.pivot ?? price;
+      list.push({
+        id,
+        symbol: c.symbol,
+        source: c.source as SourceId,
+        timeframe: "Daily / 1D",
+        direction,
+        type: `${patternLabel} Setup`,
+        patternName: patternLabel,
+        patternId,
+        category: resolveCategory(live, patternId),
+        triggerPrice: price,
+        currentPrice: livePx || price,
+        change24h: live?.change24h,
+        targetPrice,
+        stopPrice,
+        targetLevel: c.targetLevel || "",
+        entryLevel: c.entryLevel || "",
+        stoplossLevel: c.stoplossLevel || "",
+        riskReward: `1:${rrRatio}`,
+        cprStatus: `${patternLabel} (Carry T+1 · Target ${c.targetLevel || "TP"})`,
+        pivot,
+        r1: live?.todayCPR?.r1 ?? 0,
+        s1: live?.todayCPR?.s1 ?? 0,
+        r2: live?.todayCPR?.r2 ?? 0,
+        s2: live?.todayCPR?.s2 ?? 0,
+        r3: live?.todayCPR?.r3,
+        s3: live?.todayCPR?.s3,
+        r4: live?.todayCPR?.r4 ?? 0,
+        s4: live?.todayCPR?.s4 ?? 0,
+        timestamp: "Carry T+1",
+        isSaved: true,
+        isTriggered,
+        triggeredAt: isJournalMatchToday(journalMatch)
+          ? getTriggeredAt(c.source as SourceId, c.symbol, patternId, patternLabel)
+          : undefined,
+        journalStatus,
+        requireFullMatch: getView(patternId)?.requireFullMatch === true,
+        isCarry: true,
+      });
+    }
+
     // Signal Desk is Binance / NIFTY only: Delta / CoinDCX never become cards,
     // so they can't be shown, counted, or have their Journal rows synced.
     return list.filter((item) => isDeskSource(item.source));
-  }, [symbols, results, viewPills, activeSignalSymbols, resultsBySymbol, selectedSignalId, activeSignal, activeSignalLabel, getTriggeredAt, getJournalMatch]);
+  }, [symbols, results, viewPills, activeSignalSymbols, resultsBySymbol, selectedSignalId, activeSignal, activeSignalLabel, getTriggeredAt, getJournalMatch, carryVersion, sourceFilter]);
 
   // Persist live Pass/Fail onto Journal so Desk / Journal stay aligned without
   // waiting for the Journal page's evaluate pass.
