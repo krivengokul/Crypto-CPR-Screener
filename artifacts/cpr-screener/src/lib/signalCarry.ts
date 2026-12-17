@@ -15,6 +15,19 @@ import { readHideTradfiWeekend, shouldHideTradfiCommodRow } from "./weekendMarke
 
 const STORAGE_KEY = "cpr_signal_carry_v1";
 
+/** Resolve older carry rows too: use the scan's Binance map, then the known display table. */
+function resolveCarryAssetClass(
+  symbol: string,
+  stored?: string | null,
+): "COMMOD" | "TRADFI" | undefined {
+  if (stored === "COMMOD" || stored === "TRADFI") return stored;
+  const fromScan = getBinanceAssetClass(symbol);
+  if (fromScan) return fromScan;
+  const display = getTradFiDisplay(symbol);
+  if (!display) return undefined;
+  return display.kind === "commodity" ? "COMMOD" : "TRADFI";
+}
+
 export type SignalCarryRecord = {
   /** `${source}:${symbol}:${viewKey}` */
   id: string;
@@ -32,6 +45,8 @@ export type SignalCarryRecord = {
   targetLevel?: string;
   entryLevel?: string;
   stoplossLevel?: string;
+  /** Retained so Week-off filtering still works after a reload. */
+  assetClass?: "COMMOD" | "TRADFI";
   updatedAt: number;
 };
 
@@ -103,9 +118,7 @@ export function listValidCarryRecords(now: number = Date.now()): SignalCarryReco
     // Same Week filter as the live pool: hidden TRADFI/COMMOD symbols must not
     // be counted or shown via carry either.
     if (r.source === "binance") {
-      const assetClass =
-        getBinanceAssetClass(r.symbol) ??
-        (getTradFiDisplay(r.symbol) ? "TRADFI" : undefined);
+      const assetClass = resolveCarryAssetClass(r.symbol, r.assetClass);
       if (shouldHideTradfiCommodRow(assetClass, readHideTradfiWeekend())) return false;
     }
     return true;
@@ -131,10 +144,18 @@ export function syncCarryFromLiveMatches(
     targetLevel?: string;
     entryLevel?: string;
     stoplossLevel?: string;
+    assetClass?: "COMMOD" | "TRADFI";
   }>,
   now: number = Date.now(),
 ): void {
-  let rows = readAll().filter((r) => !isPastSignalCarryWindow(r.entryTimestamp, now));
+  const hideTradfiWeekend = readHideTradfiWeekend();
+  let rows = readAll().filter((r) =>
+    !isPastSignalCarryWindow(r.entryTimestamp, now) &&
+    !shouldHideTradfiCommodRow(
+      resolveCarryAssetClass(r.symbol, r.assetClass),
+      hideTradfiWeekend,
+    ),
+  );
   const byId = new Map(rows.map((r) => [r.id, r]));
 
   for (const m of matches) {
@@ -142,6 +163,11 @@ export function syncCarryFromLiveMatches(
     if (!Number.isFinite(m.entry) || !Number.isFinite(m.target) || !Number.isFinite(m.sl)) continue;
 
     const id = carryId(m.source, m.symbol, m.viewKey);
+    const assetClass = resolveCarryAssetClass(m.symbol, m.assetClass);
+    if (shouldHideTradfiCommodRow(assetClass, hideTradfiWeekend)) {
+      byId.delete(id);
+      continue;
+    }
     const existing = byId.get(id);
     // Judge TP/SL against the levels the carry actually trades: the stored
     // first-day levels when it already exists (today's CPR levels differ on T+1).
@@ -160,6 +186,7 @@ export function syncCarryFromLiveMatches(
         targetLevel: m.targetLevel ?? existing.targetLevel,
         entryLevel: m.entryLevel ?? existing.entryLevel,
         stoplossLevel: m.stoplossLevel ?? existing.stoplossLevel,
+        assetClass: assetClass ?? existing.assetClass,
       });
     } else {
       byId.set(id, {
@@ -177,6 +204,7 @@ export function syncCarryFromLiveMatches(
         targetLevel: m.targetLevel,
         entryLevel: m.entryLevel,
         stoplossLevel: m.stoplossLevel,
+        assetClass,
         updatedAt: now,
       });
     }

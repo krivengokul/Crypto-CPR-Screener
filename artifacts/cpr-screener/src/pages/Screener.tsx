@@ -1222,6 +1222,7 @@ export default function Screener({
             targetLevel: viewDef.targetLabel,
             entryLevel: viewDef.entryLabel,
             stoplossLevel: viewDef.stoplossLabel,
+            assetClass: r.assetClass,
           });
         }
         counts[s.id] = n;
@@ -1230,7 +1231,9 @@ export default function Screener({
     }
     if (carryTab) {
       try {
-        if (carryMatches.length > 0) syncCarryFromLiveMatches(carryMatches);
+        // Also run with no new matches so Week-off changes purge hidden
+        // TRADFI/COMMOD carry instead of leaving stale left-nav counts.
+        syncCarryFromLiveMatches(carryMatches);
         // Add carry symbols (still inside T..T+1) that today's scan no longer matches.
         const extra: Record<string, Set<string>> = {};
         for (const c of listValidCarryRecords()) {
