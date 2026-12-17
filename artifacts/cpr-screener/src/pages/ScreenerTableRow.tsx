@@ -1089,7 +1089,7 @@ export function ScreenerTableHeader({
           </span>
         </th>
         <th
-          className="px-2 py-3 text-center text-xs font-semibold text-muted-foreground uppercase tracking-wider cursor-pointer hover:text-foreground whitespace-nowrap"
+          className="px-3 py-3 text-center text-xs font-semibold text-muted-foreground uppercase tracking-wider cursor-pointer hover:text-foreground whitespace-nowrap"
           onClick={() => toggleSort("change24h")}
           title="24h % change — same value as under the symbol. Click to sort."
         >
@@ -1531,7 +1531,7 @@ function ScreenerTableRow({
         <td className="px-2 py-3 w-80">
           {renderCentralPivotColumn(r)}
         </td>
-        <td className="px-2 py-3 text-left whitespace-nowrap align-middle">
+        <td className="px-3 py-3 text-center whitespace-nowrap align-middle">
           <span
             className={`font-mono text-sm font-medium tabular-nums ${
               r.change24h >= 0 ? "text-green-400" : "text-orange-400"
