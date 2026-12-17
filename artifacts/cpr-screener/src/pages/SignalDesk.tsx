@@ -387,6 +387,9 @@ export function buildPills(pool: CPRResultWithSource[]) {
     activeBg?: string;
   }[] = [];
   for (const [id, item] of pillMap.entries()) {
+    // Only Views that can produce a Desk card (entry+target) — same gate as the grid.
+    const viewDef = getView(id);
+    if (!viewDef?.getEntry || !viewDef?.getTarget) continue;
     const count = pool.filter((r) => passesPattern(r, id)).length;
     if (count > 0) {
       list.push({
@@ -1232,146 +1235,126 @@ export default function SignalDesk({
 
     if (!results || results.length === 0) return [];
 
-    let pool = results;
-    if (selectedSignalId) {
-      pool = results.filter((r) => passesPattern(r, selectedSignalId));
-    }
+    // One card per (View × symbol) match so SIGNALS(N) equals the grid size.
+    // Same symbol on two Views → two cards (e.g. multi-view or carry-over setups).
+    const viewsForCards = selectedSignalId
+      ? viewPills.filter((v) => v.id === selectedSignalId)
+      : viewPills;
 
-    // Eligibility now comes purely from activeSignalSymbols (the canonical
-    // passesPattern-against-every-Active-View set computed above) — not
-    // from whichever single View this branch's `pool` happens to be scoped
-    // to display right now. A symbol belonging to Active Signal #7 must still
-    // show the Saved badge and reach the Journal even while the user is
-    // browsing Active Signal #3.
     const list: SignalItem[] = [];
 
-    for (const r of pool) {
-      const levels = computeSignalLevels(r, viewPills, selectedSignalId || undefined);
-      // Only Active-View symbols — skip general scan rows with no signal.
-      const isActiveSignalSymbol =
-        activeSignalSymbols.has(r.symbol) && levels !== null;
-      if (!isActiveSignalSymbol) continue;
+    for (const viewPill of viewsForCards) {
+      const viewDef = getView(viewPill.id);
+      if (!viewDef?.getEntry || !viewDef?.getTarget) continue;
 
-      const pivot = r.todayCPR.pivot;
-      const { r1, r2, r3, r4, s1, s2, s3, s4 } = r.todayCPR;
+      for (const r of results) {
+        if (!passesPattern(r, viewPill.id)) continue;
 
-      // When this row has a real backtest-defined target (levels !== null),
-      // entry/target/stop come straight from BACKTEST_TARGETS. Otherwise
-      // (not in an Active Signal, or its View has no BACKTEST_TARGETS entry)
-      // fall back to a simple display-only approximation so the card still
-      // has something to show; this fallback is NEVER what gets saved.
-      const fallbackPrice = r.currentPrice || pivot;
-      const fallbackDirection: "Up" | "Down" = fallbackPrice < pivot ? "Down" : "Up";
+        const levels = computeSignalLevels(r, viewPills, viewPill.id);
+        if (!levels) continue;
 
-      const patternLabel = levels?.patternLabel ?? "Standard CPR";
-      // Same rule as branch A above: never fall back to a display label
-      // for the id that "Signal in Screener" hands back to the left nav.
-      const patternId = levels?.patternId ?? (selectedSignalId || "");
-      const direction: "Up" | "Down" = levels ? levels.direction : fallbackDirection;
-      const price = levels ? levels.price : fallbackPrice;
-      const targetPrice = levels ? levels.targetPrice : (direction === "Up" ? r1 : s1);
-      const stopPrice = levels ? levels.stopPrice : (direction === "Up" ? s1 : r1);
-      const targetLevel = levels ? levels.targetLevel : (direction === "Up" ? "R1" : "S1");
-      const entryLevel = levels ? levels.entryLevel || "" : "";
-      const stoplossLevel = levels ? levels.stoplossLevel : (direction === "Up" ? "S1" : "R1");
-      const pDay = exclusivePDayBadge(r);
-      const ppDay = exclusivePPDayBadge(r);
-      const rrRatio = levels
-        ? levels.rrRatio
-        : (Math.abs(targetPrice - price) / Math.max(0.0000001, Math.abs(price - stopPrice))).toFixed(1);
+        const isActiveSignalSymbol = true;
 
-      // Triggered = today's journal row exists, OR live price has crossed
-      // entry (provisional Active before auto-save). Yesterday's journal is
-      // already excluded from journalByKey after the UTC day roll.
-      const journalMatch = levels
-        ? getJournalMatch(r.source, r.symbol, patternId, patternLabel)
-        : undefined;
-      const rawJournalStatus = currentJournalStatus(journalMatch);
-      const priceTouched = levels
-        ? hasTouchedEntry(levels.direction, levels.price, r.currentPrice)
-        : false;
-      let journalStatus = levels
-        ? resolveCardStatus(
-            rawJournalStatus,
-            levels.direction,
-            levels.price,
-            levels.targetPrice,
-            levels.stopPrice,
-            r.currentPrice,
-            r.todayHigh,
-            r.todayLow,
-          )
-        : rawJournalStatus;
-      if (sessionR4OrS4Hit(r)) {
-        journalStatus = "PASS";
+        const pivot = r.todayCPR.pivot;
+        const { r1, r2, r3, r4, s1, s2, s3, s4 } = r.todayCPR;
+
+        const patternLabel = levels.patternLabel;
+        const patternId = levels.patternId;
+        const direction: "Up" | "Down" = levels.direction;
+        const price = levels.price;
+        const targetPrice = levels.targetPrice;
+        const stopPrice = levels.stopPrice;
+        const targetLevel = levels.targetLevel;
+        const entryLevel = levels.entryLevel || "";
+        const stoplossLevel = levels.stoplossLevel;
+        const pDay = exclusivePDayBadge(r);
+        const ppDay = exclusivePPDayBadge(r);
+        const rrRatio = levels.rrRatio;
+
+        const journalMatch = getJournalMatch(r.source, r.symbol, patternId, patternLabel);
+        const rawJournalStatus = currentJournalStatus(journalMatch);
+        const priceTouched = hasTouchedEntry(levels.direction, levels.price, r.currentPrice);
+        let journalStatus = resolveCardStatus(
+          rawJournalStatus,
+          levels.direction,
+          levels.price,
+          levels.targetPrice,
+          levels.stopPrice,
+          r.currentPrice,
+          r.todayHigh,
+          r.todayLow,
+        );
+        if (sessionR4OrS4Hit(r)) {
+          journalStatus = "PASS";
+        }
+        const isTriggered =
+          priceTouched ||
+          journalStatus === "ACTIVE" ||
+          journalStatus === "PASS" ||
+          journalStatus === "FAIL" ||
+          journalStatus === "EXPIRED";
+
+        const triggeredAt = isJournalMatchToday(journalMatch)
+          ? getTriggeredAt(r.source, r.symbol, patternId, patternLabel)
+          : undefined;
+
+        const matchDefsB = getView(patternId)?.levelCheckDefs;
+        const matchLadderB = getLadderMatchSummary(r.prevCPR, r.todayCPR, matchDefsB);
+
+        list.push({
+          id: `${r.source}-${r.symbol}-${patternId}`,
+          symbol: r.symbol,
+          source: r.source,
+          timeframe: "Daily / 1D",
+          direction,
+          type: `${patternLabel} Setup`,
+          patternName: patternLabel,
+          patternId,
+          category: resolveCategory(r, patternId),
+          triggerPrice: price,
+          currentPrice: r.currentPrice,
+          change24h: r.change24h,
+          targetPrice,
+          stopPrice,
+          targetLevel,
+          entryLevel,
+          stoplossLevel,
+          pDayText: pDay?.text,
+          pDayClassName: pDay?.className,
+          pDayStyle: pDay?.style,
+          ppDayText: ppDay?.text,
+          ppDayClassName: ppDay?.className,
+          ppDayStyle: ppDay?.style,
+          riskReward: `1:${rrRatio}`,
+          cprStatus: isActiveSignalSymbol
+            ? `${patternLabel} (Target ${targetLevel})`
+            : "General CPR Setup",
+          pivot,
+          r1,
+          s1,
+          r2,
+          s2,
+          r3,
+          s3,
+          r4,
+          s4,
+          timestamp: "Active",
+          isSaved: isActiveSignalSymbol,
+          isTriggered,
+          triggeredAt,
+          journalStatus,
+          matchCount: matchLadderB.hasConditions ? matchLadderB.matchingCount : undefined,
+          matchTotal: matchLadderB.hasConditions ? matchLadderB.total : undefined,
+          matchFull: matchLadderB.hasConditions ? matchLadderB.fullMatch : undefined,
+          matchMismatches: matchLadderB.hasConditions
+            ? matchLadderB.mismatchLabels.join(", ")
+            : undefined,
+          requireFullMatch: getView(patternId)?.requireFullMatch === true,
+          prevWidthPct: r.prevCPR?.widthPct,
+          todayWidthPct: r.todayCPR?.widthPct,
+          compressionRatio: r.compressionRatio,
+        });
       }
-      const isTriggered =
-        priceTouched ||
-        journalStatus === "ACTIVE" ||
-        journalStatus === "PASS" ||
-        journalStatus === "FAIL" ||
-        journalStatus === "EXPIRED";
-
-      const triggeredAt = isJournalMatchToday(journalMatch)
-        ? getTriggeredAt(r.source, r.symbol, patternId, patternLabel)
-        : undefined;
-
-      // MATCH (level-check) for this card's View — same score as Screener MATCH column
-      const matchDefsB = patternId ? getView(patternId)?.levelCheckDefs : undefined;
-      const matchLadderB = getLadderMatchSummary(r.prevCPR, r.todayCPR, matchDefsB);
-
-      list.push({
-        id: `${r.source}-${r.symbol}-${selectedSignalId || patternLabel}`,
-        symbol: r.symbol,
-        source: r.source,
-        timeframe: "Daily / 1D",
-        direction,
-        type: `${patternLabel} Setup`,
-        patternName: patternLabel,
-        patternId,
-        category: resolveCategory(r, patternId),
-        triggerPrice: price,
-        // Same fix as the `symbols` branch above: keep the live-refreshed
-        // r.currentPrice for display, don't collapse it into the static
-        // BC/TC entry level that `price` resolves to when `levels` is set.
-        currentPrice: r.currentPrice,
-        change24h: r.change24h,
-        targetPrice,
-        stopPrice,
-        targetLevel,
-        entryLevel,
-        stoplossLevel,
-        pDayText: pDay?.text,
-        pDayClassName: pDay?.className,
-        pDayStyle: pDay?.style,
-        ppDayText: ppDay?.text,
-        ppDayClassName: ppDay?.className,
-        ppDayStyle: ppDay?.style,
-        riskReward: `1:${rrRatio}`,
-        cprStatus: isActiveSignalSymbol ? `${patternLabel} (Target ${targetLevel})` : "General CPR Setup",
-        pivot,
-        r1,
-        s1,
-        r2,
-        s2,
-        r3,
-        s3,
-        r4,
-        s4,
-        timestamp: "Active",
-        isSaved: isActiveSignalSymbol,
-        isTriggered,
-        triggeredAt,
-        journalStatus,
-        matchCount: matchLadderB.hasConditions ? matchLadderB.matchingCount : undefined,
-        matchTotal: matchLadderB.hasConditions ? matchLadderB.total : undefined,
-        matchFull: matchLadderB.hasConditions ? matchLadderB.fullMatch : undefined,
-        matchMismatches: matchLadderB.hasConditions ? matchLadderB.mismatchLabels.join(", ") : undefined,
-        requireFullMatch: patternId ? getView(patternId)?.requireFullMatch === true : undefined,
-        prevWidthPct: r.prevCPR?.widthPct,
-        todayWidthPct: r.todayCPR?.widthPct,
-        compressionRatio: r.compressionRatio,
-      });
     }
 
     // Signal Desk is Binance / NIFTY only: Delta / CoinDCX never become cards,
