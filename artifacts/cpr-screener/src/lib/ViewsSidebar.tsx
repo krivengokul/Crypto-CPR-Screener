@@ -370,7 +370,7 @@ export default function ViewsSidebar({
         </div>
 
         {/* Tree nav */}
-        {mode !== "backtest" && mode !== "stats" && mode !== "settings" && (
+        {mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && (
         <nav
           style={{
             flex: 1,
@@ -700,7 +700,7 @@ export default function ViewsSidebar({
         />
 
         {/* One icon per pattern */}
-        {mode !== "backtest" && mode !== "stats" && mode !== "settings" && visiblePivotCategories.map((pattern) => {
+        {mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && visiblePivotCategories.map((pattern) => {
           const Icon = pattern.icon;
           const children = visibleChildren(pattern.id);
           const isHighlighted =
