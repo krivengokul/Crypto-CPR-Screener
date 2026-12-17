@@ -1998,14 +1998,20 @@ export default function Screener({
   }, [onSignalSymbols, signalSymbolsKey]);
 
   useEffect(() => {
-    onResults?.(combinedAllResults);
+    // Same Week filter as the Screener pool: Signal Desk pills/cards must not
+    // include TRADFI/COMMOD rows that are currently hidden.
+    onResults?.(
+      combinedAllResults.filter(
+        (r) => !shouldHideTradfiCommodRow(r.assetClass, hideTradfiWeekend),
+      ),
+    );
     // Depend on allResults/deltaAllResults themselves (not combinedAllResults,
     // which is memoized from those source arrays) — those state values
     // only get a new identity when a scan actually completes (setAllResults /
     // setDeltaAllResults), so this only fires on real new data, not on every
     // tab switch or filter click.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onResults, allResults, deltaAllResults, coindcxAllResults]);
+  }, [onResults, allResults, deltaAllResults, coindcxAllResults, hideTradfiWeekend]);
 
   const currentStatus =
     activeTab === "binance" ? status
