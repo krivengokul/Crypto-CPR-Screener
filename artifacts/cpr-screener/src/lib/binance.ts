@@ -108,7 +108,7 @@ async function fetchWithRetry(
  * Only TRADING USDT contracts from exchangeInfo are added; delisted names
  * in the allowlists are simply skipped.
  */
-const ALWAYS_TRADFI_SYMBOLS = new Set(["CLUSDT", "BZUSDT", "XAUUSDT", "XAGUSDT", "XPTUSDT", "XPDUSDT"]);
+const ALWAYS_TRADFI_SYMBOLS = new Set(["CLUSDT", "BZUSDT", "XAUUSDT", "XAGUSDT", "XPTUSDT", "XPDUSDT", "COPPERUSDT", "NATGASUSDT"]);
 
 /** Stock / index / popular equity TradFi perps — always scan when TRADING. */
 const STOCK_INDEX_TRADFI = new Set([
@@ -158,7 +158,20 @@ let assetClassBySymbol: Map<string, "COMMOD" | "TRADFI"> = new Map();
 
 /** TRADFI / COMMOD tag for a Binance perp symbol (undefined for plain crypto or before the symbol list loads). */
 export function getBinanceAssetClass(symbol: string): "COMMOD" | "TRADFI" | undefined {
-  return assetClassBySymbol.get(symbol.toUpperCase());
+  const u = symbol.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const direct = assetClassBySymbol.get(u);
+  if (direct) return direct;
+  if (!u.endsWith("USDT") && assetClassBySymbol.get(u + "USDT")) {
+    return assetClassBySymbol.get(u + "USDT");
+  }
+  // Static commodity allowlist (works even before exchangeInfo loads).
+  if (
+    ALWAYS_TRADFI_SYMBOLS.has(u) ||
+    ALWAYS_TRADFI_SYMBOLS.has(u.endsWith("USDT") ? u : u + "USDT")
+  ) {
+    return "COMMOD";
+  }
+  return undefined;
 }
 
 const PINNED_KEY_PREFIX = "cpr_symbols_";

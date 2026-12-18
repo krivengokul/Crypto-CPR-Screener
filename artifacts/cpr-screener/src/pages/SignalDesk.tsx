@@ -201,6 +201,8 @@ export interface SignalItem {
   prevMatchFull?: boolean;
   prevMatchMismatches?: string;
   requirePrevFullMatch?: boolean;
+  /** Screener asset class: COMMOD | TRADFI; undefined = crypto. */
+  assetClass?: "COMMOD" | "TRADFI";
   /** Pivot Size column (same as Screener): prev/today width% + compression ratio. */
   prevWidthPct?: number;
   todayWidthPct?: number;
@@ -595,10 +597,10 @@ const SignalDeskCard = memo(
                     @ {item.triggeredAt}
                   </span>
                 )}
-                {(() => {
-                  // STOCK / INDEX / named COMMODITY from TradFi map; else exchange class or CRYPTO.
+{(() => {
+                  // Prefer row assetClass (Screener COMMOD filter), then exchange map, then CRYPTO.
                   const tradfi = formatTradFiSubtitle(item.symbol);
-                  const ac = getBinanceAssetClass(item.symbol);
+                  const ac = item.assetClass ?? getBinanceAssetClass(item.symbol);
                   const line =
                     tradfi ??
                     (ac === "COMMOD"
@@ -619,8 +621,7 @@ const SignalDeskCard = memo(
                       {line}
                     </span>
                   );
-                })()}
-              </div>
+                })()}              </div>
               {/* Chart cameras under symbol (same as Screener Legend 2 for this View) */}
               <div className="col-span-2 min-w-0">
                 <SignalDeskViewCameras
@@ -1216,6 +1217,7 @@ export default function SignalDesk({
           : undefined,
         journalStatus,
         requireFullMatch: getView(patternId)?.requireFullMatch === true,
+          assetClass: r.assetClass ?? getBinanceAssetClass(r.symbol),
         isCarry: true,
       });
     }
@@ -1449,6 +1451,7 @@ export default function SignalDesk({
           matchFull: matchLadder?.hasConditions ? matchLadder.fullMatch : undefined,
           matchMismatches: matchLadder?.hasConditions ? matchLadder.mismatchLabels.join(", ") : undefined,
           requireFullMatch: patternId ? getView(patternId)?.requireFullMatch === true : undefined,
+          assetClass: matchRow?.assetClass ?? getBinanceAssetClass(sym.symbol),
           prevMatchCount: prevMatchLadder?.hasConditions ? prevMatchLadder.matchingCount : undefined,
           prevMatchTotal: prevMatchLadder?.hasConditions ? prevMatchLadder.total : undefined,
           prevMatchFull: prevMatchLadder?.hasConditions ? prevMatchLadder.fullMatch : undefined,

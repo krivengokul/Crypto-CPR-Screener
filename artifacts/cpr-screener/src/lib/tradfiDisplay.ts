@@ -29,6 +29,8 @@ const TRADFI_DISPLAY: Record<string, TradFiDisplay> = {
   XAG: { name: "Silver", kind: "commodity" },
   XPT: { name: "Platinum", kind: "commodity" },
   XPD: { name: "Palladium", kind: "commodity" },
+  COPPER: { name: "Copper", kind: "commodity" },
+  NATGAS: { name: "Natural Gas", kind: "commodity" },
   // Stocks
   TSLA: { name: "Tesla", kind: "stock" },
   NVDA: { name: "NVIDIA", kind: "stock" },
