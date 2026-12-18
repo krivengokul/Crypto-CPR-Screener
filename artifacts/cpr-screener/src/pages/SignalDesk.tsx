@@ -470,21 +470,12 @@ const SignalDeskCard = memo(
             ? "active"
             : "ready";
 
-    // Direction arrow left of symbol+status. Animate + bordered tile only when Active
-    // (same style family as SIGNAL DESK header Radio tile).
+    // Direction arrow right of the status badge. Animated (no border) only when Active.
     const isActiveStatus = tradeStatus === "active";
     const directionArrow =
       item.isSaved && (isUp || isDown) ? (
         <span
-          className={
-            isActiveStatus
-              ? `shrink-0 flex items-center justify-center self-start w-7 h-7 rounded-lg border ${
-                  isUp
-                    ? "bg-emerald-500/20 border-emerald-500/40"
-                    : "bg-[#ff6bb5]/15 border-[#ff6bb5]/45"
-                }`
-              : "shrink-0 flex items-center justify-center self-start w-5"
-          }
+          className="shrink-0 flex items-center justify-center"
           title={isUp ? "Up" : "Down"}
           aria-label={isUp ? "Up" : "Down"}
           style={{
@@ -555,8 +546,7 @@ const SignalDeskCard = memo(
         <div>
           <div className="flex items-start justify-between gap-3 mb-3">
             <div className="flex items-start gap-1.5 min-w-0 flex-1">
-            {directionArrow}
-            {/* 2x2 grid: symbol+status | price+change — direction arrow sits to the left */}
+            {/* 2x2 grid: symbol+status | price+change */}
             <div className="grid grid-cols-[auto_auto] items-start justify-start gap-x-2 gap-y-0.5 min-w-0">
               <div className="flex items-center gap-1 min-w-0">
                 <span className="text-base sm:text-lg font-extrabold text-white font-mono tracking-tight leading-none truncate">
@@ -629,7 +619,11 @@ const SignalDeskCard = memo(
             </div>
 
             <div className="flex flex-col items-end text-right gap-1 shrink-0 min-w-0">
-              {statusUnderSymbol}
+              {/* Direction arrow (blinking when Active, no border) sits right after the status badge */}
+              <div className="flex items-center gap-1.5">
+                {statusUnderSymbol}
+                {directionArrow}
+              </div>
               {item.isSaved && typeof item.matchCount === "number" && typeof item.matchTotal === "number" && (
                 <span
                   className={`inline-flex items-center gap-1 font-mono text-[11px] leading-none ${
