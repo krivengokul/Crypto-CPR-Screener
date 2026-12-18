@@ -1091,7 +1091,7 @@ export function ScreenerTableHeader({
           {/* The sort arrow hangs off the word (absolute) so the word CHANGE itself,
               not word + arrow, is centered over the values below. */}
           <span className="relative inline-block">
-            Change
+            Move
             <span className="absolute left-full top-1/2 -translate-y-1/2">
               <SortIcon k="change24h" reverse />
             </span>
@@ -1121,7 +1121,7 @@ export function ScreenerTableHeader({
           className="pl-3 pr-2 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider cursor-pointer hover:text-foreground"
           onClick={() => toggleSort("priceVsCpr")}
         >
-          MOVE <SortIcon k="priceVsCpr" reverse />
+          BREAKOUT <SortIcon k="priceVsCpr" reverse />
         </th>
         <th
           className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[160px] cursor-pointer hover:text-foreground"
@@ -1551,7 +1551,7 @@ function ScreenerTableRow({
                 </span>
                 {levelTag ? (
                   <span
-                    className={`mt-0.5 font-mono text-[10px] font-semibold leading-none ${move.color}`}
+                    className={`mt-0.5 font-mono text-xs font-semibold leading-none ${move.color}`}
                     title={`Price vs CPR levels: ${levelTag}`}
                   >
                     {levelTag}
@@ -1704,11 +1704,11 @@ function ScreenerTableRow({
           const pdhTitle = `PDH: ${fmt(r.todayCPR.prevHigh)}  |  PDL: ${fmt(r.todayCPR.prevLow)}`;
           const LABEL_FONT = "font-mono font-semibold text-[10px] uppercase tracking-wide leading-none";
           const moveInCpr = move.main === "IN-CPR";
-          // Level tags (>R2, <S1, …) render under % in the CHANGE column.
+          // Level tags (>R2, <S1, …) render under % in the MOVE column; this BREAKOUT column has no distance %.
           const moveLine = (
-            <div className={`whitespace-nowrap ${moveInCpr ? `${LABEL_FONT} text-orange-400` : ""}`}>
-              {moveInCpr ? move.main : <span className="text-[11px]">{move.main}</span>}
-            </div>
+            moveInCpr ? (
+              <div className={`whitespace-nowrap ${LABEL_FONT} text-orange-400`}>{move.main}</div>
+            ) : null
           );
           // Above R1/R2/R3/R4: MOVE only + BRK badge (no >PDH line).
           // Below S1/S2/S3/S4: MOVE only (no <PDL line).
@@ -1826,8 +1826,11 @@ function ScreenerTableRow({
           );
           const pdhText = (
             <div>
-              <span className="text-[11px]">{pdh.main}</span>
-              {pdh.sub && <span className="text-[9px] ml-1">{pdh.sub}</span>}
+              {pdh.sub ? (
+                <span className="text-[11px]">{pdh.sub}</span>
+              ) : (
+                <span className="text-[11px]">{pdh.main}</span>
+              )}
             </div>
           );
           // Beyond PDH: only PDH % (no >TC). Beyond PDL: only PDL % (no <BC).
