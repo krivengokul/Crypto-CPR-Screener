@@ -76,9 +76,18 @@ export function formatTradFiSubtitle(symbol: string): string | null {
     d.kind === "index"
       ? "INDEX"
       : d.kind === "commodity"
-        ? "COM"
+        ? "COMMODITY"
         : d.kind === "stock"
           ? "STOCK"
           : "";
   return kind ? `${d.name} · ${kind}` : d.name;
+}
+
+/**
+ * Subtitle under SignalDesk / Screener symbol:
+ * - Known TradFi: "Oracle · STOCK" / "Gold · COMMODITY" / "Nasdaq-100 · INDEX"
+ * - Otherwise null (caller may fall back to CRYPTO / COMMODITY via exchange asset class).
+ */
+export function formatAssetClassSubtitle(symbol: string): string | null {
+  return formatTradFiSubtitle(symbol);
 }

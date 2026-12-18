@@ -28,6 +28,7 @@ import {
 } from "@/lib/signalStatus";
 import { Views } from "@/lib/ViewsSidebar";
 import { formatTradFiSubtitle } from "@/lib/tradfiDisplay";
+import { getBinanceAssetClass } from "@/lib/binance";
 import { getView, shortLevelLabel } from "@/lib/views";
 import { getRowCategory, getCategoryLabel } from "@/lib/rowCategory";
 import SignalProgressBar from "@/lib/SignalProgressBar";
@@ -595,14 +596,27 @@ const SignalDeskCard = memo(
                   </span>
                 )}
                 {(() => {
+                  // STOCK / INDEX / named COMMODITY from TradFi map; else exchange class or CRYPTO.
                   const tradfi = formatTradFiSubtitle(item.symbol);
-                  if (!tradfi) return null;
+                  const ac = getBinanceAssetClass(item.symbol);
+                  const line =
+                    tradfi ??
+                    (ac === "COMMOD"
+                      ? "COMMODITY"
+                      : ac === "TRADFI"
+                        ? "STOCK"
+                        : "CRYPTO");
+                  const isNamedTradFi = Boolean(tradfi);
                   return (
                     <span
-                      className="text-[10px] leading-none text-sky-300/90 font-sans font-medium truncate max-w-[9rem]"
-                      title={tradfi}
+                      className={
+                        isNamedTradFi
+                          ? "text-[10px] leading-none text-sky-300/90 font-sans font-medium truncate max-w-[9rem]"
+                          : "text-[10px] leading-none text-slate-500 font-sans font-medium truncate max-w-[9rem]"
+                      }
+                      title={line}
                     >
-                      {tradfi}
+                      {line}
                     </span>
                   );
                 })()}
