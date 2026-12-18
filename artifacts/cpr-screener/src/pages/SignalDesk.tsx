@@ -548,7 +548,7 @@ const SignalDeskCard = memo(
           <div className="flex items-start justify-between gap-3 mb-3">
             <div className="flex items-start gap-1.5 min-w-0 flex-1">
             {/* 2x2 grid: symbol+status | price+change */}
-            <div className="grid grid-cols-[auto_auto] items-start justify-start gap-x-2 gap-y-0 min-w-0">
+            <div className="grid grid-cols-[auto_auto] items-start justify-start gap-x-2 gap-y-1 min-w-0">
               <div className="flex items-center gap-1 min-w-0">
                 <span className="text-base sm:text-lg font-extrabold text-white font-mono tracking-tight leading-none truncate">
                   {item.symbol}
