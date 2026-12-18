@@ -2,7 +2,12 @@ import { useEffect, useRef } from "react";
 import { isBackgroundRefreshPaused } from "@/lib/backgroundPause";
 import type { CPRResult } from "@/lib/cpr";
 import { fetchCoinDCXLastPrices } from "@/lib/coinDCX";
-import { fetchDayExtremes, pickDayCandleLookups, utcSessionDayKey } from "@/lib/sessionExtremes";
+import {
+  fetchDayExtremes,
+  pickDayCandleLookups,
+  utcSessionDayKey,
+  MAX_DAY_CANDLE_LOOKUPS,
+} from "@/lib/sessionExtremes";
 
 // Missed-tick warning: ~3 × poll interval with no match → log once.
 const MAX_MISSED_TICKS = 3;
@@ -186,12 +191,24 @@ export function useBinanceLiveRefresh(
   const missedTicksRef = useRef<Map<string, number>>(new Map());
   /** symbol → last time (ms) its daily candle was looked up (fair round-robin). */
   const dayLookupAtRef = useRef<Map<string, number>>(new Map());
+  /**
+   * After each scan, the first live-refresh cycle hydrates today's high/low for
+   * every row (not the steady-state 40/poll cap). PASS · R4/S4 needs those
+   * session extremes; without a bulk hydrate the Pass tab stays empty until
+   * many 40s polls cover the book.
+   */
+  const passExtremesHydratedRef = useRef(false);
 
   useEffect(() => {
-    if (status !== "done") return;
+    if (status !== "done") {
+      passExtremesHydratedRef.current = false;
+      return;
+    }
 
     let cancelled = false;
     let running = false;
+    // New "done" session → allow one full extremes hydrate.
+    passExtremesHydratedRef.current = false;
 
     const refresh = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -236,23 +253,46 @@ export function useBinanceLiveRefresh(
         // widen with that, so only a wick that really printed today latches
         // Pass / stop.
         const nowMs = Date.now();
+        // First cycle after scan: hydrate ALL symbols' UTC-day candles so Pass
+        // is correct immediately. Later cycles stay at MAX_DAY_CANDLE_LOOKUPS.
+        const fullHydrate = !passExtremesHydratedRef.current;
+        const maxLookups = fullHydrate
+          ? Math.max(results.length, MAX_DAY_CANDLE_LOOKUPS)
+          : MAX_DAY_CANDLE_LOOKUPS;
         const lookups = pickDayCandleLookups(
           results,
           rollingHigh,
           rollingLow,
           priceMap,
           dayLookupAtRef.current,
-          undefined,
+          maxLookups,
           nowMs,
         );
+        // On first hydrate, also force any symbol still missing a same-session
+        // extreme stamp (scan may have only left last price as todayHigh).
+        if (fullHydrate) {
+          const today = utcSessionDayKey(nowMs);
+          const have = new Set(lookups);
+          for (const r of results) {
+            if (have.has(r.symbol)) continue;
+            if (r.todayExtremesDay !== today) {
+              lookups.push(r.symbol);
+              have.add(r.symbol);
+            }
+          }
+        }
         const { dayHigh: highMap, dayLow: lowMap } = lookups.length
           ? await fetchDayExtremes({
               symbols: lookups,
               nowMs,
               fetchJson: (url) => safeFetchJson<unknown>(url),
               lastLookup: dayLookupAtRef.current,
+              concurrency: fullHydrate ? 12 : undefined,
             })
           : { dayHigh: new Map<string, number>(), dayLow: new Map<string, number>() };
+        if (fullHydrate) {
+          passExtremesHydratedRef.current = true;
+        }
 
         if (priceMap.size === 0 && highMap.size === 0 && lowMap.size === 0) return;
 
