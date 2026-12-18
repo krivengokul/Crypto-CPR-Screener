@@ -2053,17 +2053,15 @@ function getDisplayedPLabel(result: PrevDayDiagnosis): string | null {
   const volB = result.volB.pass === true;
   const momBGuard = result.volAFloorPass === false || result.s2WickCandle !== null;
   const momAGuard = result.volBCeilingPass === false || result.r2WickCandle !== null;
+  // VOL-A/B Candle1 "reclassified to MOM-*" text is not a MOM pass by itself.
   const momB =
     !(result.volB.pass === true && result.s2WickCandle !== null) &&
-    ((result.momB.pass === true && momBGuard) ||
-      (result.volB?.detail.includes("reclassified to P-MOM-B") ?? false));
+    result.momB.pass === true &&
+    momBGuard;
   const momA =
-    !(
-      result.volA.pass === true &&
-      result.r2WickCandle !== null
-    ) &&
-    ((result.momA.pass === true && momAGuard) ||
-      (result.volA?.detail.includes("reclassified to P-MOM-A") ?? false));
+    !(result.volA.pass === true && result.r2WickCandle !== null) &&
+    result.momA.pass === true &&
+    momAGuard;
   const conSide = pickExclusiveConsolidateSide(
     conA,
     conB,
@@ -2095,13 +2093,11 @@ function getDisplayedPPLabel(result: PrevDayDiagnosis): string | null {
   const ppB = result.ppConB?.pass === true || volCToConB;
   const ppMomB =
     !(result.ppVolB?.pass === true && result.ppS2WickCandle != null) &&
-    (result.ppMomB?.pass === true ||
-      (result.ppVolB?.detail.includes("reclassified to PP-MOM-B") ?? false));
+    result.ppMomB?.pass === true;
   const ppA = result.ppConA?.pass === true || volCToConA;
   const ppMomA =
     !(result.ppVolA?.pass === true && result.ppR2WickCandle != null) &&
-    (result.ppMomA?.pass === true ||
-      (result.ppVolA?.detail.includes("reclassified to PP-MOM-A") ?? false));
+    result.ppMomA?.pass === true;
   const ppVol = result.ppVolatile?.pass === true;
   const ppVolA = result.ppVolA?.pass === true;
   const ppVolB = result.ppVolB?.pass === true;
@@ -3340,12 +3336,20 @@ function PreviousDaySection() {
             const momAGuard = result.volBCeilingPass === false || result.r2WickCandle !== null;
             const volCToConB = volCToConBEarly;
             const volCToConA = volCToConAEarly;
-            const momB = !result.pVolBFromS2 &&
-              ((rawMomB && momBGuard) ||
-                (result.volB?.detail.includes("reclassified to P-MOM-B") ?? false));
-            const momA = !result.pVolAFromR2 &&
-              ((rawMomA && momAGuard) ||
-                (result.volA?.detail.includes("reclassified to P-MOM-A") ?? false));
+            // MOM PASS only when the MOM block + guard hold, and neither CON side
+            // passes (exclusive). VOL-A/B Candle1 "reclassified to MOM-*" is not a pass.
+            const momB =
+              !result.pVolBFromS2 &&
+              rawMomB &&
+              momBGuard &&
+              !conA &&
+              !conB;
+            const momA =
+              !result.pVolAFromR2 &&
+              rawMomA &&
+              momAGuard &&
+              !conA &&
+              !conB;
             const floorRefNote = result.floorRefCandle
               ? ` Floor reference (min S1/PL ${result.floorLevel}): candle #${result.floorRefCandle.candleNumber} (low ${result.floorRefCandle.low}, high ${result.floorRefCandle.high}).`
               : ` Floor reference (min S1/PL ${result.floorLevel}): none — no candle touched the floor.`;
@@ -3476,23 +3480,21 @@ function PreviousDaySection() {
                 name: "P-MOM-A",
                 pass: momA,
                 shown: displayed === "P-MOM-A",
-                reason: result.volA?.detail.includes("reclassified to P-MOM-A")
-                  ? result.volA.detail
-                  : result.insideR1S1?.detail.includes("reclassified to P-CON-A")
-                  ? result.insideR1S1.detail
-                  : !momAGuard && result.volBCeilingPass === true
-                  ? "MOM-A FAIL: it can qualify only when CON-A's reference-candle ceiling rule fails or a wick reaches R2; the ceiling rule passed and no candle reached R2."
-                  : !momAGuard
-                    ? "MOM-A FAIL: CON-A's reference-candle ceiling rule could not be verified, so MOM-A cannot qualify."
-                    : !rawMomA
-                      ? `The reference-ceiling rule failed as required, but MOM-A also failed — ${result.momA.label}: ${result.momA.detail}`
-                      : conB
-                        ? "MOM-A's reference-ceiling requirement and candle rule passed, but P-CON-B is the displayed label."
-                        : momB
-                          ? "MOM-A and MOM-B both passed their rules; P-MOM-B is the displayed label."
-                          : conA
-                            ? "MOM-A's reference-ceiling requirement failed and its candle rule passed, but P-CON-A is the displayed label."
-                            : "CON-A's reference-candle ceiling rule failed and MOM-A's Pivot/Extreme Low candle rule passed → exclusive label is P-MOM-A.",
+                reason: !momA
+                  ? (
+                      result.volA?.detail.includes("reclassified to P-MOM-A")
+                        ? `${result.volA.detail} However P-MOM-A only qualifies when CON-A's max(PH,R1) ceiling fails or an R2 wick occurs, and it is exclusive of P-CON-A/B — so P-MOM-A is FAIL here${conA ? " (P-CON-A already PASS)" : ""}.`
+                        : !momAGuard && result.volBCeilingPass === true
+                          ? "MOM-A FAIL: it can qualify only when CON-A's reference-candle ceiling rule fails or a wick reaches R2; the ceiling rule passed and no candle reached R2."
+                          : !momAGuard
+                            ? "MOM-A FAIL: CON-A's reference-candle ceiling rule could not be verified, so MOM-A cannot qualify."
+                            : conA || conB
+                              ? `MOM-A cannot PASS while ${conA ? "P-CON-A" : "P-CON-B"} is PASS (exclusive).`
+                              : !rawMomA
+                                ? `MOM-A failed — ${result.momA.label}: ${result.momA.detail}`
+                                : "MOM-A failed."
+                    )
+                  : "CON-A's reference-candle ceiling rule failed (or R2 wick) and MOM-A's Pivot/Extreme Low candle rule passed → exclusive label is P-MOM-A.",
               },
               {
                 name: "P-VOL-C",
@@ -3862,13 +3864,19 @@ function PreviousDaySection() {
                 const volCToConA = result.ppVolatile?.detail.includes("reclassified to PP-CON-A") ?? false;
                 // VOL-C Candle1 → CON-B/A: count as CON pass for this list, never as MOM.
                 const ppB = result.ppConB?.pass === true || volCToConB;
-                const ppMomB = !result.ppVolBFromS2 &&
-                  (result.ppMomB?.pass === true ||
-                    (result.ppVolB?.detail.includes("reclassified to PP-MOM-B") ?? false));
                 const ppA = result.ppConA?.pass === true || volCToConA;
-                const ppMomA = !result.ppVolAFromR2 &&
-                  (result.ppMomA?.pass === true ||
-                    (result.ppVolA?.detail.includes("reclassified to PP-MOM-A") ?? false));
+                // MOM PASS only with MOM block + exclusive of both CON sides.
+                // VOL-A/B Candle1 "reclassified to MOM-*" is not itself a MOM pass.
+                const ppMomB =
+                  !result.ppVolBFromS2 &&
+                  result.ppMomB?.pass === true &&
+                  !ppA &&
+                  !ppB;
+                const ppMomA =
+                  !result.ppVolAFromR2 &&
+                  result.ppMomA?.pass === true &&
+                  !ppA &&
+                  !ppB;
                 const ppVol = result.ppVolatile?.pass === true;
                 const ppVolA = result.ppVolA?.pass === true;
                 const ppVolB = result.ppVolB?.pass === true;
@@ -3931,13 +3939,13 @@ function PreviousDaySection() {
                     name: "PP-MOM-A",
                     pass: ppMomA,
                     shown: displayed === "PP-MOM-A",
-                    reason: result.ppVolA?.detail.includes("reclassified to PP-MOM-A")
-                      ? result.ppVolA.detail
-                        : !ppMomA
-                      ? `PP-MOM-A failed — ${result.ppMomA?.label}: ${result.ppMomA?.detail}`
-                      : ppB || ppMomB || ppA
-                        ? `PP-MOM-A passed its rule; ${displayed} is shown for another matching PP rule.`
-                        : `PP-MOM-A passed — CON-A's max(PH,R1) ceiling rule failed (qualifying MOM-A), and Pivot reference-floor and Extreme Low checks passed without PH/R1 ceiling or R2 check (PPDay Pivot ${result.ppLevels?.referenceFloor ?? result.ppPivotLevel ?? ""}) → exclusive PP label is PP-MOM-A.`,
+                    reason: !ppMomA
+                      ? (
+                          result.ppVolA?.detail.includes("reclassified to PP-MOM-A")
+                            ? `${result.ppVolA.detail} However PP-MOM-A only qualifies when CON-A's max(PH,R1) ceiling fails or an R2 wick occurs, and it is exclusive of PP-CON-A/B — so PP-MOM-A is FAIL here${ppA ? " (PP-CON-A already PASS)" : ""}.`
+                            : `PP-MOM-A failed — ${result.ppMomA?.label}: ${result.ppMomA?.detail}`
+                        )
+                      : `PP-MOM-A passed — CON-A's max(PH,R1) ceiling rule failed (or R2 wick), exclusive of PP-CON-A/B (PPDay Pivot ${result.ppLevels?.referenceFloor ?? result.ppPivotLevel ?? ""}) → exclusive PP label is PP-MOM-A.`,
                   },
                   {
                     name: "PP-VOL-C",
