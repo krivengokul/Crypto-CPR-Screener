@@ -290,7 +290,7 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
 
   if (total === 0) {
     return (
-      <div className="min-w-[220px]">
+      <div className="min-w-0 w-max">
         <div className="mb-1.5 pl-2 text-left">
           <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
             {title}
@@ -302,7 +302,7 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
   }
 
   return (
-    <div className="min-w-[220px]">
+    <div className="min-w-0 w-max">
       <div className="mb-1.5 pl-2 text-left">
         <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
           {formatLevelCheckHeading(title, matchingCount, total)}
