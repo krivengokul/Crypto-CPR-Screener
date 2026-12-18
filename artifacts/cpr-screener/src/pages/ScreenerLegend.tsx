@@ -144,7 +144,7 @@ export function viewKeyAliases(viewKey?: string): string[] {
 }
 
 /** Camera badges for historical TradingView snapshots (same affordance as BacktestPanel). */
-function HistoricalChartCameras({
+export function HistoricalChartCameras({
   viewKey,
   symbol,
   source,

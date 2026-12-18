@@ -38,6 +38,7 @@ import {
   type SignalCarryRecord,
 } from "@/lib/signalCarry";
 import { getLadderMatchSummary } from "./SRLadderDiff";
+import { HistoricalChartCameras } from "./ScreenerLegend";
 import {
   Radio,
   TrendingUp,
@@ -63,6 +64,19 @@ import {
 // SSRR/HHLL pattern-category flags, so SignalDesk no longer re-derives
 // "which pattern matched" itself — it trusts Screener's activeSignal/
 // activeSignalLabel for that and just projects each symbol into a card.
+/** Chart cameras for a card: same View chart links as Screener Legend 2 (camera + date, opens in a new tab). */
+function SignalDeskViewCameras({
+  viewKey,
+  symbol,
+  source,
+}: {
+  viewKey: string;
+  symbol: string;
+  source?: string;
+}) {
+  return <HistoricalChartCameras viewKey={viewKey} symbol={symbol} source={source} limit={12} />;
+}
+
 export interface SignalDeskSymbol {
   key: string;
   symbol: string;
