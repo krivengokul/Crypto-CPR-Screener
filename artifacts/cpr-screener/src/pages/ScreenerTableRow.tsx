@@ -1536,14 +1536,30 @@ function ScreenerTableRow({
           </div>
         </td>
         <td className="w-24 px-1 py-3 text-center whitespace-nowrap align-middle">
-          <span
-            className={`font-mono text-sm font-medium tabular-nums ${
-              r.change24h >= 0 ? "text-green-400" : "text-orange-400"
-            }`}
-            title="24h % change (same as Symbol column)"
-          >
-            {fmtPct(r.change24h)}
-          </span>
+          {(() => {
+            const move = distanceFromCPR(r.currentPrice, r.todayCPR);
+            const levelTag = move.sub; // e.g. >R2, <S1, >TC, <BC
+            return (
+              <div className="inline-flex flex-col items-center leading-tight">
+                <span
+                  className={`font-mono text-sm font-medium tabular-nums ${
+                    r.change24h >= 0 ? "text-green-400" : "text-orange-400"
+                  }`}
+                  title="24h % change (same as Symbol column)"
+                >
+                  {fmtPct(r.change24h)}
+                </span>
+                {levelTag ? (
+                  <span
+                    className={`mt-0.5 font-mono text-[10px] font-semibold leading-none ${move.color}`}
+                    title={`Price vs CPR levels: ${levelTag}`}
+                  >
+                    {levelTag}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })()}
         </td>
         <td className="pl-8 pr-2 py-3 w-64">
           {renderCentralPivotColumn(r)}
@@ -1688,10 +1704,10 @@ function ScreenerTableRow({
           const pdhTitle = `PDH: ${fmt(r.todayCPR.prevHigh)}  |  PDL: ${fmt(r.todayCPR.prevLow)}`;
           const LABEL_FONT = "font-mono font-semibold text-[10px] uppercase tracking-wide leading-none";
           const moveInCpr = move.main === "IN-CPR";
+          // Level tags (>R2, <S1, …) render under % in the CHANGE column.
           const moveLine = (
             <div className={`whitespace-nowrap ${moveInCpr ? `${LABEL_FONT} text-orange-400` : ""}`}>
               {moveInCpr ? move.main : <span className="text-[11px]">{move.main}</span>}
-              {move.sub && <span className="text-[9px] ml-1">{move.sub}</span>}
             </div>
           );
           // Above R1/R2/R3/R4: MOVE only + BRK badge (no >PDH line).
