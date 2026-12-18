@@ -256,6 +256,17 @@ export function getLadderMatchSummary(
  * there's no generic fallback, so omitting it (or a View with no
  * levelCheckDefs yet) renders "LevelCheck UnDefined" instead of a checklist.
  */
+
+/** Compact heading: "13/13 MATCHING" / "P-13/13 MATCHING" (or n/total when not full). */
+function formatLevelCheckHeading(title: string, matchingCount: number, total: number): string {
+  const isPrev = title.startsWith("P-13/13") || title.includes("P-13/13");
+  if (total > 0 && matchingCount === total) {
+    return isPrev ? "P-13/13 MATCHING" : "13/13 MATCHING";
+  }
+  if (isPrev) return `P-${matchingCount}/${total} MATCHING`;
+  return `${matchingCount}/${total} MATCHING`;
+}
+
 export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
   prevCPR,
   todayCPR,
@@ -294,7 +305,7 @@ export const SRLadderDiffPanel = memo(function SRLadderDiffPanel({
     <div className="min-w-[220px]">
       <div className="mb-1.5 pl-2 text-left">
         <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
-          {title === "Level Check" ? "13/13 Level Check" : title} - {matchingCount}/{total} matching
+          {formatLevelCheckHeading(title, matchingCount, total)}
         </p>
       </div>
       <div className="space-y-0.5 px-2">

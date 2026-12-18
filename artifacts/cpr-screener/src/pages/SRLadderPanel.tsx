@@ -1059,7 +1059,7 @@ export function SRLadderPanel({
 
       {/* 4. Top Right Section: Actions (Attach Chart, Create/Copy View) & Level Check */}
       {hasRightSection && (
-        <div className="flex min-w-[260px] max-w-[320px] shrink-0 flex-col gap-2.5 border-l border-border/40 pl-2">
+        <div className="flex min-w-[260px] max-w-[560px] shrink-0 flex-col gap-2.5 border-l border-border/40 pl-2">
           {/* Action buttons toolbar: View name/code & Create/Copy View.
               ChartLinkControl (Attach Chart) moved out of here and into
               CPRLevelChart, next to "Levels VIEW" — this toolbar now shows
@@ -1092,20 +1092,24 @@ export function SRLadderPanel({
             {copyViewControl}
           </div>
 
-          {/* Level Check */}
+          {/* Level Check + optional P-13/13 on one row */}
           {showLevelCheck && (
-            <div className="w-full pt-1 border-t border-border/30">
+            <div
+              className={
+                prevLevelCheckConditions && prevLevelCheckConditions.length > 0 && r.ppCPR
+                  ? "w-full pt-1 border-t border-border/30 flex flex-row flex-wrap gap-x-8 gap-y-3 items-start"
+                  : "w-full pt-1 border-t border-border/30"
+              }
+            >
               <SRLadderDiffPanel prevCPR={r.prevCPR} todayCPR={r.todayCPR} conditions={levelCheckConditions} />
               {prevLevelCheckConditions && prevLevelCheckConditions.length > 0 && r.ppCPR ? (
-                <div className="mt-3 pt-2 border-t border-border/30">
-                  <SRLadderDiffPanel
-                    prevCPR={r.ppCPR}
-                    todayCPR={r.prevCPR}
-                    conditions={prevLevelCheckConditions}
-                    title="P-13/13 Level Check"
-                    labelPrefixes={{ subject: "P-", band: "PP-" }}
-                  />
-                </div>
+                <SRLadderDiffPanel
+                  prevCPR={r.ppCPR}
+                  todayCPR={r.prevCPR}
+                  conditions={prevLevelCheckConditions}
+                  title="P-13/13 Level Check"
+                  labelPrefixes={{ subject: "P-", band: "PP-" }}
+                />
               ) : null}
             </div>
           )}
