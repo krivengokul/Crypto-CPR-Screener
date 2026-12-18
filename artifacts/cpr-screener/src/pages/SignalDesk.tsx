@@ -67,14 +67,14 @@ import {
 /** Chart cameras for a card: same View chart links as Screener Legend 2 (camera + date, opens in a new tab). */
 function SignalDeskViewCameras({
   viewKey,
-  symbol,
-  source,
 }: {
   viewKey: string;
-  symbol: string;
+  symbol?: string;
   source?: string;
 }) {
-  return <HistoricalChartCameras viewKey={viewKey} symbol={symbol} source={source} limit={12} />;
+  // View-level, like Legend: every saved chart link for this View (any symbol),
+  // not only the card's own symbol — the symbol is in each camera's tooltip.
+  return <HistoricalChartCameras viewKey={viewKey} limit={12} />;
 }
 
 export interface SignalDeskSymbol {
