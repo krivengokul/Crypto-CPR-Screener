@@ -1217,7 +1217,7 @@ export default function SignalDesk({
           : undefined,
         journalStatus,
         requireFullMatch: getView(patternId)?.requireFullMatch === true,
-          assetClass: r.assetClass ?? getBinanceAssetClass(r.symbol),
+          assetClass: live?.assetClass ?? getBinanceAssetClass(c.symbol),
         isCarry: true,
       });
     }
