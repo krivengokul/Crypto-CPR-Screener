@@ -180,6 +180,12 @@ export interface SignalItem {
   matchMismatches?: string;
   /** Whether this View requires full 13/13 (from create/edit checkbox). */
   requireFullMatch?: boolean;
+  /** P-13/13 (prev vs pp) ladder score when View has prevLevelCheckDefs. */
+  prevMatchCount?: number;
+  prevMatchTotal?: number;
+  prevMatchFull?: boolean;
+  prevMatchMismatches?: string;
+  requirePrevFullMatch?: boolean;
   /** Pivot Size column (same as Screener): prev/today width% + compression ratio. */
   prevWidthPct?: number;
   todayWidthPct?: number;
@@ -576,7 +582,6 @@ const SignalDeskCard = memo(
                 </span>
               </div>
               <div className="flex flex-col items-start gap-0.5 min-w-0">
-                {statusUnderSymbol}
                 {item.isSaved && item.isTriggered && item.triggeredAt && (
                   <span
                     className="text-[10px] font-mono text-slate-400 leading-none"
@@ -598,10 +603,19 @@ const SignalDeskCard = memo(
                   );
                 })()}
               </div>
+              {/* Chart cameras under symbol (same as Screener Legend 2 for this View) */}
+              <div className="col-span-2 min-w-0">
+                <SignalDeskViewCameras
+                  viewKey={item.patternId}
+                  symbol={item.symbol}
+                  source={item.source}
+                />
+              </div>
             </div>
             </div>
 
             <div className="flex flex-col items-end text-right gap-1 shrink-0 min-w-0">
+              {statusUnderSymbol}
               {item.isSaved && typeof item.matchCount === "number" && typeof item.matchTotal === "number" && (
                 <span
                   className={`inline-flex items-center gap-1 font-mono text-[11px] leading-none ${
@@ -619,6 +633,25 @@ const SignalDeskCard = memo(
                 >
                   MATCH {item.matchCount}/{item.matchTotal}
                   {item.matchFull && item.requireFullMatch ? (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  ) : null}
+                </span>
+              )}
+              {item.isSaved && typeof item.prevMatchCount === "number" && typeof item.prevMatchTotal === "number" && (
+                <span
+                  className={`inline-flex items-center gap-1 font-mono text-[11px] leading-none ${
+                    item.prevMatchFull ? "text-green-400" : "text-orange-400"
+                  }`}
+                  title={
+                    item.prevMatchFull
+                      ? item.requirePrevFullMatch
+                        ? `P-13/13: all ${item.prevMatchTotal} levels matched (P-13/13 MATCH ON)`
+                        : `P-13/13: all ${item.prevMatchTotal} levels matched`
+                      : `P-13/13: ${item.prevMatchCount}/${item.prevMatchTotal}${item.prevMatchMismatches ? ` — broke: ${item.prevMatchMismatches}` : ""}`
+                  }
+                >
+                  P-{item.prevMatchCount}/{item.prevMatchTotal}
+                  {item.prevMatchFull && item.requirePrevFullMatch ? (
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   ) : null}
                 </span>
@@ -1332,6 +1365,12 @@ export default function SignalDesk({
         const matchLadder = matchRow
           ? getLadderMatchSummary(matchRow.prevCPR, matchRow.todayCPR, matchDefs)
           : null;
+        const viewDefForMatch = patternId ? getView(patternId) : undefined;
+        const prevMatchDefs = viewDefForMatch?.prevLevelCheckDefs;
+        const prevMatchLadder =
+          matchRow && prevMatchDefs && prevMatchDefs.length > 0 && matchRow.ppCPR
+            ? getLadderMatchSummary(matchRow.ppCPR, matchRow.prevCPR, prevMatchDefs)
+            : null;
         const pDayBadge = exclusivePDayBadge(matchRow);
         const ppDayBadge = exclusivePPDayBadge(matchRow);
 
@@ -1388,6 +1427,13 @@ export default function SignalDesk({
           matchFull: matchLadder?.hasConditions ? matchLadder.fullMatch : undefined,
           matchMismatches: matchLadder?.hasConditions ? matchLadder.mismatchLabels.join(", ") : undefined,
           requireFullMatch: patternId ? getView(patternId)?.requireFullMatch === true : undefined,
+          prevMatchCount: prevMatchLadder?.hasConditions ? prevMatchLadder.matchingCount : undefined,
+          prevMatchTotal: prevMatchLadder?.hasConditions ? prevMatchLadder.total : undefined,
+          prevMatchFull: prevMatchLadder?.hasConditions ? prevMatchLadder.fullMatch : undefined,
+          prevMatchMismatches: prevMatchLadder?.hasConditions
+            ? prevMatchLadder.mismatchLabels.join(", ")
+            : undefined,
+          requirePrevFullMatch: viewDefForMatch?.requirePrevFullMatch === true,
           prevWidthPct: matchRow?.prevCPR?.widthPct,
           todayWidthPct: matchRow?.todayCPR?.widthPct,
           compressionRatio: matchRow?.compressionRatio,
@@ -1463,6 +1509,12 @@ export default function SignalDesk({
 
         const matchDefsB = getView(patternId)?.levelCheckDefs;
         const matchLadderB = getLadderMatchSummary(r.prevCPR, r.todayCPR, matchDefsB);
+        const viewDefB = getView(patternId);
+        const prevMatchDefsB = viewDefB?.prevLevelCheckDefs;
+        const prevMatchLadderB =
+          prevMatchDefsB && prevMatchDefsB.length > 0 && r.ppCPR
+            ? getLadderMatchSummary(r.ppCPR, r.prevCPR, prevMatchDefsB)
+            : null;
 
         list.push({
           id: `${r.source}-${r.symbol}-${patternId}`,
@@ -1513,6 +1565,13 @@ export default function SignalDesk({
             ? matchLadderB.mismatchLabels.join(", ")
             : undefined,
           requireFullMatch: getView(patternId)?.requireFullMatch === true,
+          prevMatchCount: prevMatchLadderB?.hasConditions ? prevMatchLadderB.matchingCount : undefined,
+          prevMatchTotal: prevMatchLadderB?.hasConditions ? prevMatchLadderB.total : undefined,
+          prevMatchFull: prevMatchLadderB?.hasConditions ? prevMatchLadderB.fullMatch : undefined,
+          prevMatchMismatches: prevMatchLadderB?.hasConditions
+            ? prevMatchLadderB.mismatchLabels.join(", ")
+            : undefined,
+          requirePrevFullMatch: viewDefB?.requirePrevFullMatch === true,
           prevWidthPct: r.prevCPR?.widthPct,
           todayWidthPct: r.todayCPR?.widthPct,
           compressionRatio: r.compressionRatio,
