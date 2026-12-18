@@ -61,33 +61,31 @@ export function matchesCandleCheck(r: CPRResult, code: string): boolean {
   if (raw.includes("+")) {
     return raw.split("+").map((s) => s.trim()).filter(Boolean).every((c) => matchesCandleCheck(r, c));
   }
-  const conA = r.PD15MConsolidateAPass === true;
-  const conB = r.PD15MBelowTCPass === true;
-  // Candle1 Reference Check Rule: include MOM-A reclassified from VOL-A / VOL-C base.
+  // Mirror exclusivePDayBadge / exclusivePPDayBadge:
+  // VOL-C Candle1 one-sided break → CON (not MOM). VOL-A/B demotion → MOM.
+  const conA = r.PD15MConsolidateAPass === true || r.PD15MVolCMomAPass === true;
+  const conB = r.PD15MBelowTCPass === true || r.PD15MVolCMomBPass === true;
+  const volAFromR2 = r.PD15MVolAR2Pass === true && r.PD15MVolAPass === true;
   const momA =
-    r.PD15MAboveBCPass === true ||
-    r.PD15MVolAMomAPass === true ||
-    r.PD15MVolCMomAPass === true;
-  // Candle1 Reference Check Rule: include MOM-B reclassified from VOL-B / VOL-C base.
+    !volAFromR2 &&
+    (r.PD15MAboveBCPass === true || r.PD15MVolAMomAPass === true);
+  const volBFromS2 = r.PD15MVolBS2Pass === true && r.PD15MVolBPass === true;
   const momB =
-    r.PD15MMomentumBPass === true ||
-    r.PD15MVolBMomBPass === true ||
-    r.PD15MVolCMomBPass === true;
+    !volBFromS2 &&
+    (r.PD15MMomentumBPass === true || r.PD15MVolBMomBPass === true);
   const inside = r.PD15MInsideR1S1Pass === true;
   const volA = r.PD15MVolAPass === true;
   const volB = r.PD15MVolBPass === true;
-  const ppA = r.PD15MPPConsolidateAPass === true;
-  const ppB = r.PD15MPPConsolidateBPass === true;
-  // Candle1 Reference Check Rule: include PP MOM-A reclassified from PP VOL-A / PP VOL-C base.
+  const ppA = r.PD15MPPConsolidateAPass === true || r.PD15MPPVolCMomAPass === true;
+  const ppB = r.PD15MPPConsolidateBPass === true || r.PD15MPPVolCMomBPass === true;
+  const ppVolAFromR2 = r.PD15MPPVolAR2Pass === true && r.PD15MPPVolAPass === true;
   const ppMomA =
-    r.PD15MPPMomentumAPass === true ||
-    r.PD15MPPVolAMomAPass === true ||
-    r.PD15MPPVolCMomAPass === true;
-  // Candle1 Reference Check Rule: include PP MOM-B reclassified from PP VOL-B / PP VOL-C base.
+    !ppVolAFromR2 &&
+    (r.PD15MPPMomentumAPass === true || r.PD15MPPVolAMomAPass === true);
+  const ppVolBFromS2 = r.PD15MPPVolBS2Pass === true && r.PD15MPPVolBPass === true;
   const ppMomB =
-    r.PD15MPPMomentumBPass === true ||
-    r.PD15MPPVolBMomBPass === true ||
-    r.PD15MPPVolCMomBPass === true;
+    !ppVolBFromS2 &&
+    (r.PD15MPPMomentumBPass === true || r.PD15MPPVolBMomBPass === true);
   const ppInside = r.PD15MPPInsideR1S1Pass === true;
   const ppVolA = r.PD15MPPVolAPass === true;
   const ppVolB = r.PD15MPPVolBPass === true;
@@ -159,57 +157,93 @@ export function candleCheckToCategoryKey(code: string): string | undefined {
 
 /**
  * Derive the Create-View candleCheck string from a live/backtest row's
- * 15m flags — same exclusive P-bucket priority as matchesCandleCheck /
- * Screener, plus independent PP-CON / PP-MOM when those flags pass.
- * Used to preselect the PP / P dropdowns (like existingGapBadge for Gap).
+ * 15m flags — MUST match exclusivePDayBadge / exclusivePPDayBadge
+ * (candleExclusiveBadges.ts), including VOL-C Candle1 one-sided break
+ * → CON (not MOM). Used to preselect the PP / P dropdowns.
+ *
+ * Priority (same as classifyExclusiveCandleLabel):
+ *   CON-B → MOM-B → CON-A → MOM-A → VOL-C → VOL-A → VOL-B
  */
 export function candleCheckFromRow(r: CPRResult): string {
-  const conA = r.PD15MConsolidateAPass === true;
-  const conB = r.PD15MBelowTCPass === true;
-  // Candle1 Reference Check Rule: include MOM-A reclassified from VOL-A / VOL-C base.
-  const momA =
-    r.PD15MAboveBCPass === true ||
-    r.PD15MVolAMomAPass === true ||
-    r.PD15MVolCMomAPass === true;
-  // Candle1 Reference Check Rule: include MOM-B reclassified from VOL-B / VOL-C base.
-  const momB =
-    r.PD15MMomentumBPass === true ||
-    r.PD15MVolBMomBPass === true ||
-    r.PD15MVolCMomBPass === true;
-  const inside = r.PD15MInsideR1S1Pass === true;
-  // Both CON-A+CON-B → exclusive side from scan-time zone midpoint counts.
+  // ── P-day: mirror exclusivePDayBadge flag construction ──────────────
+  // VOL-C Candle1 one-sided break → CON (not MOM)
+  const pConA = r.PD15MConsolidateAPass === true || r.PD15MVolCMomAPass === true;
+  const pConB = r.PD15MBelowTCPass === true || r.PD15MVolCMomBPass === true;
+  const pVolAFromR2 = r.PD15MVolAR2Pass === true && r.PD15MVolAPass === true;
+  const pMomA =
+    !pVolAFromR2 &&
+    (r.PD15MAboveBCPass === true || r.PD15MVolAMomAPass === true);
+  const pVolBFromS2 = r.PD15MVolBS2Pass === true && r.PD15MVolBPass === true;
+  const pMomB =
+    !pVolBFromS2 &&
+    (r.PD15MMomentumBPass === true || r.PD15MVolBMomBPass === true);
+  const pInside = r.PD15MInsideR1S1Pass === true;
+  const pSide = r.PD15MConsolidateExclusive ?? null;
+
   let p = "";
-  if (conA && conB) {
-    p = r.PD15MConsolidateExclusive === "B" ? "CB" : "CA";
-  } else if (conB) p = "CB";
-  else if (momB) p = "MB";
-  else if (conA) p = "CA";
-  else if (momA) p = "MA";
-  else if (inside) p = "VR";
-  else if (r.PD15MVolAPass === true) p = "VA";
-  else if (r.PD15MVolBPass === true) p = "VB";
-  // Do NOT bind residual "P-VOLATILE ✗" as VR — that badge means
-  // no exclusive P-pass, so Create View must leave P as None or the
-  // new view will require INSIDE and never match this row.
-  const ppA = r.PD15MPPConsolidateAPass === true;
-  const ppB = r.PD15MPPConsolidateBPass === true;
+  const pExclusiveConB = pConB && (!pConA || pSide === "B");
+  const pExclusiveConA = pConA && (!pConB || pSide !== "B");
+  if (pExclusiveConB) p = "CB";
+  else if (pMomB && !pConA && !pConB) p = "MB";
+  else if (pExclusiveConA) p = "CA";
+  else if (pMomA && !pConA && !pConB) p = "MA";
+  else if (pInside && !pConA && !pConB) p = "VR";
+  else if (r.PD15MVolAPass === true && !pConA && !pConB && !pMomA && !pMomB && !pInside)
+    p = "VA";
+  else if (
+    r.PD15MVolBPass === true &&
+    !pConA &&
+    !pConB &&
+    !pMomA &&
+    !pMomB &&
+    !pInside &&
+    r.PD15MVolAPass !== true
+  )
+    p = "VB";
+
+  // ── PP-day: mirror exclusivePPDayBadge flag construction ────────────
+  const ppConA =
+    r.PD15MPPConsolidateAPass === true || r.PD15MPPVolCMomAPass === true;
+  const ppConB =
+    r.PD15MPPConsolidateBPass === true || r.PD15MPPVolCMomBPass === true;
+  const ppVolAFromR2 = r.PD15MPPVolAR2Pass === true && r.PD15MPPVolAPass === true;
+  const ppMomA =
+    !ppVolAFromR2 &&
+    (r.PD15MPPMomentumAPass === true || r.PD15MPPVolAMomAPass === true);
+  const ppVolBFromS2 = r.PD15MPPVolBS2Pass === true && r.PD15MPPVolBPass === true;
+  const ppMomB =
+    !ppVolBFromS2 &&
+    (r.PD15MPPMomentumBPass === true || r.PD15MPPVolBMomBPass === true);
+  const ppInside = r.PD15MPPInsideR1S1Pass === true;
+  const ppSide = r.PD15MPPConsolidateExclusive ?? null;
+
   let pp = "";
-  if (ppA && ppB) {
-    pp = r.PD15MPPConsolidateExclusive === "B" ? "PPCB" : "PPCA";
-  } else if (ppB) pp = "PPCB";
+  const ppExclusiveConB = ppConB && (!ppConA || ppSide === "B");
+  const ppExclusiveConA = ppConA && (!ppConB || ppSide !== "B");
+  if (ppExclusiveConB) pp = "PPCB";
+  else if (ppMomB && !ppConA && !ppConB) pp = "PPMB";
+  else if (ppExclusiveConA) pp = "PPCA";
+  else if (ppMomA && !ppConA && !ppConB) pp = "PPMA";
+  else if (ppInside && !ppConA && !ppConB) pp = "PPVR";
   else if (
-    r.PD15MPPMomentumBPass === true ||
-    r.PD15MPPVolBMomBPass === true ||
-    r.PD15MPPVolCMomBPass === true
-  ) pp = "PPMB";
-  else if (ppA) pp = "PPCA";
+    r.PD15MPPVolAPass === true &&
+    !ppConA &&
+    !ppConB &&
+    !ppMomA &&
+    !ppMomB &&
+    !ppInside
+  )
+    pp = "PPVA";
   else if (
-    r.PD15MPPMomentumAPass === true ||
-    r.PD15MPPVolAMomAPass === true ||
-    r.PD15MPPVolCMomAPass === true
-  ) pp = "PPMA";
-  else if (r.PD15MPPInsideR1S1Pass === true) pp = "PPVR";
-  else if (r.PD15MPPVolAPass === true) pp = "PPVA";
-  else if (r.PD15MPPVolBPass === true) pp = "PPVB";
+    r.PD15MPPVolBPass === true &&
+    !ppConA &&
+    !ppConB &&
+    !ppMomA &&
+    !ppMomB &&
+    !ppInside &&
+    r.PD15MPPVolAPass !== true
+  )
+    pp = "PPVB";
+
   return joinCandleCheck(pp, p);
 }
