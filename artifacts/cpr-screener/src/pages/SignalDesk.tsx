@@ -589,14 +589,6 @@ const SignalDeskCard = memo(
                 </span>
               </div>
               <div className="flex flex-col items-start gap-0.5 min-w-0">
-                {item.isSaved && item.isTriggered && item.triggeredAt && (
-                  <span
-                    className="text-[10px] font-mono text-slate-400 leading-none"
-                    title="Time entry was crossed"
-                  >
-                    @ {item.triggeredAt}
-                  </span>
-                )}
 {(() => {
                   // Prefer row assetClass (Screener COMMOD filter), then exchange map, then CRYPTO.
                   const tradfi = formatTradFiSubtitle(item.symbol);
