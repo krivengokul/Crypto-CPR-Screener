@@ -1538,8 +1538,32 @@ function ScreenerTableRow({
         <td className="w-24 px-1 py-3 text-center whitespace-nowrap align-middle">
           {(() => {
             const move = distanceFromCPR(r.currentPrice, r.todayCPR);
+            const pdh = pdhPdlStatus(r);
             const levelTag = move.sub; // e.g. >R2, <S1, >TC, <BC
             const inCpr = move.main === "IN-CPR";
+            // Same color as the OVERLAP word in the Symbol cell
+            const overlapColor = CATEGORY_TEXT_COLORS.touch ?? "text-lime-300";
+            const beyondPdh = pdh.sub === "> PDH";
+            // >PDH replaces only >TC in MOVE (green). Higher rungs (>R1…) stay as-is.
+            // >PDH is not shown in BREAKOUT.
+            const replaceTcWithPdh = beyondPdh && (!levelTag || levelTag === ">TC");
+            const showTag = inCpr
+              ? "IN-CPR"
+              : replaceTcWithPdh
+                ? ">PDH"
+                : levelTag || null;
+            const tagColor = replaceTcWithPdh
+              ? "text-green-400"
+              : inCpr || levelTag === ">TC" || levelTag === "<BC"
+                ? overlapColor
+                : move.color;
+            const tagTitle = replaceTcWithPdh
+              ? `Price above PDH: ${fmt(r.todayCPR.prevHigh)}`
+              : inCpr
+                ? "Price is inside today's CPR band (BC–TC)"
+                : levelTag
+                  ? `Price vs CPR levels: ${levelTag}`
+                  : undefined;
             return (
               <div className="inline-flex flex-col items-center leading-tight">
                 <span
@@ -1550,19 +1574,12 @@ function ScreenerTableRow({
                 >
                   {fmtPct(r.change24h)}
                 </span>
-                {inCpr ? (
+                {showTag ? (
                   <span
-                    className="mt-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide leading-none text-yellow-400"
-                    title="Price is inside today's CPR band (BC–TC)"
+                    className={`mt-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide leading-none ${tagColor}`}
+                    title={tagTitle}
                   >
-                    IN-CPR
-                  </span>
-                ) : levelTag ? (
-                  <span
-                    className={`mt-0.5 font-mono text-xs font-semibold leading-none ${move.color}`}
-                    title={`Price vs CPR levels: ${levelTag}`}
-                  >
-                    {levelTag}
+                    {showTag}
                   </span>
                 ) : null}
               </div>
@@ -1837,15 +1854,16 @@ function ScreenerTableRow({
               )}
             </div>
           );
-          // Beyond PDH: only PDH % (no >TC). Beyond PDL: only PDL % (no <BC).
+          // >PDH is shown in MOVE (green), not in BREAKOUT. Keep BRK only.
           if (beyondPdh && showPdhRow) {
             return (
-              <td className={`pl-3 pr-2 py-3 whitespace-nowrap text-xs font-medium ${pdh.color}`}>
-                {firstRow(pdhText, pdhTitle)}
+              <td className="pl-3 pr-2 py-3 whitespace-nowrap text-xs font-medium text-muted-foreground">
+                {firstRow(null)}
                 {brkBadge}
               </td>
             );
           }
+          // <PDL still allowed in BREAKOUT (user only removed >PDH).
           if (beyondPdl && showPdhRow) {
             return (
               <td className={`pl-3 pr-2 py-3 whitespace-nowrap text-xs font-medium ${pdh.color}`}>
@@ -1856,15 +1874,13 @@ function ScreenerTableRow({
           }
           // Price above TC but still IN-PDHL (hasn't cleared PDH): IN-PDHL + >TC.
           if (move.sub === ">TC" && showPdhRow) {
-            // Only show PDH side when beyond PDH (not IN-PDHL).
-            const beyondOnly = pdh.sub === "> PDH" || pdh.sub === "< PDL";
+            // >PDH already in MOVE; BREAKOUT only shows <PDL if applicable + BRK.
             return (
               <td className={`pl-3 pr-2 py-3 whitespace-nowrap text-xs font-medium ${move.color}`}>
                 {firstRow(moveLine)}
-                {beyondOnly ? (
+                {pdh.sub === "< PDL" ? (
                   <div className={`mt-0.5 ${pdh.color}`} title={pdhTitle}>
-                    {pdh.sub && <span className="text-[11px]">{pdh.sub}</span>}
-                    {!pdh.sub && <span className="text-[11px]">{pdh.main}</span>}
+                    <span className="text-[11px]">{pdh.sub}</span>
                   </div>
                 ) : null}
                 {brkBadge}
@@ -1874,13 +1890,9 @@ function ScreenerTableRow({
           return (
             <td className={`pl-3 pr-2 py-3 whitespace-nowrap text-xs font-medium ${move.color}`}>
               {firstRow(moveLine)}
-              {showPdhRow && (pdh.sub === "> PDH" || pdh.sub === "< PDL") && (
+              {showPdhRow && pdh.sub === "< PDL" && (
                 <div className={`mt-0.5 ${pdh.color}`} title={pdhTitle}>
-                  {pdh.sub ? (
-                    <span className="text-[11px]">{pdh.sub}</span>
-                  ) : (
-                    <span className="text-[11px]">{pdh.main}</span>
-                  )}
+                  <span className="text-[11px]">{pdh.sub}</span>
                 </div>
               )}
               {brkBadge}
