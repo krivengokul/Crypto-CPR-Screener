@@ -98,6 +98,8 @@ import { useCPRBOFilter } from "@/hooks/useCPRBOFilter";
 import { ScreenerResultsTable } from "@/components/ScreenerResultsTable";
 import { ScreenerToolbar } from "@/components/ScreenerToolbar";
 import { CPR_LIVE_PRICE_REFRESH_EVENT } from "@/hooks/useLivePriceRefresh";
+import type { LoggedSignal } from "@/lib/signalTracker";
+import { getTPlusOneSignals } from "@/lib/signalCarryForward";
 
 /**
  * ViewCount — "(n)" badge shown at the end of every Views filter button,
@@ -400,6 +402,7 @@ export default function Screener({
   focusSymbol,
   onFocusSymbolConsumed,
   onScanStatus,
+  journalSignals = [],
 }: {
   activeSignal?: string;
   scanKey?: number;
@@ -449,6 +452,8 @@ export default function Screener({
   onFocusSymbolConsumed?: () => void;
   /** Text for the app's top status strip ("Scanned Binance @ …"), or null when none. */
   onScanStatus?: (label: string | null) => void;
+  /** Persisted signals used to show open T+1 trades with their original levels. */
+  journalSignals?: LoggedSignal[];
 }) {
   // ── UI / filter state (stays in Screener) ─────────────────────────────
   const [sortKey, setSortKey] = useState<SortKey>("compressionRatio");
@@ -2100,6 +2105,18 @@ export default function Screener({
   const anySubFilter =
     !!activeGenericSignal ||
     !!PatternFilter || !!touchFilter || gapFilters.size > 0 || !!classFilter || !!prevWidthFilter || !!todayWidthFilter || priceFilters.size > 0 || previousCandleFilter !== "all" || reclaimSFilter || reclaimRFilter || pdhboFilter || pdlboFilter || strongBarFilter !== "off" || statusFilter !== "all" || hidePass || !!entryLevelFilter;
+
+  const tPlusOneRows =
+    activeTab === "binance" || activeTab === "combined"
+      ? getTPlusOneSignals(journalSignals).map((signal) => ({
+          signal,
+          row: combinedAllResults.find(
+            (candidate) =>
+              candidate.source === signal.source &&
+              candidate.symbol.toUpperCase() === signal.symbol.toUpperCase(),
+          ),
+        }))
+      : [];
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -3856,6 +3873,75 @@ export default function Screener({
 
         {/* NIFTY mode — chain workspace (Underlying → Expiry → ATM± → CE/PE) */}
         {activeTab === "nifty" && <NiftyWorkspace />}
+
+        {tPlusOneRows.length > 0 && (
+          <section className="mb-4 overflow-hidden rounded-xl border border-cyan-500/30 bg-cyan-950/15">
+            <div className="flex items-center justify-between border-b border-cyan-500/20 px-4 py-2">
+              <div className="flex items-center gap-2">
+                <span className="rounded border border-cyan-400/40 bg-cyan-400/10 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-300">
+                  T+1
+                </span>
+                <h2 className="text-xs font-semibold uppercase tracking-wide text-cyan-200">
+                  Carried Active Trades
+                </h2>
+              </div>
+              <span className="font-mono text-[10px] text-slate-400">
+                Original entry, target and stop · expires at 05:30 IST
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[700px] text-left text-xs">
+                <thead className="text-[10px] uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-2">Symbol</th>
+                    <th className="px-4 py-2">View</th>
+                    <th className="px-4 py-2">Entry</th>
+                    <th className="px-4 py-2">Live price</th>
+                    <th className="px-4 py-2">Target</th>
+                    <th className="px-4 py-2">Stop</th>
+                    <th className="px-4 py-2">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tPlusOneRows.map(({ signal, row }) => {
+                    const statusClass =
+                      signal.status === "PASS"
+                        ? "text-emerald-400"
+                        : signal.status === "FAIL"
+                          ? "text-rose-400"
+                          : "text-cyan-300";
+                    return (
+                      <tr
+                        key={signal.id}
+                        className="border-t border-cyan-500/10 font-mono text-slate-200"
+                      >
+                        <td className="px-4 py-2 font-semibold">{signal.symbol}</td>
+                        <td className="px-4 py-2">
+                          {getView(signal.patternId || "")?.label || signal.patternName}
+                        </td>
+                        <td className="px-4 py-2">{fmt(signal.entry)}</td>
+                        <td className="px-4 py-2">{fmt(row?.currentPrice ?? signal.currentPrice)}</td>
+                        <td className="px-4 py-2">
+                          {signal.targetLevel || "TP"} · {fmt(signal.target)}
+                        </td>
+                        <td className="px-4 py-2">
+                          {signal.stopLevel || "SL"} · {fmt(signal.sl)}
+                        </td>
+                        <td className={`px-4 py-2 font-semibold ${statusClass}`}>
+                          {signal.status === "PASS"
+                            ? "TP HIT"
+                            : signal.status === "FAIL"
+                              ? "SL HIT"
+                              : "ACTIVE"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         {/* Table */}
         {currentStatus !== "idle" && displayed.length > 0 && (

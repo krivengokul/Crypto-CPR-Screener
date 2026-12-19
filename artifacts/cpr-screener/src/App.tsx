@@ -18,6 +18,8 @@ import {
   fetchSavedSignalsFromCloud,
   isSignalCompletedToday,
   SIGNALS_JOURNAL_UPDATED_EVENT,
+  updateSignalOutcomeInCloud,
+  type LoggedSignal,
 } from "@/lib/signalTracker";
 import { LiveEntryCrossMonitor, type EntryCrossCandidate } from "@/lib/liveEntryCrossMonitor";
 import {
@@ -30,6 +32,12 @@ import {
   getLastAlertWebhookError,
 } from "@/lib/alertWebhook";
 import { sessionReachedTarget } from "@/lib/signalOutcome";
+import { resolveSignalStatus } from "@/lib/signalStatus";
+import {
+  cprSessionDayKey,
+  getTPlusOneSignals,
+  isPastTPlusOneWindow,
+} from "@/lib/signalCarryForward";
 import { toast } from "@/hooks/use-toast";
 import { BuildFooter } from "@/components/BuildFooter";
 import { CurrentTimeStamp } from "@/components/CurrentTimeStamp";
@@ -126,6 +134,8 @@ function App() {
   // fires even though the cards still render fine via the symbols-only
   // fallback path.
   const [signalResults, setSignalResults] = useState<CPRResultWithSource[]>([]);
+  const [journalSignals, setJournalSignals] = useState<LoggedSignal[]>([]);
+  const resolvingCarrySignalsRef = useRef<Set<string>>(new Set());
   // NEW: single shared Binance/Delta/Combined source, now driving BOTH the
   // Live Screener's own tab AND Signal Desk's Binance/Delta/All toggle —
   // they used to be two independent pieces of state, which is why
@@ -200,26 +210,109 @@ function App() {
   useEffect(() => {
     let cancelled = false;
     const bump = () => setJournalRevision((n) => n + 1);
+    const mergeJournalSignals = (incoming: LoggedSignal[]) => {
+      setJournalSignals((previous) => {
+        const byId = new Map(previous.map((signal) => [signal.id, signal]));
+        incoming.forEach((signal) =>
+          byId.set(signal.id, { ...byId.get(signal.id), ...signal }),
+        );
+        return Array.from(byId.values());
+      });
+    };
     const syncCloud = () => {
-      void fetchSavedSignalsFromCloud().then(() => {
-        if (!cancelled) bump();
+      void fetchSavedSignalsFromCloud().then((signals) => {
+        if (!cancelled) {
+          mergeJournalSignals(signals);
+          bump();
+        }
       });
     };
     syncCloud();
     const timer = window.setInterval(syncCloud, 60_000);
-    window.addEventListener(SIGNALS_JOURNAL_UPDATED_EVENT, bump);
+    const updateJournalSignals = (event: Event) => {
+      const rows = (event as CustomEvent<{ signals?: LoggedSignal[] }>).detail?.signals;
+      if (rows?.length) mergeJournalSignals(rows);
+      bump();
+    };
+    window.addEventListener(SIGNALS_JOURNAL_UPDATED_EVENT, updateJournalSignals);
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      window.removeEventListener(SIGNALS_JOURNAL_UPDATED_EVENT, bump);
+      window.removeEventListener(SIGNALS_JOURNAL_UPDATED_EVENT, updateJournalSignals);
     };
   }, []);
+
+  useEffect(() => {
+    const now = Date.now();
+    const dayKey = cprSessionDayKey(now);
+    if (!dayKey) return;
+    const liveRows = new Map(
+      signalResults.map((row) => [`${row.source}:${row.symbol.toUpperCase()}`, row]),
+    );
+    const carries = getTPlusOneSignals(journalSignals, now);
+    const carriedIds = new Set(carries.map((signal) => signal.id));
+    for (const signal of journalSignals) {
+      if (
+        signal.status !== "ACTIVE" ||
+        resolvingCarrySignalsRef.current.has(signal.id)
+      ) {
+        continue;
+      }
+
+      if (isPastTPlusOneWindow(signal, now)) {
+        resolvingCarrySignalsRef.current.add(signal.id);
+        void updateSignalOutcomeInCloud(signal.id, {
+          status: "EXPIRED",
+          evaluatedAt: now,
+          outcomeNotes: "T+1 window ended at the 05:30 IST CPR session rollover without TP or SL.",
+        });
+        continue;
+      }
+
+      if (!carriedIds.has(signal.id)) continue;
+      const row = liveRows.get(`${signal.source}:${signal.symbol.toUpperCase()}`);
+      if (!row) continue;
+
+      const extremesAreCurrent = row.todayExtremesDay === dayKey;
+      const status = resolveSignalStatus({
+        direction: signal.direction,
+        entry: signal.entry,
+        target: signal.target,
+        stop: signal.sl,
+        livePrice: row.currentPrice,
+        sessionHigh: extremesAreCurrent ? row.todayHigh : undefined,
+        sessionLow: extremesAreCurrent ? row.todayLow : undefined,
+        journalStatus: "ACTIVE",
+      });
+      if (status !== "pass" && status !== "fail") continue;
+
+      resolvingCarrySignalsRef.current.add(signal.id);
+      const outcome = status === "pass" ? "PASS" : "FAIL";
+      void updateSignalOutcomeInCloud(signal.id, {
+        status: outcome,
+        exitPrice: outcome === "PASS" ? signal.target : signal.sl,
+        evaluatedAt: now,
+        outcomeNotes:
+          outcome === "PASS"
+            ? `T+1 target achieved at $${signal.target.toFixed(4)}.`
+            : `T+1 stop hit at $${signal.sl.toFixed(4)}.`,
+      });
+    }
+  }, [journalSignals, signalResults]);
 
   // Derive eligible setups from the scan, then use exchange trade streams to
   // catch their entry crossing. This prevents the next 15-second REST refresh
   // from being mislabeled as the time of entry.
   const entryCrossCandidates = useMemo(() => {
     if (signalResults.length === 0) return [] as EntryCrossCandidate[];
+    const carryKeys = new Set(
+      getTPlusOneSignals(journalSignals)
+        .filter((signal) => signal.status === "ACTIVE")
+        .map(
+          (signal) =>
+            `${signal.source}:${signal.symbol.toUpperCase()}:${signal.patternId || signal.patternName}`,
+        ),
+    );
     const hideTradfiWeekend = readHideTradfiWeekend();
     const livePool = signalResults.filter(
       (r) => !shouldHideTradfiCommodRow(r.assetClass, hideTradfiWeekend),
@@ -272,6 +365,13 @@ function App() {
     // Drop setups already PASS/FAIL/EXPIRED today, or whose target was
     // already hit this session — no more alerts or Journal writes for them.
     return candidates.filter((c) => {
+      if (
+        carryKeys.has(
+          `${c.source}:${c.symbol.toUpperCase()}:${c.payload.patternId || c.payload.patternName}`,
+        )
+      ) {
+        return false;
+      }
       if (isSignalCompletedToday(
           c.symbol,
           c.direction,
@@ -298,11 +398,29 @@ function App() {
       }
       return true;
     });
-  }, [signalResults, journalRevision]);
+  }, [signalResults, journalRevision, journalSignals]);
 
   const entryMonitorRef = useRef<LiveEntryCrossMonitor | null>(null);
+  const activeCarryKeysRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    activeCarryKeysRef.current = new Set(
+      getTPlusOneSignals(journalSignals)
+        .filter((signal) => signal.status === "ACTIVE")
+        .map(
+          (signal) =>
+            `${signal.source}:${signal.symbol.toUpperCase()}:${signal.patternId || signal.patternName}`,
+        ),
+    );
+  }, [journalSignals]);
   useEffect(() => {
     const monitor = new LiveEntryCrossMonitor((candidate, price, timestamp) => {
+      if (
+        activeCarryKeysRef.current.has(
+          `${candidate.source}:${candidate.symbol.toUpperCase()}:${candidate.payload.patternId || candidate.payload.patternName}`,
+        )
+      ) {
+        return;
+      }
       // Re-check at fire time: Journal may have marked PASS/FAIL since the
       // candidate list was last built, or price may already have hit target.
       if (isSignalCompletedToday(
@@ -562,6 +680,7 @@ function App() {
                     focusSymbol={mode === "scanner" ? focusSymbol : null}
                     onFocusSymbolConsumed={() => setFocusSymbol(null)}
                     onScanStatus={setScanStatus}
+                    journalSignals={journalSignals}
                   />
                 ) : (
                   <ComingSoon label={activeSignalLabel} />

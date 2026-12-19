@@ -27,9 +27,12 @@ export interface LoggedSignal {
   patternName: string;
   patternId?: string;
   entry: number;
+  entryLevel?: string;
   currentPrice: number;
   target: number;
+  targetLevel?: string;
   sl: number;
+  stopLevel?: string;
   rr: string;
   cprStatus: string;
   timestamp: number;
@@ -551,17 +554,26 @@ export async function persistLiveJournalOutcome(args: {
   direction: string;
   patternName: string;
   source?: string;
+  signalId?: string;
   status: "PASS" | "FAIL";
   exitPrice?: number;
   notes?: string;
 }): Promise<boolean> {
-  const existing = getTodayLoggedSignal(
-    args.symbol,
-    args.direction,
-    args.patternName,
-    args.source,
-  );
+  const existing = args.signalId
+    ? getLocalSignalsCache().find((signal) => signal.id === args.signalId)
+    : getTodayLoggedSignal(
+        args.symbol,
+        args.direction,
+        args.patternName,
+        args.source,
+      );
   if (!existing) return false;
+  if (
+    existing.symbol.toUpperCase() !== args.symbol.toUpperCase() ||
+    (args.source && existing.source !== args.source)
+  ) {
+    return false;
+  }
   if (
     existing.status === "PASS" ||
     existing.status === "FAIL" ||
