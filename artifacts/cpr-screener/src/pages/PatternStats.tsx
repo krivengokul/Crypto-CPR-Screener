@@ -73,9 +73,23 @@ import {
   getSessionViewsVersion,
   subscribeSessionViews,
   sortViewsByCreatedAt,
+  ALL_GAP_BADGES,
+  CANDLE_CHECK_OPTIONS,
+  PP_CANDLE_CHECK_OPTIONS,
+  splitCandleCheck,
+  joinCandleCheck,
+  PREV_CPR_SIZE_OPTIONS,
+  TODAY_CPR_SIZE_OPTIONS,
+  joinCPRSize,
+  normalizeCPRSizeKey,
+  patternSegmentForViewCode,
+  parseComposedViewKey,
+  ENTRY_OPTIONS,
+  STOPLOSS_OPTIONS,
   type ViewTreeNode,
   type ViewDef,
 } from "@/lib/views";
+import { setPendingWorkflowCommand } from "@/lib/pendingWorkflowCommand";
 import { isMicroTinyOrMiniCPRSize } from "@/lib/views/cprSizes";
 import { chartRecordMatchesView, getUnassignedChartLinks } from "@/lib/chartLinkView";
 import {
@@ -100,6 +114,8 @@ import {
   CategoryMatchRow,
   UnclassifiedPatternMatch,
   reconstructCPRForDate,
+  editBacktestView,
+  resolveGradingPatternKey,
 } from "@/lib/backtest";
 import { analyzeCPR, type CPRLevels, type OHLC } from "@/lib/cpr";
 import { getSymbolCategoryCaption } from "@/lib/rowCategory";
@@ -680,6 +696,312 @@ function suggestedKeyFor(patternKey: string, u: UnclassifiedPatternMatch): strin
   return `${u.combo ?? patternKey}-${u.flag}`;
 }
 
+
+const UP_TARGETS = ["PH", "R1", "R2", "R3", "R4", "PR4"];
+const DOWN_TARGETS = ["PL", "S1", "S2", "S3", "S4", "PS4"];
+
+function statsTargetFromLabel(label: string | undefined, direction: "Up" | "Down" | undefined): string {
+  const pr = label?.trim().match(/^(PR4|PS4)\b/)?.[1];
+  if (pr) return pr;
+  const pv = label?.trim().match(/^(PH|PL)\b/)?.[1];
+  if (pv) return pv;
+  const m = label?.match(/[RLS]\d/)?.[0];
+  if (m) return m.startsWith("L") ? m.replace("L", "S") : m;
+  return direction === "Down" ? "S4" : "R4";
+}
+
+function encodeBase64Json(value: unknown): string {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  let binary = "";
+  bytes.forEach((b) => (binary += String.fromCharCode(b)));
+  return btoa(binary);
+}
+
+/** Right-hand editor: Statistics → VIEWS row click. */
+function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: () => void }) {
+  const activeTarget = getView(viewKey) ?? VIEWS.find((v) => v.key === viewKey);
+  const gradingKey = useMemo(
+    () => (activeTarget ? resolveGradingPatternKey(activeTarget, activeTarget.key) : ""),
+    [activeTarget],
+  );
+
+  const [direction, setDirection] = useState<"Up" | "Down">(activeTarget?.direction ?? "Up");
+  const [entry, setEntry] = useState(() => {
+    const raw = activeTarget?.entryLabel?.split(" ")[0];
+    return ENTRY_OPTIONS.includes(raw ?? "") ? raw! : activeTarget?.direction === "Down" ? "BC" : "TC";
+  });
+  const [target, setTarget] = useState(() =>
+    statsTargetFromLabel(activeTarget?.targetLabel, activeTarget?.direction),
+  );
+  const [stoploss, setStoploss] = useState(() => {
+    const raw = activeTarget?.stoplossLabel?.split(" ")[0];
+    return (STOPLOSS_OPTIONS as readonly string[]).includes(raw ?? "")
+      ? raw!
+      : activeTarget?.direction === "Up"
+        ? "S1"
+        : "R1";
+  });
+  const [label, setLabel] = useState(activeTarget?.label ?? "");
+  const [candleCheck, setCandleCheck] = useState(() => {
+    if (!activeTarget) return "";
+    const pk = parseComposedViewKey(activeTarget.key);
+    return activeTarget.candleCheck ?? pk.candleCheck ?? "";
+  });
+  const [prevCPRSize, setPrevCPRSize] = useState(() => {
+    if (!activeTarget) return "";
+    const pk = parseComposedViewKey(activeTarget.key);
+    return normalizeCPRSizeKey(activeTarget.prevCPRSize ?? pk.prevCPRSize) ?? "";
+  });
+  const [todayCPRSize, setTodayCPRSize] = useState(() => {
+    if (!activeTarget) return "";
+    const pk = parseComposedViewKey(activeTarget.key);
+    return normalizeCPRSizeKey(activeTarget.todayCPRSize ?? pk.todayCPRSize) ?? "";
+  });
+  const [gapBadge, setGapBadge] = useState(() => {
+    if (!activeTarget) return "";
+    return parseComposedViewKey(activeTarget.key).gapBadge ?? "";
+  });
+  const [requireFullMatch, setRequireFullMatch] = useState(() => activeTarget?.requireFullMatch === true);
+  const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(
+    () => activeTarget?.requirePrevFullMatch === true,
+  );
+  const [error, setError] = useState("");
+  const [command, setCommand] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!activeTarget) return;
+    setDirection(activeTarget.direction ?? "Up");
+    const rawE = activeTarget.entryLabel?.split(" ")[0];
+    setEntry(ENTRY_OPTIONS.includes(rawE ?? "") ? rawE! : activeTarget.direction === "Down" ? "BC" : "TC");
+    setTarget(statsTargetFromLabel(activeTarget.targetLabel, activeTarget.direction));
+    const rawS = activeTarget.stoplossLabel?.split(" ")[0];
+    setStoploss(
+      (STOPLOSS_OPTIONS as readonly string[]).includes(rawS ?? "")
+        ? rawS!
+        : activeTarget.direction === "Up"
+          ? "S1"
+          : "R1",
+    );
+    setLabel(activeTarget.label);
+    const pk = parseComposedViewKey(activeTarget.key);
+    setCandleCheck(activeTarget.candleCheck ?? pk.candleCheck ?? "");
+    setPrevCPRSize(normalizeCPRSizeKey(activeTarget.prevCPRSize ?? pk.prevCPRSize) ?? "");
+    setTodayCPRSize(normalizeCPRSizeKey(activeTarget.todayCPRSize ?? pk.todayCPRSize) ?? "");
+    setGapBadge(pk.gapBadge ?? "");
+    setRequireFullMatch(activeTarget.requireFullMatch === true);
+    setRequirePrevFullMatch(activeTarget.requirePrevFullMatch === true);
+    setError("");
+    setCommand(null);
+  }, [viewKey, activeTarget]);
+
+  const composedKey = useMemo(() => {
+    const trimmedGapBadge = gapBadge.trim();
+    const trimmedCandleCheck = candleCheck.trim();
+    const joinedSize = joinCPRSize(prevCPRSize, todayCPRSize);
+    return [
+      entry,
+      trimmedCandleCheck || undefined,
+      joinedSize || undefined,
+      patternSegmentForViewCode(gradingKey) || undefined,
+      trimmedGapBadge || undefined,
+      target,
+    ]
+      .filter(Boolean)
+      .join("-");
+  }, [entry, candleCheck, prevCPRSize, todayCPRSize, gradingKey, gapBadge, target]);
+
+  if (!activeTarget || activeTarget.kind !== "view") {
+    return (
+      <div className="w-full max-w-md shrink-0 rounded-xl border border-dashed border-[#2a3a4f] bg-[#0c131f] p-4 text-sm text-slate-400">
+        Select a named View from the list to edit it here.
+      </div>
+    );
+  }
+
+  function handleSave() {
+    const trimmedLabel = label.trim();
+    if (!trimmedLabel) {
+      setError("View label cannot be empty.");
+      return;
+    }
+    const trimmedCandleCheck = candleCheck.trim();
+    const trimmedPrevSize = prevCPRSize.trim();
+    const trimmedTodaySize = todayCPRSize.trim();
+    const derived = activeTarget.levelCheckDefs;
+    const prevDerived = requirePrevFullMatch ? activeTarget.prevLevelCheckDefs : undefined;
+
+    const res = editBacktestView(
+      activeTarget.key,
+      composedKey,
+      trimmedLabel,
+      direction,
+      target,
+      entry,
+      gradingKey,
+      gapBadge,
+      derived,
+      trimmedCandleCheck,
+      stoploss,
+      requireFullMatch,
+      trimmedPrevSize || undefined,
+      trimmedTodaySize || undefined,
+      prevDerived,
+      requirePrevFullMatch,
+    );
+    if (!res.ok) {
+      setError(
+        res.reason === "duplicate-key"
+          ? `A View with key "${composedKey}" already exists.`
+          : res.reason === "invalid-target"
+            ? `"${target}" isn't a valid target for ${direction === "Up" ? "an Up" : "a Down"} View.`
+            : res.reason === "invalid-gap-badge"
+              ? `"${gapBadge}" isn't a known Gap Badge.`
+              : res.reason === "invalid-candle-check"
+                ? `"${trimmedCandleCheck}" isn't a known Candle Check.`
+                : res.reason === "invalid-entry"
+                  ? `"${entry}" isn't a valid Entry.`
+                  : "Couldn't update this View — it may have been renamed or removed.",
+      );
+      return;
+    }
+    const b64 = derived ? encodeBase64Json(derived) : "";
+    const prevB64 = prevDerived ? encodeBase64Json(prevDerived) : "";
+    const q = (s: string) => `"${s.replace(/"/g, "")}"`;
+    const finalKey = res.updated?.key ?? composedKey;
+    const createdAt = res.updated?.createdAt ?? getViewCreatedAt(activeTarget) ?? new Date().toISOString();
+    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(gradingKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"}${b64 ? ` -f levelCheckDefs=${b64}` : ""} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    setCommand(cmd);
+    setPendingWorkflowCommand({ title: "View update is ready to save", command: cmd }, () => onClose());
+  }
+
+  const selectCls =
+    "flex-1 min-w-0 bg-[#0c131f] border border-cyan-500/40 rounded-md px-2 py-1.5 text-[11px] text-foreground focus:outline-none focus:ring-1 focus:ring-cyan-500 disabled:opacity-50";
+
+  return (
+    <div className="w-full max-w-md shrink-0 sticky top-2 flex flex-col gap-2 rounded-xl border border-cyan-500/40 bg-[#0f1724] p-3 shadow-lg">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-[10px] font-semibold uppercase tracking-wider text-cyan-400">Edit View</p>
+          <p className="truncate text-sm font-bold text-white" title={activeTarget.label}>
+            {activeTarget.label}
+          </p>
+          <p className="truncate font-mono text-[10px] text-slate-500" title={activeTarget.key}>
+            {activeTarget.key}
+          </p>
+        </div>
+        <button type="button" onClick={onClose} className="rounded-md p-1 text-slate-400 hover:bg-[#151e2c] hover:text-white" title="Close">
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+      <p className="text-[10px] text-slate-500">Pattern {gradingKey || "—"} · 13/13 defs kept as stored (no symbol row).</p>
+      <input
+        value={label}
+        onChange={(e) => setLabel(e.target.value)}
+        disabled={!!command}
+        placeholder="View name"
+        className="w-full rounded-md border border-cyan-500/40 bg-[#0c131f] px-2 py-1.5 text-[12px] text-white focus:outline-none focus:ring-1 focus:ring-cyan-500 disabled:opacity-50"
+      />
+      <div className="flex gap-1.5">
+        <select
+          value={direction}
+          onChange={(e) => {
+            const next = e.target.value as "Up" | "Down";
+            setDirection(next);
+            setEntry(next === "Up" ? "R1" : "S1");
+            setStoploss(next === "Up" ? "S1" : "R1");
+            setTarget(next === "Up" ? "R4" : "S4");
+          }}
+          disabled={!!command}
+          className={selectCls}
+        >
+          <option value="Up">Up</option>
+          <option value="Down">Down</option>
+        </select>
+        <select value={entry} onChange={(e) => setEntry(e.target.value)} disabled={!!command} className={selectCls}>
+          {ENTRY_OPTIONS.map((opt) => (
+            <option key={opt} value={opt}>Entry {opt}</option>
+          ))}
+        </select>
+        <select value={target} onChange={(e) => setTarget(e.target.value)} disabled={!!command} className={selectCls}>
+          {(direction === "Up" ? UP_TARGETS : DOWN_TARGETS).map((t) => (
+            <option key={t} value={t}>Target {t}</option>
+          ))}
+        </select>
+      </div>
+      <div className="flex gap-1.5">
+        <select
+          value={splitCandleCheck(candleCheck).pp}
+          onChange={(e) => setCandleCheck(joinCandleCheck(e.target.value, splitCandleCheck(candleCheck).p))}
+          disabled={!!command}
+          className={selectCls}
+        >
+          {PP_CANDLE_CHECK_OPTIONS.map((opt) => (
+            <option key={opt.value || "none"} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+        <select
+          value={splitCandleCheck(candleCheck).p}
+          onChange={(e) => setCandleCheck(joinCandleCheck(splitCandleCheck(candleCheck).pp, e.target.value))}
+          disabled={!!command}
+          className={selectCls}
+        >
+          {CANDLE_CHECK_OPTIONS.map((opt) => (
+            <option key={opt.value || "none"} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+      </div>
+      <div className="flex gap-1.5">
+        <select value={stoploss} onChange={(e) => setStoploss(e.target.value)} disabled={!!command} className={selectCls}>
+          {STOPLOSS_OPTIONS.map((opt) => (
+            <option key={opt} value={opt}>SL {opt}</option>
+          ))}
+        </select>
+        <select value={gapBadge} onChange={(e) => setGapBadge(e.target.value)} disabled={!!command} className={selectCls}>
+          <option value="">Any Gap</option>
+          {ALL_GAP_BADGES.map((badge) => (
+            <option key={badge} value={badge}>{badge}</option>
+          ))}
+        </select>
+      </div>
+      <div className="flex gap-1.5">
+        <select value={prevCPRSize} onChange={(e) => setPrevCPRSize(e.target.value)} disabled={!!command} className={selectCls}>
+          {PREV_CPR_SIZE_OPTIONS.map((opt) => (
+            <option key={opt.value || "none"} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+        <select value={todayCPRSize} onChange={(e) => setTodayCPRSize(e.target.value)} disabled={!!command} className={selectCls}>
+          {TODAY_CPR_SIZE_OPTIONS.map((opt) => (
+            <option key={opt.value || "none"} value={opt.value}>{opt.label}</option>
+          ))}
+        </select>
+      </div>
+      <p className="truncate font-mono text-[10px] text-slate-500" title={composedKey}>Key → {composedKey}</p>
+      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+        <label className="inline-flex cursor-pointer items-center gap-1.5">
+          <input type="checkbox" checked={requireFullMatch} onChange={(e) => setRequireFullMatch(e.target.checked)} disabled={!!command} className="rounded border-slate-600" />
+          13/13 MATCH
+        </label>
+        <label className="inline-flex cursor-pointer items-center gap-1.5">
+          <input type="checkbox" checked={requirePrevFullMatch} onChange={(e) => setRequirePrevFullMatch(e.target.checked)} disabled={!!command} className="rounded border-slate-600" />
+          P-13/13 MATCH
+        </label>
+      </div>
+      {error && <p className="text-[11px] text-rose-400">{error}</p>}
+      {command && <p className="text-[11px] text-emerald-400">Workflow command queued — run it from the prompt to persist.</p>}
+      <div className="flex justify-end gap-2 pt-1">
+        <button type="button" onClick={onClose} className="rounded-md px-2.5 py-1.5 text-[11px] text-slate-400 hover:bg-[#151e2c] hover:text-white">
+          Cancel
+        </button>
+        {!command && (
+          <button type="button" onClick={handleSave} className="rounded-md bg-cyan-500/20 px-2.5 py-1.5 text-[11px] font-medium text-cyan-300 hover:bg-cyan-500/30">
+            Save View
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function CategoryBox({
   group,
   unclassified,
@@ -688,6 +1010,7 @@ function CategoryBox({
   unclassified: Record<string, UnclassifiedPatternMatch[]> | null;
 }) {
   const [expandedMissingKey, setExpandedMissingKey] = useState<string | null>(null);
+  const [selectedViewKey, setSelectedViewKey] = useState<string | null>(null);
   // "Empty" means the category itself matched nothing. It used to key off
   // `group.total` (the sum of nested pattern counts), so a category like
   // BELOW LEVEL4 — which does have matching symbols, but none that land in
@@ -707,7 +1030,7 @@ function CategoryBox({
     <article
       className={[
         "relative flex flex-col overflow-hidden rounded-xl border bg-[#0f1724] p-4 shadow-lg transition-all hover:-translate-y-0.5",
-        isFlat ? "md:col-span-2 xl:col-span-3" : "",
+        isFlat || isViewsList ? "md:col-span-2 xl:col-span-3" : "",
         isEmpty
           ? "border-dashed border-[#2a3a4f] hover:border-slate-500"
           : "border-emerald-500/40 hover:border-emerald-400/70 hover:shadow-emerald-950/40",
@@ -805,7 +1128,19 @@ function CategoryBox({
           ))}
         </div>
       ) : group.patterns.length > 0 ? (
-        <div className="max-h-[30rem] space-y-px overflow-y-auto border-t border-[#1e2d3d] pt-2 [scrollbar-color:#2a3a4f_transparent] [scrollbar-width:thin]">
+        <div
+          className={
+            isViewsList
+              ? "flex flex-col gap-3 border-t border-[#1e2d3d] pt-2 lg:flex-row lg:items-start"
+              : undefined
+          }
+        >
+        <div
+          className={[
+            "max-h-[30rem] space-y-px overflow-y-auto [scrollbar-color:#2a3a4f_transparent] [scrollbar-width:thin]",
+            isViewsList ? "min-w-0 flex-1 lg:max-h-[36rem]" : "border-t border-[#1e2d3d] pt-2",
+          ].join(" ")}
+        >
           {group.patterns.map((p, i) => {
             const pct = maxCount > 0 ? Math.max(p.count > 0 ? 4 : 0, Math.round((p.count / maxCount) * 100)) : 0;
             const isTop = p.depth === 1;
@@ -841,9 +1176,34 @@ function CategoryBox({
             return (
               <div key={`${i}-${p.patternKey}`}>
                 <div
-                  className="group/row relative flex items-center justify-between gap-3 rounded-md py-1 pr-1.5 hover:bg-[#151e2c]"
+                  role={isViewsList && p.kind === "view" ? "button" : undefined}
+                  tabIndex={isViewsList && p.kind === "view" ? 0 : undefined}
+                  onClick={
+                    isViewsList && p.kind === "view"
+                      ? () => setSelectedViewKey((k) => (k === p.patternKey ? null : p.patternKey))
+                      : undefined
+                  }
+                  onKeyDown={
+                    isViewsList && p.kind === "view"
+                      ? (e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedViewKey((k) => (k === p.patternKey ? null : p.patternKey));
+                          }
+                        }
+                      : undefined
+                  }
+                  className={[
+                    "group/row relative flex items-center justify-between gap-3 rounded-md py-1 pr-1.5 hover:bg-[#151e2c]",
+                    isViewsList && p.kind === "view" ? "cursor-pointer" : "",
+                    isViewsList && selectedViewKey === p.patternKey ? "bg-cyan-500/10 ring-1 ring-cyan-500/40" : "",
+                  ].join(" ")}
                   style={{ paddingLeft: 6 + (p.depth - 1) * INDENT_PX }}
-                  title={p.patternLabel}
+                  title={
+                    isViewsList && p.kind === "view"
+                      ? `Click to edit "${p.patternLabel}"`
+                      : p.patternLabel
+                  }
                 >
                   {/* Share-of-busiest-row bar, drawn behind the text */}
                   {pct > 0 && (
@@ -951,6 +1311,15 @@ function CategoryBox({
               </div>
             );
           })}
+        </div>
+        {isViewsList && selectedViewKey && (
+          <StatsEditViewPanel viewKey={selectedViewKey} onClose={() => setSelectedViewKey(null)} />
+        )}
+        {isViewsList && !selectedViewKey && (
+          <div className="hidden w-full max-w-md shrink-0 rounded-xl border border-dashed border-[#2a3a4f] bg-[#0c131f] p-4 text-[11px] text-slate-500 lg:block">
+            Click a View in the list to edit name, direction, entry, target, SL, gap, sizes, and 13/13 flags. Save queues the same gh workflow as Backtest Edit View.
+          </div>
+        )}
         </div>
       ) : (
         <div className="border-t border-[#1e2d3d] pt-3 text-center text-[11px] text-slate-500">
