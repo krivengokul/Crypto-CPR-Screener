@@ -3623,8 +3623,8 @@ function PreviousDaySection() {
             );
           })()}
 
-          {/* PDay Pivot: candles fully below / fully above (wick range) */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {/* PDay Pivot: candles fully below / touching / fully above (wick range) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {/* Below Pivot */}
             <div className="rounded-xl border border-pink-400/35 bg-[#141220] p-3.5">
               <div className="flex items-center justify-between mb-2 gap-2">
@@ -3657,7 +3657,39 @@ function PreviousDaySection() {
             </div>
 
             {/* Touching Pivot */}
-            {/* Above Pivot */}
+            
+            {/* Touching Pivot */}
+            <div className="rounded-xl border border-amber-400/40 bg-[#1a1810] p-3.5">
+              <div className="flex items-center justify-between mb-2 gap-2">
+                <span className="font-mono text-xs font-bold text-amber-300 tracking-wide">
+                  CANDLES TOUCHING PDAY PIVOT
+                </span>
+                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/40 shrink-0">
+                  {result.pivotTouchCandles.length}
+                </span>
+              </div>
+              <div className="text-[10px] text-slate-400 font-mono mb-2">Pivot {result.pivotClassifyLevel}</div>
+              {result.pivotTouchCandles.length === 0 ? (
+                <div className="text-[11px] text-slate-500 italic">None touching Pivot</div>
+              ) : (
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                  {result.pivotTouchCandles.map((c) => (
+                    <span
+                      key={`touch-${c.candleNumber}`}
+                      title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
+                      className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-amber-400/15 text-amber-100 border border-amber-400/40 min-w-0"
+                    >
+                      <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
+                      <span className="text-[9px] text-amber-300/80">({c.ist})</span>
+                      <span className="text-[10px] text-amber-50/90 mt-0.5 leading-tight">H {c.high}</span>
+                      <span className="text-[10px] text-amber-50/90 leading-tight">L {c.low}</span>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+{/* Above Pivot */}
             <div className="rounded-xl border border-emerald-500/25 bg-[#0e1c1e] p-3.5">
               <div className="flex items-center justify-between mb-2 gap-2">
                 <span className="font-mono text-xs font-bold text-emerald-400 tracking-wide">
@@ -3768,62 +3800,32 @@ function PreviousDaySection() {
                 )}
                 <div className="mt-1 text-[11px] leading-relaxed text-slate-300">{block.detail}</div>
 
-                {isBand ? (
-                  !ok && block.failCandleNumber != null ? (
-                    <div className="mt-2.5 pt-2 border-t border-slate-700/40 flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="text-slate-400 font-mono text-[10px] uppercase">
-                        Failed candle
-                      </span>
-                      <span
-                        className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[10px] border bg-rose-500/15 text-rose-300 border-rose-400/40"
-                        title={
-                          block.failSide === "ceiling"
-                            ? `High ${block.failHigh} > max(R1,PH)`
-                            : block.failSide === "floor"
-                              ? `Low ${block.failLow} < min(S1,PL)`
-                              : `Broke both sides of the band`
-                        }
-                      >
-                        #{block.failCandleNumber}
-                        {block.failSide === "ceiling"
-                          ? " · above max(R1,PH)"
-                          : block.failSide === "floor"
-                            ? " · below min(S1,PL)"
-                            : block.failSide === "both"
-                              ? " · above R1/PH & below S1/PL"
-                              : ""}
-                      </span>
-                    </div>
-                  ) : null
-                ) : (
-                <div className="mt-2.5 pt-2 border-t border-slate-700/40 flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="text-slate-400 font-mono text-[10px] uppercase">
-                    Candles touching {levelLabel} ({levelVal}):
-                  </span>
-                  {candleMatches.length === 0 ? (
-                    <span className="text-slate-500 italic text-[10px]">none</span>
-                  ) : (
-                    candleMatches.map((c) => (
-                      <span
-                        key={c.candleNumber}
-                        title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
-                        className={`inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[10px] border ${
-                          levelType === "PIVOT_CEILING"
-                            ? "bg-pink-500/10 text-[#ff6bb5] border-pink-400/35"
-                            : "bg-emerald-500/10 text-emerald-300 border-emerald-500/25"
-                        }`}
-                      >
-                        #{c.candleNumber}
-                      </span>
-                    ))
-                  )}
-                  {candleMatches.length > 0 && (
-                    <span className="text-[10px] text-slate-500 font-mono ml-1">
-                      ({candleMatches.length} {candleMatches.length === 1 ? "candle" : "candles"})
+                {isBand && !ok && block.failCandleNumber != null ? (
+                  <div className="mt-2.5 pt-2 border-t border-slate-700/40 flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-slate-400 font-mono text-[10px] uppercase">
+                      Failed candle
                     </span>
-                  )}
-                </div>
-                )}
+                    <span
+                      className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[10px] border bg-rose-500/15 text-rose-300 border-rose-400/40"
+                      title={
+                        block.failSide === "ceiling"
+                          ? `High ${block.failHigh} > max(R1,PH)`
+                          : block.failSide === "floor"
+                            ? `Low ${block.failLow} < min(S1,PL)`
+                            : `Broke both sides of the band`
+                      }
+                    >
+                      #{block.failCandleNumber}
+                      {block.failSide === "ceiling"
+                        ? " · above max(R1,PH)"
+                        : block.failSide === "floor"
+                          ? " · below min(S1,PL)"
+                          : block.failSide === "both"
+                            ? " · above R1/PH & below S1/PL"
+                            : ""}
+                    </span>
+                  </div>
+                ) : null}
 
               </div>
             );
@@ -4034,7 +4036,7 @@ function PreviousDaySection() {
                   </div>
                 );
               })()}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div className="rounded-xl border border-pink-400/35 bg-[#141220] p-3.5">
                   <div className="flex items-center justify-between mb-2 gap-2">
                     <span className="font-mono text-xs font-bold text-[#ff6bb5] tracking-wide">
@@ -4066,7 +4068,41 @@ function PreviousDaySection() {
                     </div>
                   )}
                 </div>
-                <div className="rounded-xl border border-emerald-500/25 bg-[#0e1c1e] p-3.5">
+                
+                {/* PP Touching Pivot */}
+                <div className="rounded-xl border border-amber-400/40 bg-[#1a1810] p-3.5">
+                  <div className="flex items-center justify-between mb-2 gap-2">
+                    <span className="font-mono text-xs font-bold text-amber-300 tracking-wide">
+                      PP CANDLES TOUCHING PPDAY PIVOT
+                    </span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/40 shrink-0">
+                      {result.ppPivotTouchCandles.length}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 font-mono mb-2">
+                    Pivot {result.ppPivotClassifyLevel ?? result.ppLevels.referenceFloor}
+                  </div>
+                  {result.ppPivotTouchCandles.length === 0 ? (
+                    <div className="text-[11px] text-slate-500 italic">None touching Pivot</div>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+                      {result.ppPivotTouchCandles.map((c) => (
+                        <span
+                          key={`pp-touch-${c.candleNumber}`}
+                          title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
+                          className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-amber-400/15 text-amber-100 border border-amber-400/40 min-w-0"
+                        >
+                          <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
+                          <span className="text-[9px] text-amber-300/80">({c.ist})</span>
+                          <span className="text-[10px] text-amber-50/90 mt-0.5 leading-tight">H {c.high}</span>
+                          <span className="text-[10px] text-amber-50/90 leading-tight">L {c.low}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+<div className="rounded-xl border border-emerald-500/25 bg-[#0e1c1e] p-3.5">
                   <div className="flex items-center justify-between mb-2 gap-2">
                     <span className="font-mono text-xs font-bold text-emerald-400 tracking-wide">
                       PP CANDLES ABOVE PIVOT
@@ -4175,23 +4211,7 @@ function PreviousDaySection() {
                       </div>
                     )}
                     <div className="mt-1 text-[11px] leading-relaxed text-slate-300">{block!.detail}</div>
-                    <div className="mt-2.5 pt-2 border-t border-slate-700/40 flex flex-wrap items-center gap-1.5 text-[11px]">
-                      <span className="text-slate-400 font-mono text-[10px] uppercase">
-                        Candles touching {levelLabel} ({levelVal}):
-                      </span>
-                      {matches.length === 0 ? (
-                        <span className="text-slate-500 italic text-[10px]">none</span>
-                      ) : (
-                        matches.map((c) => (
-                          <span
-                            key={c.candleNumber}
-                            className="inline-flex items-center px-1.5 py-0.5 rounded font-mono text-[10px] border bg-slate-500/10 text-slate-300 border-slate-500/25"
-                          >
-                            #{c.candleNumber}
-                          </span>
-                        ))
-                      )}
-                    </div>
+                    
                   </div>
                 );
               })}
