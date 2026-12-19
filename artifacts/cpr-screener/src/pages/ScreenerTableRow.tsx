@@ -1539,6 +1539,7 @@ function ScreenerTableRow({
           {(() => {
             const move = distanceFromCPR(r.currentPrice, r.todayCPR);
             const levelTag = move.sub; // e.g. >R2, <S1, >TC, <BC
+            const inCpr = move.main === "IN-CPR";
             return (
               <div className="inline-flex flex-col items-center leading-tight">
                 <span
@@ -1549,7 +1550,14 @@ function ScreenerTableRow({
                 >
                   {fmtPct(r.change24h)}
                 </span>
-                {levelTag ? (
+                {inCpr ? (
+                  <span
+                    className="mt-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide leading-none text-yellow-400"
+                    title="Price is inside today's CPR band (BC–TC)"
+                  >
+                    IN-CPR
+                  </span>
+                ) : levelTag ? (
                   <span
                     className={`mt-0.5 font-mono text-xs font-semibold leading-none ${move.color}`}
                     title={`Price vs CPR levels: ${levelTag}`}
@@ -1703,13 +1711,9 @@ function ScreenerTableRow({
           const pdh = pdhPdlStatus(r);
           const pdhTitle = `PDH: ${fmt(r.todayCPR.prevHigh)}  |  PDL: ${fmt(r.todayCPR.prevLow)}`;
           const LABEL_FONT = "font-mono font-semibold text-[10px] uppercase tracking-wide leading-none";
-          const moveInCpr = move.main === "IN-CPR";
-          // Level tags (>R2, <S1, …) render under % in the MOVE column; this BREAKOUT column has no distance %.
-          const moveLine = (
-            moveInCpr ? (
-              <div className={`whitespace-nowrap ${LABEL_FONT} text-orange-400`}>{move.main}</div>
-            ) : null
-          );
+          // IN-CPR lives under % in MOVE only — never in BREAKOUT.
+          // IN-PDHL is also omitted from BREAKOUT (only >PDH / <PDL / BRK here).
+          const moveLine = null;
           // Above R1/R2/R3/R4: MOVE only + BRK badge (no >PDH line).
           // Below S1/S2/S3/S4: MOVE only (no <PDL line).
           // >PDH / <PDL / IN-PDHL only when price has not cleared R1 (up) or S1 (down).
@@ -1852,17 +1856,17 @@ function ScreenerTableRow({
           }
           // Price above TC but still IN-PDHL (hasn't cleared PDH): IN-PDHL + >TC.
           if (move.sub === ">TC" && showPdhRow) {
-            const inRange = pdh.main === "IN-PDHL";
+            // Only show PDH side when beyond PDH (not IN-PDHL).
+            const beyondOnly = pdh.sub === "> PDH" || pdh.sub === "< PDL";
             return (
               <td className={`pl-3 pr-2 py-3 whitespace-nowrap text-xs font-medium ${move.color}`}>
                 {firstRow(moveLine)}
-                <div
-                  className={`mt-0.5 ${inRange ? `${LABEL_FONT} text-orange-400` : pdh.color}`}
-                  title={pdhTitle}
-                >
-                  {pdh.main}
-                  {pdh.sub && <span className="text-[10px] ml-1">{pdh.sub}</span>}
-                </div>
+                {beyondOnly ? (
+                  <div className={`mt-0.5 ${pdh.color}`} title={pdhTitle}>
+                    {pdh.sub && <span className="text-[11px]">{pdh.sub}</span>}
+                    {!pdh.sub && <span className="text-[11px]">{pdh.main}</span>}
+                  </div>
+                ) : null}
                 {brkBadge}
               </td>
             );
@@ -1870,10 +1874,13 @@ function ScreenerTableRow({
           return (
             <td className={`pl-3 pr-2 py-3 whitespace-nowrap text-xs font-medium ${move.color}`}>
               {firstRow(moveLine)}
-              {showPdhRow && (
-                <div className={`mt-0.5 ${pdh.main === "IN-PDHL" ? `${LABEL_FONT} text-orange-400` : pdh.color}`} title={pdhTitle}>
-                  {pdh.main}
-                  {pdh.sub && <span className="text-[10px] ml-1">{pdh.sub}</span>}
+              {showPdhRow && (pdh.sub === "> PDH" || pdh.sub === "< PDL") && (
+                <div className={`mt-0.5 ${pdh.color}`} title={pdhTitle}>
+                  {pdh.sub ? (
+                    <span className="text-[11px]">{pdh.sub}</span>
+                  ) : (
+                    <span className="text-[11px]">{pdh.main}</span>
+                  )}
                 </div>
               )}
               {brkBadge}
