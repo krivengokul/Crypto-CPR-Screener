@@ -1970,7 +1970,7 @@ function buildVolCCheckBlock(opts: {
     passDetail,
     noDataDetail,
   } = opts;
-  const pivotFloorLabel = prefix === "PP" ? `PPDay Pivot ${pivotA}` : `Pivot ${pivotA}`;
+  const pivotFloorLabel = `Pivot ${pivotA}`;
   const pivotCeilingLabel = `${pivotCeilingName} ${pivotB}`;
 
   if (insideRaw === true) {
@@ -2842,33 +2842,33 @@ function PreviousDaySection() {
           const ppPivotCeilingTouch = ppPivotCeilingCandles[0] ?? null;
           const ppPivotTouch = ppPivotCandles[0] ?? null;
           const ppConBNote = ppFailConB
-            ? formatConBNote(ppFailConB, "PPDay Pivot")
+            ? formatConBNote(ppFailConB, "Pivot")
             : {
                 label: "PASS",
                 detail:
-                  `All PP-day 15m candles stayed within CONSOLIDATE-B rules (PPDay Pivot ${ppBPivot}, floor PL/S1 ${ppFloor}, R2/S2 wick checks).` +
-                  (ppPivotCeilingTouch ? ` ${formatQualifyCandle(ppPivotCeilingTouch, "PPDay Pivot", ppBPivot)}` : ""),
+                  `All completed 15m candles stayed within CONSOLIDATE-B rules (Pivot ${ppBPivot}, floor PL/S1 ${ppFloor}, R2/S2 wick checks).` +
+                  (ppPivotCeilingTouch ? ` ${formatQualifyCandle(ppPivotCeilingTouch, "Pivot", ppBPivot)}` : ""),
               };
           const ppConANote = ppFailConA
-            ? formatUpexFailureNote(ppFailConA, "PPDay PH/R1", "PPDay Pivot")
+            ? formatUpexFailureNote(ppFailConA, "PH/R1", "Pivot")
             : {
                 label: "PASS",
                 detail:
-                  `All PP-day 15m candles stayed within CONSOLIDATE-A rules (PPDay Pivot reference-floor ${ppConAFloor}, ceiling ${ppCeiling}).` +
-                  (ppPivotTouch ? ` ${formatQualifyCandle(ppPivotTouch, "PPDay Pivot", ppConAFloor)}` : ""),
+                  `All completed 15m candles stayed within CONSOLIDATE-A rules (Pivot reference-floor ${ppConAFloor}, ceiling ${ppCeiling}).` +
+                  (ppPivotTouch ? ` ${formatQualifyCandle(ppPivotTouch, "Pivot", ppConAFloor)}` : ""),
               };
           const ppMomBNote = ppFailMomB
-            ? formatConBNote(ppFailMomB, "PPDay Pivot")
+            ? formatConBNote(ppFailMomB, "Pivot")
             : {
                 label: "PASS",
-                detail: `PP-MOM-B: Pivot-Ceiling reference and Extreme High wick checks passed without the PL/S1 floor or S2 check (PPDay Pivot ${ppBPivot}).`,
+                detail: `PP-MOM-B: Pivot-Ceiling reference and Extreme High wick checks passed without the PL/S1 floor or S2 check (Pivot ${ppBPivot}).`,
               };
           const ppMomANote = ppFailMomA
-            ? formatUpexFailureNote(ppFailMomA, undefined, "PPDay Pivot")
+            ? formatUpexFailureNote(ppFailMomA, undefined, "Pivot")
             : {
                 label: "PASS",
                 detail: `PP-MOM-A: Pivot reference-floor and Extreme Low checks passed without PH/R1 ceiling or R2 check (Pivot ${ppConAFloor}, Extreme Low ${ppConAExtremeLow}).` +
-                  (ppPivotTouch ? ` ${formatQualifyCandle(ppPivotTouch, "PPDay Pivot", ppConAFloor)}` : " No completed candle wick-spanned Pivot — rare edge case."),
+                  (ppPivotTouch ? ` ${formatQualifyCandle(ppPivotTouch, "Pivot", ppConAFloor)}` : " No completed candle wick-spanned Pivot — rare edge case."),
               };
           const ppVolARaw =
             ppCandles && ppCandles.length > 0
@@ -2972,7 +2972,7 @@ function PreviousDaySection() {
             : {
                 pass: false,
                 label: "FAIL",
-                detail: `MOM-A can qualify only when CON-A's ceiling rule (max(PH,R1) ${ppCeiling}) fails; the ceiling rule passed.${ppPivotRefCandle ? ` Ceiling reference (PPDay Pivot ${ppBPivot}): candle #${ppPivotRefCandle.candleNumber} (low ${ppPivotRefCandle.low}, high ${ppPivotRefCandle.high}).` : ""}`,
+                detail: `PP-MOM-A FAIL: MOM-A can qualify only when CON-A's ceiling rule (max(PH,R1) ${ppCeiling}) fails; the ceiling rule passed.${ppPivotRefCandle ? ` Ceiling reference (Pivot ${ppBPivot}): candle #${ppPivotRefCandle.candleNumber} (low ${ppPivotRefCandle.low}, high ${ppPivotRefCandle.high}).` : ""}`,
               };
           ppMomB = ppMomBGuard
             ? {
@@ -2983,7 +2983,7 @@ function PreviousDaySection() {
             : {
                 pass: false,
                 label: "FAIL",
-                detail: `MOM-B can qualify only when CON-B's floor rule (min(S1,PL) ${ppFloor}) fails; the floor rule passed.${ppPivotFloorRefCandle ? ` Floor reference (PPDay Pivot ${ppConAFloor}): candle #${ppPivotFloorRefCandle.candleNumber} (low ${ppPivotFloorRefCandle.low}, high ${ppPivotFloorRefCandle.high}).` : ""}`,
+                detail: `PP-MOM-B FAIL: MOM-B can qualify only when CON-B's floor rule (min(S1,PL) ${ppFloor}) fails; the floor rule passed.${ppPivotFloorRefCandle ? ` Floor reference (Pivot ${ppConAFloor}): candle #${ppPivotFloorRefCandle.candleNumber} (low ${ppPivotFloorRefCandle.low}, high ${ppPivotFloorRefCandle.high}).` : ""}`,
               };
           ppVolatile = ppVolBlock;
 
@@ -3015,7 +3015,7 @@ function PreviousDaySection() {
                   : ppVolARaw === false
                     ? `PP-VOL-A FAIL: the floor check min(S1,PL) ${ppFloor} failed; VOL-A requires its floor check to pass.`
                     : ppConAFloorPass === true
-                        ? `PP-VOL-A FAIL: CON-A's floor rule (Pivot Reference Candle rule) passed (PPDay Pivot ${ppConAFloor}); VOL-A requires this floor rule to fail.`
+                        ? `PP-VOL-A FAIL: CON-A's floor rule (Pivot Reference Candle rule) passed (Pivot ${ppConAFloor}); VOL-A requires this floor rule to fail.`
                         : "PP-VOL-A: the floor and CON-A Pivot-floor checks need usable completed PP-day 15m candles.",
             failCandleNumber: ppPivotFloorRefCandle?.candleNumber ?? null,
           };
@@ -3054,7 +3054,7 @@ function PreviousDaySection() {
                   : ppVolBRaw === false
                     ? `PP-VOL-B FAIL: the ceiling check max(R1,PH) ${ppCeiling} failed; VOL-B requires its ceiling check to pass.`
                     : ppVolARaw === true && ppS2WickCandle === null
-                      ? `PP-VOL-B FAIL: CON-B's S1/PL reference-floor rule passed and no wick reached S2; VOL-B requires the floor rule to fail or an S2 wick.${ppFloorRefCandle ? ` Floor reference (PPDay min(S1,PL) ${ppFloor}): candle #${ppFloorRefCandle.candleNumber} (low ${ppFloorRefCandle.low}, high ${ppFloorRefCandle.high}).` : ""}`
+                      ? `PP-VOL-B FAIL: CON-B's S1/PL reference-floor rule passed and no wick reached S2; VOL-B requires the floor rule to fail or an S2 wick.${ppFloorRefCandle ? ` Floor reference (min(S1,PL) ${ppFloor}): candle #${ppFloorRefCandle.candleNumber} (low ${ppFloorRefCandle.low}, high ${ppFloorRefCandle.high}).` : ""}`
                     : ppVolARaw === null && ppS2WickCandle === null
                       ? "PP-VOL-B: the CON-B floor rule could not be verified and no S2 wick was available."
                     : "PP-VOL-B: the ceiling band check needs usable completed PP-day 15m candles.",
@@ -3496,13 +3496,13 @@ function PreviousDaySection() {
                       result.volA?.detail.includes("reclassified to P-MOM-A")
                         ? `${result.volA.detail} However P-MOM-A only qualifies when CON-A's max(PH,R1) ceiling fails or an R2 wick occurs, and it is exclusive of P-CON-A/B — so P-MOM-A is FAIL here${conA ? " (P-CON-A already PASS)" : ""}.`
                         : !momAGuard && result.volBCeilingPass === true
-                          ? "MOM-A can qualify only when CON-A's reference-candle ceiling rule fails or a wick reaches R2; the ceiling rule passed and no candle reached R2."
+                          ? "MOM-A FAIL: it can qualify only when CON-A's reference-candle ceiling rule fails or a wick reaches R2; the ceiling rule passed and no candle reached R2."
                           : !momAGuard
-                            ? "CON-A's reference-candle ceiling rule could not be verified, so MOM-A cannot qualify."
+                            ? "MOM-A FAIL: CON-A's reference-candle ceiling rule could not be verified, so MOM-A cannot qualify."
                             : conA || conB
                               ? `MOM-A cannot PASS while ${conA ? "P-CON-A" : "P-CON-B"} is PASS (exclusive).`
                               : !rawMomA
-                                ? (result.momA.detail || "MOM-A did not pass.")
+                                ? `MOM-A failed — ${result.momA.label}: ${result.momA.detail}`
                                 : "MOM-A failed."
                     )
                   : "CON-A's reference-candle ceiling rule failed (or R2 wick) and MOM-A's Pivot/Extreme Low candle rule passed → exclusive label is P-MOM-A.",
@@ -3623,13 +3623,13 @@ function PreviousDaySection() {
             );
           })()}
 
-          {/* PDay Pivot: candles fully below / touching / fully above (wick range) */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* PDay Pivot: candles fully below / fully above (wick range) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* Below Pivot */}
             <div className="rounded-xl border border-pink-400/35 bg-[#141220] p-3.5">
               <div className="flex items-center justify-between mb-2 gap-2">
                 <span className="font-mono text-xs font-bold text-[#ff6bb5] tracking-wide">
-                  CANDLES BELOW PDAY PIVOT
+                  CANDLES BELOW PIVOT
                 </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-pink-400/15 text-[#ff6bb5] border border-pink-400/40 shrink-0">
                   {result.pivotBelowCandles.length}
@@ -3657,41 +3657,11 @@ function PreviousDaySection() {
             </div>
 
             {/* Touching Pivot */}
-            <div className="rounded-xl border border-amber-400/40 bg-[#1a1810] p-3.5">
-              <div className="flex items-center justify-between mb-2 gap-2">
-                <span className="font-mono text-xs font-bold text-amber-300 tracking-wide">
-                  CANDLES TOUCHING PDAY PIVOT
-                </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/40 shrink-0">
-                  {result.pivotTouchCandles.length}
-                </span>
-              </div>
-              <div className="text-[10px] text-slate-400 font-mono mb-2">Pivot {result.pivotClassifyLevel}</div>
-              {result.pivotTouchCandles.length === 0 ? (
-                <div className="text-[11px] text-slate-500 italic">None touching Pivot</div>
-              ) : (
-                <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
-                  {result.pivotTouchCandles.map((c) => (
-                    <span
-                      key={`touch-${c.candleNumber}`}
-                      title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
-                      className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-amber-400/15 text-amber-100 border border-amber-400/40 min-w-0"
-                    >
-                      <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
-                      <span className="text-[9px] text-amber-300/80">({c.ist})</span>
-                      <span className="text-[10px] text-amber-50/90 mt-0.5 leading-tight">H {c.high}</span>
-                      <span className="text-[10px] text-amber-50/90 leading-tight">L {c.low}</span>
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-
             {/* Above Pivot */}
             <div className="rounded-xl border border-emerald-500/25 bg-[#0e1c1e] p-3.5">
               <div className="flex items-center justify-between mb-2 gap-2">
                 <span className="font-mono text-xs font-bold text-emerald-400 tracking-wide">
-                  CANDLES ABOVE PDAY PIVOT
+                  CANDLES ABOVE PIVOT
                 </span>
                 <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
                   {result.pivotAboveCandles.length}
@@ -3900,10 +3870,10 @@ function PreviousDaySection() {
                     reason: volCToConA
                       ? (result.ppVolatile?.detail ?? "Reclassified from PP-VOL-C (Candle1 Reference Check) to PP-CON-A.")
                       : !ppA
-                      ? (result.ppConA?.detail ?? "PP-CON-A did not pass.")
+                      ? stripFailNoise(result.ppConA?.detail, "broke below Pivot reference.")
                       : ppB || ppMomB
                         ? `PP-CON-A passed its rule; ${displayed} is shown for another matching PP rule.`
-                        : `PP-CON-A passed its PPDay Pivot reference-floor and ceiling rule; it is the displayed PP label.`,
+                        : `PP-CON-A passed its Pivot reference-floor and ceiling rule; it is the displayed PP label.`,
                   },
                   {
                     name: "PP-CON-B",
@@ -3917,7 +3887,7 @@ function PreviousDaySection() {
                             ? ` (candle #${result.ppFloorRefCandle.candleNumber}: low ${result.ppFloorRefCandle.low}, high ${result.ppFloorRefCandle.high})`
                             : ""
                         }; it is the displayed PP label.`
-                      : (result.ppConB?.detail ?? "PP-CON-B did not pass."),
+                      : stripFailNoise(result.ppConB?.detail, "broke CON-B pivot reference rules."),
                   },
                   {
                     name: "PP-MOM-B",
@@ -3928,7 +3898,7 @@ function PreviousDaySection() {
                       : result.ppVolB?.detail.includes("reclassified to PP-MOM-B")
                         ? result.ppVolB.detail
                           : !ppMomB
-                      ? stripFailNoise(result.ppMomB?.detail, "MOM-B can qualify only when CON-B's floor rule fails.")
+                      ? stripFailNoise(result.ppMomB?.detail, "MOM-B can qualify only when CON-B floor fails.")
                       : ppB
                         ? "PP-MOM-B passed its rule; PP-CON-B is shown for another matching PP rule."
                         : (() => {
@@ -3943,7 +3913,7 @@ function PreviousDaySection() {
                               : result.ppS2WickCandle
                                 ? `CON-B failed on S2 wick rule (qualifying MOM-B · candle #${result.ppS2WickCandle.candleNumber} wick reached S2)`
                                 : "CON-B's min(S1,PL) floor rule failed (qualifying MOM-B)";
-                            return `PP-MOM-B passed — ${floorReason}, and Pivot-Ceiling reference and Extreme High wick checks passed without the PL/S1 floor or S2 check (PPDay Pivot ${result.ppLevels?.conBPivot ?? result.ppPivotLevel ?? ""}) → exclusive PP label is PP-MOM-B.`;
+                            return `PP-MOM-B passed — ${floorReason}, and Pivot-Ceiling reference and Extreme High wick checks passed without the PL/S1 floor or S2 check (Pivot ${result.ppLevels?.conBPivot ?? result.ppPivotLevel ?? ""}) → exclusive PP label is PP-MOM-B.`;
                           })(),
                   },
                   {
@@ -3954,9 +3924,9 @@ function PreviousDaySection() {
                       ? (
                           result.ppVolA?.detail.includes("reclassified to PP-MOM-A")
                             ? `${result.ppVolA.detail} However PP-MOM-A only qualifies when CON-A's max(PH,R1) ceiling fails or an R2 wick occurs, and it is exclusive of PP-CON-A/B — so PP-MOM-A is FAIL here${ppA ? " (PP-CON-A already PASS)" : ""}.`
-                            : stripFailNoise(result.ppMomA?.detail, "MOM-A can qualify only when CON-A's ceiling rule fails.")
+                            : stripFailNoise(result.ppMomA?.detail, "MOM-A can qualify only when CON-A ceiling fails.")
                         )
-                      : `PP-MOM-A passed — CON-A's max(PH,R1) ceiling rule failed (or R2 wick), exclusive of PP-CON-A/B (PPDay Pivot ${result.ppLevels?.referenceFloor ?? result.ppPivotLevel ?? ""}) → exclusive PP label is PP-MOM-A.`,
+                      : `PP-MOM-A passed — CON-A's max(PH,R1) ceiling rule failed (or R2 wick), exclusive of PP-CON-A/B (Pivot ${result.ppLevels?.referenceFloor ?? result.ppPivotLevel ?? ""}) → exclusive PP label is PP-MOM-A.`,
                   },
                   {
                     name: "PP-VOL-C",
@@ -3994,11 +3964,11 @@ function PreviousDaySection() {
                   },
                 ];
                 const ppPivotFloorRefNote = result.ppPivotFloorRefCandle
-                  ? ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.referenceFloor}): candle #${result.ppPivotFloorRefCandle.candleNumber} (${result.ppPivotFloorRefCandle.ist} IST; low ${result.ppPivotFloorRefCandle.low}, high ${result.ppPivotFloorRefCandle.high}).`
-                  : ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.referenceFloor}): none — no candle touched Pivot.`;
+                  ? ` Pivot reference (Pivot ${result.ppPivotLevel ?? result.ppLevels.referenceFloor}): candle #${result.ppPivotFloorRefCandle.candleNumber} (${result.ppPivotFloorRefCandle.ist} IST; low ${result.ppPivotFloorRefCandle.low}, high ${result.ppPivotFloorRefCandle.high}).`
+                  : ` Pivot reference (Pivot ${result.ppPivotLevel ?? result.ppLevels.referenceFloor}): none — no candle touched Pivot.`;
                 const ppPivotRefNote = result.ppPivotRefCandle
-                  ? ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.conBPivot}): candle #${result.ppPivotRefCandle.candleNumber} (${result.ppPivotRefCandle.ist} IST; low ${result.ppPivotRefCandle.low}, high ${result.ppPivotRefCandle.high}).`
-                  : ` Pivot reference (PPDay Pivot ${result.ppPivotLevel ?? result.ppLevels.conBPivot}): none — no candle touched Pivot.`;
+                  ? ` Pivot reference (Pivot ${result.ppPivotLevel ?? result.ppLevels.conBPivot}): candle #${result.ppPivotRefCandle.candleNumber} (${result.ppPivotRefCandle.ist} IST; low ${result.ppPivotRefCandle.low}, high ${result.ppPivotRefCandle.high}).`
+                  : ` Pivot reference (Pivot ${result.ppPivotLevel ?? result.ppLevels.conBPivot}): none — no candle touched Pivot.`;
                 for (const row of ppRows) {
                   if (row.name === "PP-CON-A" && ppA) row.reason += ppPivotFloorRefNote;
                   if (row.name === "PP-CON-B" && ppB) row.reason += ppPivotRefNote;
@@ -4064,11 +4034,11 @@ function PreviousDaySection() {
                   </div>
                 );
               })()}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="rounded-xl border border-pink-400/35 bg-[#141220] p-3.5">
                   <div className="flex items-center justify-between mb-2 gap-2">
                     <span className="font-mono text-xs font-bold text-[#ff6bb5] tracking-wide">
-                      PP CANDLES BELOW PPDAY PIVOT
+                      PP CANDLES BELOW PIVOT
                     </span>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-pink-400/15 text-[#ff6bb5] border border-pink-400/40 shrink-0">
                       {result.ppPivotBelowCandles.length}
@@ -4096,41 +4066,10 @@ function PreviousDaySection() {
                     </div>
                   )}
                 </div>
-                <div className="rounded-xl border border-amber-400/40 bg-[#1a1810] p-3.5">
-                  <div className="flex items-center justify-between mb-2 gap-2">
-                    <span className="font-mono text-xs font-bold text-amber-300 tracking-wide">
-                      PP CANDLES TOUCHING PPDAY PIVOT
-                    </span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/40 shrink-0">
-                      {result.ppPivotTouchCandles.length}
-                    </span>
-                  </div>
-                  <div className="text-[10px] text-slate-400 font-mono mb-2">
-                    Pivot {result.ppPivotClassifyLevel ?? result.ppLevels.referenceFloor}
-                  </div>
-                  {result.ppPivotTouchCandles.length === 0 ? (
-                    <div className="text-[11px] text-slate-500 italic">None touching Pivot</div>
-                  ) : (
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
-                      {result.ppPivotTouchCandles.map((c) => (
-                        <span
-                          key={`pp-touch-${c.candleNumber}`}
-                          title={`Candle #${c.candleNumber} (${c.ist} IST)\nBody: ${c.open} → ${c.close}\nHigh: ${c.high} · Low: ${c.low}`}
-                          className="flex flex-col items-center text-center px-1.5 py-1.5 rounded font-mono bg-amber-400/15 text-amber-100 border border-amber-400/40 min-w-0"
-                        >
-                          <span className="font-semibold text-[11px]">#{c.candleNumber}</span>
-                          <span className="text-[9px] text-amber-300/80">({c.ist})</span>
-                          <span className="text-[10px] text-amber-50/90 mt-0.5 leading-tight">H {c.high}</span>
-                          <span className="text-[10px] text-amber-50/90 leading-tight">L {c.low}</span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
                 <div className="rounded-xl border border-emerald-500/25 bg-[#0e1c1e] p-3.5">
                   <div className="flex items-center justify-between mb-2 gap-2">
                     <span className="font-mono text-xs font-bold text-emerald-400 tracking-wide">
-                      PP CANDLES ABOVE PPDAY PIVOT
+                      PP CANDLES ABOVE PIVOT
                     </span>
                     <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 shrink-0">
                       {result.ppPivotAboveCandles.length}
@@ -4180,7 +4119,7 @@ function PreviousDaySection() {
                     textPass: "text-emerald-400",
                     block: result.ppConA,
                     matches: result.ppPivotCandles,
-                    levelLabel: "PPDay Pivot",
+                    levelLabel: "Pivot",
                     levelVal: result.ppLevels.referenceFloor,
                   },
                   {
@@ -4202,7 +4141,7 @@ function PreviousDaySection() {
                     textPass: "text-cyan-300",
                     block: result.ppMomA,
                     matches: result.ppPivotCandles,
-                    levelLabel: "PPDay Pivot",
+                    levelLabel: "Pivot",
                     levelVal: result.ppLevels.referenceFloor,
                   },
                   {
