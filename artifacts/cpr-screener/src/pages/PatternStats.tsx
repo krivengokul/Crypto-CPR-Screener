@@ -2042,6 +2042,17 @@ function buildVolCCheckBlock(opts: {
   };
 }
 
+
+/** Row already shows "NAME FAIL —"; reason should be the explanation only. */
+function stripFailNoise(detail: string | undefined | null, fallback = ""): string {
+  const d = (detail ?? "").trim();
+  if (!d) return fallback;
+  return d
+    .replace(/^(?:PP-)?(?:P-)?(?:CON|MOM|VOL)-[ABC]\s*FAIL:\s*/i, "")
+    .replace(/^FAIL:\s*/i, "")
+    .trim() || fallback;
+}
+
 /** Exclusive P-day label (same priority as the Screener) from a diagnosis result. */
 function getDisplayedPLabel(result: PrevDayDiagnosis): string | null {
   const volCToConB = result.insideR1S1?.detail.includes("reclassified to P-CON-B") ?? false;
@@ -2961,7 +2972,7 @@ function PreviousDaySection() {
             : {
                 pass: false,
                 label: "FAIL",
-                detail: `PP-MOM-A FAIL: MOM-A can qualify only when CON-A's ceiling rule (max(PH,R1) ${ppCeiling}) fails; the ceiling rule passed.${ppPivotRefCandle ? ` Ceiling reference (PPDay Pivot ${ppBPivot}): candle #${ppPivotRefCandle.candleNumber} (low ${ppPivotRefCandle.low}, high ${ppPivotRefCandle.high}).` : ""}`,
+                detail: `MOM-A can qualify only when CON-A's ceiling rule (max(PH,R1) ${ppCeiling}) fails; the ceiling rule passed.${ppPivotRefCandle ? ` Ceiling reference (PPDay Pivot ${ppBPivot}): candle #${ppPivotRefCandle.candleNumber} (low ${ppPivotRefCandle.low}, high ${ppPivotRefCandle.high}).` : ""}`,
               };
           ppMomB = ppMomBGuard
             ? {
@@ -2972,7 +2983,7 @@ function PreviousDaySection() {
             : {
                 pass: false,
                 label: "FAIL",
-                detail: `PP-MOM-B FAIL: MOM-B can qualify only when CON-B's floor rule (min(S1,PL) ${ppFloor}) fails; the floor rule passed.${ppPivotFloorRefCandle ? ` Floor reference (PPDay Pivot ${ppConAFloor}): candle #${ppPivotFloorRefCandle.candleNumber} (low ${ppPivotFloorRefCandle.low}, high ${ppPivotFloorRefCandle.high}).` : ""}`,
+                detail: `MOM-B can qualify only when CON-B's floor rule (min(S1,PL) ${ppFloor}) fails; the floor rule passed.${ppPivotFloorRefCandle ? ` Floor reference (PPDay Pivot ${ppConAFloor}): candle #${ppPivotFloorRefCandle.candleNumber} (low ${ppPivotFloorRefCandle.low}, high ${ppPivotFloorRefCandle.high}).` : ""}`,
               };
           ppVolatile = ppVolBlock;
 
@@ -3485,13 +3496,13 @@ function PreviousDaySection() {
                       result.volA?.detail.includes("reclassified to P-MOM-A")
                         ? `${result.volA.detail} However P-MOM-A only qualifies when CON-A's max(PH,R1) ceiling fails or an R2 wick occurs, and it is exclusive of P-CON-A/B — so P-MOM-A is FAIL here${conA ? " (P-CON-A already PASS)" : ""}.`
                         : !momAGuard && result.volBCeilingPass === true
-                          ? "MOM-A FAIL: it can qualify only when CON-A's reference-candle ceiling rule fails or a wick reaches R2; the ceiling rule passed and no candle reached R2."
+                          ? "MOM-A can qualify only when CON-A's reference-candle ceiling rule fails or a wick reaches R2; the ceiling rule passed and no candle reached R2."
                           : !momAGuard
-                            ? "MOM-A FAIL: CON-A's reference-candle ceiling rule could not be verified, so MOM-A cannot qualify."
+                            ? "CON-A's reference-candle ceiling rule could not be verified, so MOM-A cannot qualify."
                             : conA || conB
                               ? `MOM-A cannot PASS while ${conA ? "P-CON-A" : "P-CON-B"} is PASS (exclusive).`
                               : !rawMomA
-                                ? `MOM-A failed — ${result.momA.label}: ${result.momA.detail}`
+                                ? (result.momA.detail || "MOM-A did not pass.")
                                 : "MOM-A failed."
                     )
                   : "CON-A's reference-candle ceiling rule failed (or R2 wick) and MOM-A's Pivot/Extreme Low candle rule passed → exclusive label is P-MOM-A.",
@@ -3889,7 +3900,7 @@ function PreviousDaySection() {
                     reason: volCToConA
                       ? (result.ppVolatile?.detail ?? "Reclassified from PP-VOL-C (Candle1 Reference Check) to PP-CON-A.")
                       : !ppA
-                      ? `PP-CON-A failed — ${result.ppConA?.label}: ${result.ppConA?.detail}`
+                      ? (result.ppConA?.detail ?? "PP-CON-A did not pass.")
                       : ppB || ppMomB
                         ? `PP-CON-A passed its rule; ${displayed} is shown for another matching PP rule.`
                         : `PP-CON-A passed its PPDay Pivot reference-floor and ceiling rule; it is the displayed PP label.`,
@@ -3906,7 +3917,7 @@ function PreviousDaySection() {
                             ? ` (candle #${result.ppFloorRefCandle.candleNumber}: low ${result.ppFloorRefCandle.low}, high ${result.ppFloorRefCandle.high})`
                             : ""
                         }; it is the displayed PP label.`
-                      : `PP-CON-B failed — ${result.ppConB?.label}: ${result.ppConB?.detail}`,
+                      : (result.ppConB?.detail ?? "PP-CON-B did not pass."),
                   },
                   {
                     name: "PP-MOM-B",
@@ -3917,7 +3928,7 @@ function PreviousDaySection() {
                       : result.ppVolB?.detail.includes("reclassified to PP-MOM-B")
                         ? result.ppVolB.detail
                           : !ppMomB
-                      ? `PP-MOM-B failed — ${result.ppMomB?.label}: ${result.ppMomB?.detail}`
+                      ? stripFailNoise(result.ppMomB?.detail, "MOM-B can qualify only when CON-B's floor rule fails.")
                       : ppB
                         ? "PP-MOM-B passed its rule; PP-CON-B is shown for another matching PP rule."
                         : (() => {
@@ -3943,7 +3954,7 @@ function PreviousDaySection() {
                       ? (
                           result.ppVolA?.detail.includes("reclassified to PP-MOM-A")
                             ? `${result.ppVolA.detail} However PP-MOM-A only qualifies when CON-A's max(PH,R1) ceiling fails or an R2 wick occurs, and it is exclusive of PP-CON-A/B — so PP-MOM-A is FAIL here${ppA ? " (PP-CON-A already PASS)" : ""}.`
-                            : `PP-MOM-A failed — ${result.ppMomA?.label}: ${result.ppMomA?.detail}`
+                            : stripFailNoise(result.ppMomA?.detail, "MOM-A can qualify only when CON-A's ceiling rule fails.")
                         )
                       : `PP-MOM-A passed — CON-A's max(PH,R1) ceiling rule failed (or R2 wick), exclusive of PP-CON-A/B (PPDay Pivot ${result.ppLevels?.referenceFloor ?? result.ppPivotLevel ?? ""}) → exclusive PP label is PP-MOM-A.`,
                   },
