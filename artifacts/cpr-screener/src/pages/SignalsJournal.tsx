@@ -16,7 +16,9 @@ import {
 } from "@/lib/paperTrading";
 import { fmt, getChartUrl, openChartInNewTab, hasKnownChartMapping } from "@/pages/ScreenerUtils";
 import { fetchBinanceFuturesPrices } from "@/lib/binance";
-import { VIEWS } from "@/lib/views";
+import { VIEWS, getView } from "@/lib/views";
+import { formatTradFiSubtitle } from "@/lib/tradfiDisplay";
+import { getBinanceAssetClass } from "@/lib/binance";
 import { livePriceCrossedBoundary } from "@/lib/signalOutcome";
 
 import {
@@ -157,6 +159,26 @@ const JournalRow = memo(function JournalRow({
               ? item.dateStr
               : "Entry time unverified"}
           </span>
+          {(() => {
+            const tradfi = formatTradFiSubtitle(item.symbol);
+            const ac = getBinanceAssetClass(item.symbol);
+            const line =
+              tradfi ??
+              (ac === "COMMOD" ? "COMMODITY" : ac === "TRADFI" ? "STOCK" : "CRYPTO");
+            const named = Boolean(tradfi);
+            return (
+              <span
+                className={
+                  named
+                    ? "mt-0.5 text-[10px] leading-none text-sky-300/90 font-sans font-medium"
+                    : "mt-0.5 text-[10px] leading-none text-slate-500 font-sans font-medium"
+                }
+                title={line}
+              >
+                {line}
+              </span>
+            );
+          })()}
         </div>
       </td>
       <td className="py-2.5 px-3 whitespace-nowrap">
@@ -166,6 +188,23 @@ const JournalRow = memo(function JournalRow({
         >
           {item.patternName}
         </div>
+        {(() => {
+          const view = (item.patternId && getView(item.patternId)) || (viewCode ? getView(viewCode) : undefined)
+            || VIEWS.find((v) => v.kind === "view" && v.label === item.patternName);
+          if (!view) return null;
+          const fullOn = view.requireFullMatch === true;
+          const prevOn = view.requirePrevFullMatch === true;
+          return (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono">
+              <span className={fullOn ? "text-emerald-400" : "text-slate-500"} title="13/13 Level Check required for this View">
+                13/13: {fullOn ? "ON" : "OFF"}
+              </span>
+              <span className={prevOn ? "text-emerald-400" : "text-slate-500"} title="P-13/13 (prev vs prev-prev) required for this View">
+                P-13/13: {prevOn ? "ON" : "OFF"}
+              </span>
+            </div>
+          );
+        })()}
         {viewCode && (
           <div className="mt-0.5 text-[10px] font-mono text-slate-400">
             {viewCode}
