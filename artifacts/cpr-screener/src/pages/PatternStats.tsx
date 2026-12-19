@@ -22,6 +22,7 @@ import {
   Crosshair,
   ExternalLink,
   X,
+  CheckCircle2,
 } from "lucide-react";
 import {
   explainPD15MBelowTCFailure,
@@ -90,6 +91,7 @@ import {
   type ViewDef,
 } from "@/lib/views";
 import { setPendingWorkflowCommand } from "@/lib/pendingWorkflowCommand";
+import { LEVEL_KEYS, type LevelCheckCondition, type LevelKey } from "./SRLadderDiff";
 import { isMicroTinyOrMiniCPRSize } from "@/lib/views/cprSizes";
 import { chartRecordMatchesView, getUnassignedChartLinks } from "@/lib/chartLinkView";
 import {
@@ -718,6 +720,76 @@ function encodeBase64Json(value: unknown): string {
 }
 
 /** Right-hand editor: Statistics → VIEWS row click. */
+
+function statsLevelLabel(key: LevelKey): string {
+  if (key === "prevHigh") return "PH";
+  if (key === "prevLow") return "PL";
+  if (key === "pivot") return "PV";
+  return String(key).toUpperCase();
+}
+
+/** Static ladder lines from View levelCheckDefs (no live CPR — rule text only). */
+function formatLevelCheckDefLine(
+  cond: LevelCheckCondition,
+  prefixes?: { subject?: string; band?: string },
+): string {
+  const sp = prefixes?.subject ?? "";
+  const bp = prefixes?.band ?? "";
+  const self = statsLevelLabel(cond.key);
+  const a = statsLevelLabel(cond.bandKeys[0]);
+  const b = statsLevelLabel(cond.bandKeys[1]);
+  // Order band labels to match ladder rank when possible
+  const order = LEVEL_KEYS as readonly string[];
+  const ia = order.indexOf(cond.bandKeys[0]);
+  const ib = order.indexOf(cond.bandKeys[1]);
+  const low = ia <= ib ? a : b;
+  const high = ia <= ib ? b : a;
+  return `${sp}${self} IN ${bp}${low} & ${bp}${high}`;
+}
+
+function StatsLevelCheckDefsList({
+  title,
+  conditions,
+  prefixes,
+  required,
+}: {
+  title: string;
+  conditions?: LevelCheckCondition[];
+  prefixes?: { subject?: string; band?: string };
+  required: boolean;
+}) {
+  if (!conditions || conditions.length === 0) {
+    return (
+      <div className="min-w-[10rem]">
+        <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">{title}</p>
+        <p className="text-[10px] text-slate-500">LevelCheck undefined</p>
+      </div>
+    );
+  }
+  return (
+    <div className="min-w-[10rem]">
+      <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+        {title}
+        {required ? (
+          <span className="ml-1 font-semibold text-emerald-400">· required</span>
+        ) : (
+          <span className="ml-1 font-normal text-slate-500">· optional</span>
+        )}
+      </p>
+      <div className="max-h-48 space-y-0.5 overflow-y-auto pr-1 [scrollbar-width:thin]">
+        {conditions.map((c) => (
+          <div key={`${c.subject}-${c.key}-${c.bandKeys.join("-")}`} className="text-[10px] font-mono leading-tight text-slate-400">
+            {formatLevelCheckDefLine(c, prefixes)}
+            {required ? (
+              <CheckCircle2 className="ml-1 inline-block h-3 w-3 align-[-2px] text-emerald-500/70" />
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: () => void }) {
   const activeTarget = getView(viewKey) ?? VIEWS.find((v) => v.key === viewKey);
   const gradingKey = useMemo(
@@ -986,6 +1058,22 @@ function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: ()
           P-13/13 MATCH
         </label>
       </div>
+
+      {/* Same rule lines as SRLadder Level Check (defs only — no live symbol CPR) */}
+      <div className="mt-1 flex flex-row flex-wrap gap-x-6 gap-y-2 border-t border-[#1e2d3d] pt-2">
+        <StatsLevelCheckDefsList
+          title="13/13 MATCHING"
+          conditions={activeTarget.levelCheckDefs}
+          required={requireFullMatch}
+        />
+        <StatsLevelCheckDefsList
+          title="P-13/13 MATCHING"
+          conditions={activeTarget.prevLevelCheckDefs}
+          prefixes={{ subject: "P-", band: "PP-" }}
+          required={requirePrevFullMatch}
+        />
+      </div>
+
       {error && <p className="text-[11px] text-rose-400">{error}</p>}
       {command && <p className="text-[11px] text-emerald-400">Workflow command queued — run it from the prompt to persist.</p>}
       <div className="flex justify-end gap-2 pt-1">
