@@ -26,7 +26,7 @@ import {
   resolveSignalStatus,
   type SignalLifecycleStatus,
 } from "@/lib/signalStatus";
-import { cprSessionDayKey, getTPlusOneSignals } from "@/lib/signalCarryForward";
+import { cprSessionDayKey } from "@/lib/signalCarryForward";
 import { Views } from "@/lib/ViewsSidebar";
 import { formatTradFiSubtitle } from "@/lib/tradfiDisplay";
 import { getBinanceAssetClass } from "@/lib/binance";
@@ -52,7 +52,6 @@ import {
   ArrowDown,
   ShieldAlert,
   Target,
-  Cloud,
   Clock,
   X,
   ExternalLink,
@@ -941,11 +940,9 @@ export default function SignalDesk({
   const sourceFilter = sourceFilterProp ?? sourceFilterState;
   const setSourceFilter = onSourceFilterChange ?? setSourceFilterState;
   const [directionFilter, setDirectionFilter] = useState<"all" | "Up" | "Down">("all");
-  // Status filter — "saved" = already touched entry and sitting in the
-  // Journal (item.isTriggered); "ready" = matched an Active Signal but
-  // hasn't touched entry yet, still being watched (item.isSaved &&
-  // !item.isTriggered) — same split the header's Auto-Saved/Ready
-  // (Watching) badges use. "all" applies no status filtering.
+  // Status filter — "saved" = an active Screener signal has touched entry;
+  // "ready" = it matched an Active Signal but hasn't touched entry yet.
+  // Journal outcomes still determine whether the trade is terminal.
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [selectedSignalId, setSelectedSignalId] = useState<string>(activeSignal || "");
   const [carryVersion, setCarryVersion] = useState(0);
@@ -1125,6 +1122,7 @@ export default function SignalDesk({
 
   // Generate live signal cards
   const signals = useMemo<SignalItem[]>(() => {
+    const currentDay = cprSessionDayKey(Date.now());
     // Keep existing ready-match carry cards on every rendering path.
     const appendCarry = (list: SignalItem[]): SignalItem[] => {
       const seen = new Set(list.map((item) => item.id));
@@ -1221,124 +1219,6 @@ export default function SignalDesk({
       }
       return list.filter((item) => isDeskSource(item.source));
     };
-
-    const now = Date.now();
-    const currentDay = cprSessionDayKey(now);
-    const carried = getTPlusOneSignals(journalSignals, now)
-      .filter(
-        (saved) =>
-          isDeskSource(saved.source) &&
-          (sourceFilter === "all" || saved.source === sourceFilter) &&
-          (!selectedSignalId ||
-            saved.patternId === selectedSignalId ||
-            saved.patternName === selectedSignalId),
-      )
-      .map((saved): SignalItem | null => {
-        const row = results?.find(
-          (candidate) =>
-            candidate.source === saved.source &&
-            candidate.symbol.toUpperCase() === saved.symbol.toUpperCase(),
-        );
-        const symbol = symbols?.find(
-          (candidate) =>
-            candidate.source === saved.source &&
-            candidate.symbol.toUpperCase() === saved.symbol.toUpperCase(),
-        );
-        const direction: "Up" | "Down" =
-          saved.direction === "Down" || saved.direction === "SHORT" ? "Down" : "Up";
-        const currentPrice = row?.currentPrice ?? symbol?.currentPrice ?? saved.currentPrice;
-        const extremesAreCurrent = row?.todayExtremesDay === currentDay;
-        const journalStatus =
-          saved.status === "ACTIVE"
-            ? resolveCardStatus(
-                "ACTIVE",
-                direction,
-                saved.entry,
-                saved.target,
-                saved.sl,
-                currentPrice,
-                extremesAreCurrent ? row?.todayHigh : undefined,
-                extremesAreCurrent ? row?.todayLow : undefined,
-              )
-            : saved.status;
-        const pivot = row?.todayCPR.pivot ?? symbol?.pivot ?? 0;
-        const r1 = row?.todayCPR.r1 ?? symbol?.r1 ?? 0;
-        const s1 = row?.todayCPR.s1 ?? symbol?.s1 ?? 0;
-        const r2 = row?.todayCPR.r2 ?? symbol?.r2 ?? 0;
-        const s2 = row?.todayCPR.s2 ?? symbol?.s2 ?? 0;
-        const r3 = row?.todayCPR.r3 ?? symbol?.r3;
-        const s3 = row?.todayCPR.s3 ?? symbol?.s3;
-        const r4 = row?.todayCPR.r4 ?? symbol?.r4 ?? 0;
-        const s4 = row?.todayCPR.s4 ?? symbol?.s4 ?? 0;
-        const isTriggered = true;
-        return {
-          id: saved.id,
-          symbol: saved.symbol,
-          source: saved.source,
-          timeframe: saved.timeframe || "Daily / 1D",
-          direction,
-          type: `${saved.patternName} Setup`,
-          patternName: saved.patternName,
-          patternId: saved.patternId || saved.patternName,
-          category: resolveCategory(row, saved.patternId || ""),
-          triggerPrice: saved.entry,
-          currentPrice,
-          targetPrice: saved.target,
-          stopPrice: saved.sl,
-          targetLevel: saved.targetLevel || "Target",
-          entryLevel: saved.entryLevel || "Entry",
-          stoplossLevel: saved.stopLevel || "Stop",
-          riskReward: saved.rr,
-          cprStatus: `${saved.patternName} (T+1)`,
-          pivot,
-          r1,
-          s1,
-          r2,
-          s2,
-          r3,
-          s3,
-          r4,
-          s4,
-          change24h: row?.change24h ?? symbol?.change24h,
-          timestamp: "T+1",
-          isSaved: true,
-          isTriggered,
-          triggeredAt:
-            saved.entryTimeSource === "exchange_trade"
-              ? saved.dateStr
-              : "Entry time unverified",
-          journalStatus,
-          tPlusOne: true,
-          journalSignalId: saved.id,
-          pDayText: row ? exclusivePDayBadge(row)?.text : undefined,
-          pDayClassName: row ? exclusivePDayBadge(row)?.className : undefined,
-          pDayStyle: row ? exclusivePDayBadge(row)?.style : undefined,
-          ppDayText: row ? exclusivePPDayBadge(row)?.text : undefined,
-          ppDayClassName: row ? exclusivePPDayBadge(row)?.className : undefined,
-          ppDayStyle: row ? exclusivePPDayBadge(row)?.style : undefined,
-          prevWidthPct: row?.prevCPR.widthPct,
-          todayWidthPct: row?.todayCPR.widthPct,
-          compressionRatio: row?.compressionRatio,
-          assetClass: row?.assetClass ?? getBinanceAssetClass(saved.symbol),
-        };
-      })
-      .filter((item): item is SignalItem => item !== null);
-    const carriedKeys = new Set(
-      carried.map(
-        (item) =>
-          `${item.source}:${item.symbol.toUpperCase()}:${item.patternId || item.patternName}`,
-      ),
-    );
-    const mergeCarried = (items: SignalItem[]) =>
-      appendCarry([
-        ...items.filter(
-        (item) =>
-          !carriedKeys.has(
-            `${item.source}:${item.symbol.toUpperCase()}:${item.patternId || item.patternName}`,
-          ),
-        ),
-        ...carried,
-      ]);
 
     // If external symbols were passed explicitly, map them
     if (symbols && symbols.length > 0) {
@@ -1577,10 +1457,10 @@ export default function SignalDesk({
           compressionRatio: matchRow?.compressionRatio,
         };
       });
-      return mergeCarried(currentItems);
+      return appendCarry(currentItems);
     }
 
-    if (!results || results.length === 0) return mergeCarried([]);
+    if (!results || results.length === 0) return appendCarry([]);
 
     // One card per (View × symbol) match so SIGNALS(N) equals the grid size.
     // Same symbol on two Views → two cards (e.g. multi-view or carry-over setups).
@@ -1717,8 +1597,8 @@ export default function SignalDesk({
       }
     }
 
-    return mergeCarried(list);
-  }, [symbols, results, viewPills, activeSignalSymbols, resultsBySymbol, selectedSignalId, activeSignal, activeSignalLabel, getTriggeredAt, getJournalMatch, carryVersion, sourceFilter, journalSignals]);
+    return appendCarry(list);
+  }, [symbols, results, viewPills, activeSignalSymbols, resultsBySymbol, selectedSignalId, activeSignal, activeSignalLabel, getTriggeredAt, getJournalMatch, carryVersion, sourceFilter]);
 
   // Persist live Pass/Fail onto Journal so Desk / Journal stay aligned without
   // waiting for the Journal page's evaluate pass.
@@ -1930,9 +1810,9 @@ R/R: ${item.riskReward}`;
             dropping badges to a second line. */}
         <div className="flex items-center gap-2 flex-nowrap overflow-x-auto">
           <div className="shrink-0 bg-[#131b26] border border-[#1e2d3d] rounded-lg px-3 py-1.5 flex items-center gap-2 text-xs text-emerald-400">
-            <Cloud className="w-3.5 h-3.5 text-emerald-400" />
+            <Radio className="w-3.5 h-3.5 text-emerald-400" />
             <span className="font-medium text-slate-300">
-              Active (In Journal): <strong className="text-emerald-400 font-mono font-bold">{stats.saved}</strong>
+              Active (In Screener): <strong className="text-emerald-400 font-mono font-bold">{stats.saved}</strong>
             </span>
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
           </div>
@@ -2123,9 +2003,9 @@ R/R: ${item.riskReward}`;
             </button>
           </div>
 
-          {/* Status Filter — All / Active (open, in Journal) / Ready
-              (watching for entry) / Pass / Fail. Active excludes terminal
-              PASS/FAIL/EXPIRED outcomes so they only appear under Pass/Fail. */}
+          {/* Status Filter — All / Active (open in the Screener feed) / Ready
+              (watching for entry) / Pass / Fail. Terminal Journal outcomes
+              remain separated into Pass and Fail. */}
           <div className="flex gap-0.5 p-0.5 rounded-md border border-[#22354a] bg-[#151e2c] mr-3">
             <button
               onClick={() => setStatusFilter("all")}
