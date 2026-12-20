@@ -406,6 +406,7 @@ export default function Screener({
   focusSymbol,
   onFocusSymbolConsumed,
   onScanStatus,
+  onScanningChange,
   journalSignals = [],
 }: {
   activeSignal?: string;
@@ -456,6 +457,8 @@ export default function Screener({
   onFocusSymbolConsumed?: () => void;
   /** Text for the app's top status strip ("Scanned Binance @ …"), or null when none. */
   onScanStatus?: (label: string | null) => void;
+  /** True while any source tab is mid-scan — App hides the left nav. */
+  onScanningChange?: (scanning: boolean) => void;
   /** Persisted signals used to show open T+1 trades with their original levels. */
   journalSignals?: LoggedSignal[];
 }) {
@@ -2069,6 +2072,12 @@ export default function Screener({
     onScanStatus?.(scanStatusLabel);
   }, [scanStatusLabel, onScanStatus]);
   useEffect(() => () => onScanStatus?.(null), [onScanStatus]);
+
+  const isScanningNow = currentStatus === "scanning";
+  useEffect(() => {
+    onScanningChange?.(isScanningNow);
+  }, [isScanningNow, onScanningChange]);
+  useEffect(() => () => onScanningChange?.(false), [onScanningChange]);
 
   const currentFilteredCount =
     activeTab === "combined" ? combinedResults.length

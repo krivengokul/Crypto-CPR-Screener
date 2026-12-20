@@ -110,6 +110,8 @@ function App() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [mode, setMode] = useState<SidebarMode>(getSavedMode);
   const [scanStatus, setScanStatus] = useState<string | null>(null);
+  /** Screener reports true while Binance/Delta/CoinDCX scan is in flight. */
+  const [isScanning, setIsScanning] = useState(false);
   const modeRef = useRef(mode);
   modeRef.current = mode;
 
@@ -642,17 +644,20 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <div className="flex min-h-screen bg-background">
-          <ViewsSidebar
-            activeSignal={activeSignal}
-            onSelect={handleSignalSelect}
-            collapsed={sidebarCollapsed}
-            onToggle={handleToggle}
-            mobileOpen={mobileOpen}
-            onMobileClose={() => setMobileOpen(false)}
-            mode={mode}
-            onModeChange={handleModeChange}
-            counts={patternCounts}
-          />
+          {/* Hide left nav during Screener scans so the progress bar has full width. */}
+          {!(mode === "scanner" && isScanning) && (
+            <ViewsSidebar
+              activeSignal={activeSignal}
+              onSelect={handleSignalSelect}
+              collapsed={sidebarCollapsed}
+              onToggle={handleToggle}
+              mobileOpen={mobileOpen}
+              onMobileClose={() => setMobileOpen(false)}
+              mode={mode}
+              onModeChange={handleModeChange}
+              counts={patternCounts}
+            />
+          )}
           {/* Column: scrollable pages + real footer at the bottom-right of this column */}
           <div className="relative flex min-h-screen min-w-0 flex-1 flex-col">
             {/* Top status strip (mirrors the footer): centre = scan status, right = current date/time */}
@@ -707,6 +712,7 @@ function App() {
                     focusSymbol={mode === "scanner" ? focusSymbol : null}
                     onFocusSymbolConsumed={() => setFocusSymbol(null)}
                     onScanStatus={setScanStatus}
+                    onScanningChange={setIsScanning}
                     journalSignals={journalSignals}
                   />
                 ) : (
