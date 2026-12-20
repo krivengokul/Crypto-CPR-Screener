@@ -890,6 +890,10 @@ function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: ()
     );
   }
 
+  // Function declarations are hoisted, so the guard above does not narrow
+  // `activeTarget` inside handleSave; capture the narrowed view in a const.
+  const editView = activeTarget;
+
   function handleSave() {
     const trimmedLabel = label.trim();
     if (!trimmedLabel) {
@@ -899,11 +903,11 @@ function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: ()
     const trimmedCandleCheck = candleCheck.trim();
     const trimmedPrevSize = prevCPRSize.trim();
     const trimmedTodaySize = todayCPRSize.trim();
-    const derived = activeTarget.levelCheckDefs;
-    const prevDerived = requirePrevFullMatch ? activeTarget.prevLevelCheckDefs : undefined;
+    const derived = editView.levelCheckDefs;
+    const prevDerived = requirePrevFullMatch ? editView.prevLevelCheckDefs : undefined;
 
     const res = editBacktestView(
-      activeTarget.key,
+      editView.key,
       composedKey,
       trimmedLabel,
       direction,
@@ -940,8 +944,8 @@ function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: ()
     const prevB64 = prevDerived ? encodeBase64Json(prevDerived) : "";
     const q = (s: string) => `"${s.replace(/"/g, "")}"`;
     const finalKey = res.updated?.key ?? composedKey;
-    const createdAt = res.updated?.createdAt ?? getViewCreatedAt(activeTarget) ?? new Date().toISOString();
-    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(gradingKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"}${b64 ? ` -f levelCheckDefs=${b64}` : ""} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    const createdAt = res.updated?.createdAt ?? getViewCreatedAt(editView) ?? new Date().toISOString();
+    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(editView.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(gradingKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"}${b64 ? ` -f levelCheckDefs=${b64}` : ""} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
     setCommand(cmd);
     setPendingWorkflowCommand({ title: "View update is ready to save", command: cmd }, () => onClose());
   }
