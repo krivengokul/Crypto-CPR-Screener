@@ -1076,9 +1076,9 @@ export default function Screener({
   );
 
   /**
-   * Legend (cards 1–3) only for a concrete View leaf in the left nav — not a
-   * category (TOUCH, LEVEL ABOVE, …). When a table row is focused, that row
-   * must list at least one entry in Active Views; otherwise hide the legend.
+   * When a table row is focused: true only if that row lists ≥1 View in the
+   * VIEW column. When no row is focused, true (legend gated separately by
+   * View-leaf / category rules).
    */
   const focusedRowHasActiveView = useMemo(() => {
     if (!focusedRowKey) return true;
@@ -2270,12 +2270,15 @@ export default function Screener({
           )}
         </div>
 
-        {/* Legend cards 1–3: only for a left-nav View leaf (not a category),
-            and only if the focused row has at least one Active View (or no row focused). */}
+        {/* Legend cards 1–3:
+            • Row selected → show only if that row has ≥1 View in the VIEW column
+              (category vs leaf does not matter).
+            • No row selected → show only for a concrete left-nav View leaf
+              (hide for categories / empty selection). */}
         {currentStatus === "done" &&
-          isSignalLeaf &&
-          focusedRowHasActiveView &&
-          (!!activeSignal || !!legendToastFocus) && (
+          (focusedRowKey
+            ? focusedRowHasActiveView
+            : isSignalLeaf && (!!activeSignal || !!legendToastFocus)) && (
         <ScreenerLegend
           activeSignal={activeSignal}
           focusToast={legendToastFocus}
