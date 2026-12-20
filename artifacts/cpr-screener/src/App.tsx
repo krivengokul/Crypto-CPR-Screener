@@ -39,7 +39,11 @@ import {
   getTPlusOneSignals,
   isPastTPlusOneWindow,
 } from "@/lib/signalCarryForward";
-import { removeCarryForJournalOutcomes } from "@/lib/signalCarry";
+import {
+  removeCarryForJournalOutcomes,
+  listValidCarryRecords,
+  removeCarryById,
+} from "@/lib/signalCarry";
 import { toast } from "@/hooks/use-toast";
 import { BuildFooter } from "@/components/BuildFooter";
 import { CurrentTimeStamp } from "@/components/CurrentTimeStamp";
@@ -328,6 +332,50 @@ function App() {
       });
     }
   }, [journalSignals, signalResults, journalRevision]);
+
+  // Carry rows only live while neither TP nor SL has been touched. The live
+  // checks miss a touch that happened earlier (price retraced, or it was
+  // yesterday's session), so verify each carry once against price history
+  // since its first match and drop it on PASS/FAIL.
+  const verifiedCarryRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (signalResults.length === 0) return;
+    for (const c of listValidCarryRecords(Date.now(), journalSignals)) {
+      if (c.source !== "binance" || verifiedCarryRef.current.has(c.id)) continue;
+      verifiedCarryRef.current.add(c.id);
+      const live = signalResults.find(
+        (r) => r.source === c.source && r.symbol.toUpperCase() === c.symbol.toUpperCase(),
+      );
+      const probe: LoggedSignal = {
+        id: c.id,
+        symbol: c.symbol,
+        source: "binance",
+        timeframe: "Daily / 1D",
+        direction: c.direction,
+        type: `${c.viewLabel} Setup`,
+        patternName: c.viewLabel,
+        patternId: c.viewKey,
+        entry: c.entry,
+        currentPrice: live?.currentPrice ?? c.entry,
+        target: c.target,
+        sl: c.sl,
+        rr: "",
+        cprStatus: "",
+        timestamp: c.entryTimestamp,
+        dateStr: "",
+        status: "ACTIVE",
+      };
+      void evaluateSignalOutcome(probe, live?.currentPrice)
+        .then((outcome) => {
+          if (outcome?.status === "PASS" || outcome?.status === "FAIL") {
+            removeCarryById(c.id);
+          }
+        })
+        .catch(() => {
+          verifiedCarryRef.current.delete(c.id);
+        });
+    }
+  }, [signalResults, journalSignals, journalRevision]);
 
   // Derive eligible setups from the scan, then use exchange trade streams to
   // catch their entry crossing. This prevents the next 15-second REST refresh

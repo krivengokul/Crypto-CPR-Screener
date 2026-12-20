@@ -158,6 +158,17 @@ export function resolveCarryAgainstLive(
   }
 }
 
+/** Remove one carry row (e.g. its TP/SL was reached in price history). */
+export function removeCarryById(id: string): void {
+  const rows = readAll();
+  const next = rows.filter((r) => r.id !== id);
+  if (next.length === rows.length) return;
+  writeAll(next);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SIGNAL_CARRY_RESOLVED_EVENT));
+  }
+}
+
 /** Drop rows past T+1 carry window. */
 export function pruneExpiredCarry(now: number = Date.now()): SignalCarryRecord[] {
   const kept = readAll().filter((r) => !isPastSignalCarryWindow(r.entryTimestamp, now));
