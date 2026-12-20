@@ -644,20 +644,18 @@ function App() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <div className="flex min-h-screen bg-background">
-          {/* Hide left nav during Screener scans so the progress bar has full width. */}
-          {!(mode === "scanner" && isScanning) && (
-            <ViewsSidebar
-              activeSignal={activeSignal}
-              onSelect={handleSignalSelect}
-              collapsed={sidebarCollapsed}
-              onToggle={handleToggle}
-              mobileOpen={mobileOpen}
-              onMobileClose={() => setMobileOpen(false)}
-              mode={mode}
-              onModeChange={handleModeChange}
-              counts={patternCounts}
-            />
-          )}
+          <ViewsSidebar
+            activeSignal={activeSignal}
+            onSelect={handleSignalSelect}
+            collapsed={sidebarCollapsed}
+            onToggle={handleToggle}
+            mobileOpen={mobileOpen}
+            onMobileClose={() => setMobileOpen(false)}
+            mode={mode}
+            onModeChange={handleModeChange}
+            counts={patternCounts}
+            hideTree={mode === "scanner" && isScanning}
+          />
           {/* Column: scrollable pages + real footer at the bottom-right of this column */}
           <div className="relative flex min-h-screen min-w-0 flex-1 flex-col">
             {/* Top status strip (mirrors the footer): centre = scan status, right = current date/time */}

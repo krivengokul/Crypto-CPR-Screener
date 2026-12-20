@@ -163,6 +163,11 @@ interface ViewsSidebarProps {
   // Shown next to each pattern's label as "(41)". Undefined/missing entries
   // (e.g. before the first scan completes) simply render no count.
   counts?: Record<string, number>;
+  /**
+   * When true (Screener mid-scan), keep the Live/Signals/… mode grid but hide
+   * the category / View tree below it so the scan progress is less cluttered.
+   */
+  hideTree?: boolean;
 }
 
 export default function ViewsSidebar({
@@ -175,6 +180,7 @@ export default function ViewsSidebar({
   mode,
   onModeChange,
   counts,
+  hideTree = false,
 }: ViewsSidebarProps) {
   // Which parent pattern is currently open in the tree
   const [expandedId, setExpandedId] = useState<string | null>(() => {
@@ -369,8 +375,8 @@ export default function ViewsSidebar({
           </div>
         </div>
 
-        {/* Tree nav */}
-        {mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && (
+        {/* Tree nav — hidden during Screener scan (mode grid stays visible) */}
+        {!hideTree && mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && (
         <nav
           style={{
             flex: 1,
@@ -699,8 +705,8 @@ export default function ViewsSidebar({
           }}
         />
 
-        {/* One icon per pattern */}
-        {mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && visiblePivotCategories.map((pattern) => {
+        {/* One icon per pattern — hidden during Screener scan */}
+        {!hideTree && mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && visiblePivotCategories.map((pattern) => {
           const Icon = pattern.icon;
           const children = visibleChildren(pattern.id);
           const isHighlighted =
