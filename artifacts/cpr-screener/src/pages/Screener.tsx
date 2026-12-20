@@ -1075,6 +1075,28 @@ export default function Screener({
     [activeSignal],
   );
 
+  /**
+   * Legend (cards 1–3) only for a concrete View leaf in the left nav — not a
+   * category (TOUCH, LEVEL ABOVE, …). When a table row is focused, that row
+   * must list at least one entry in Active Views; otherwise hide the legend.
+   */
+  const focusedRowHasActiveView = useMemo(() => {
+    if (!focusedRowKey) return true;
+    const day = utcTodayISO();
+    const match = (source: string, symbol: string) =>
+      focusedRowKey === `${source}-${symbol}-${day}`;
+    for (const r of allResults) {
+      if (match("binance", r.symbol)) return getMatchingSignals({ ...r, source: "binance" }).length > 0;
+    }
+    for (const r of deltaAllResults) {
+      if (match("delta", r.symbol)) return getMatchingSignals({ ...r, source: "delta" }).length > 0;
+    }
+    for (const r of coindcxAllResults) {
+      if (match("coindcx", r.symbol)) return getMatchingSignals({ ...r, source: "coindcx" }).length > 0;
+    }
+    return false;
+  }, [focusedRowKey, allResults, deltaAllResults, coindcxAllResults]);
+
   // Display name of the currently selected signal (the highlighted "SIGNALS:"
   // pill) for the "Levels VIEW" badge in each row's expanded S/R ladder.
   // activeGenericSignal already covers both ways a specific View gets
@@ -2248,10 +2270,11 @@ export default function Screener({
           )}
         </div>
 
-        {/* Legend — hidden while idle/scanning, and when nothing is selected
-            and Card 2 has no focus (Show All with no toast/row/search).
-            Card 2 still self-hides when focusToast is empty placeholders. */}
+        {/* Legend cards 1–3: only for a left-nav View leaf (not a category),
+            and only if the focused row has at least one Active View (or no row focused). */}
         {currentStatus === "done" &&
+          isSignalLeaf &&
+          focusedRowHasActiveView &&
           (!!activeSignal || !!legendToastFocus) && (
         <ScreenerLegend
           activeSignal={activeSignal}

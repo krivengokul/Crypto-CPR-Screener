@@ -1106,7 +1106,7 @@ export function ScreenerTableHeader({
           className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider min-w-[180px]"
           title="Every View this row currently satisfies, across all categories"
         >
-          Active Views
+          VIEW
         </th>
         <th
           className="px-3 py-3 text-left text-xs font-semibold text-muted-foreground uppercase tracking-wider whitespace-nowrap cursor-pointer hover:text-foreground"
