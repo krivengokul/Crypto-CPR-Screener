@@ -1341,11 +1341,16 @@ export const LEVELSABOVE_VIEWS: ViewDef[] = [
         requireFullMatch: true,
       },
     {
-        key: "S1-Mini-C-A-C-AA-CU3L3-SL-GapBA-PR4",
-        label: "2PM-UP-S1PR4-10PM",
+        key: "S1-PPVA+CA-pLarge+Mini-C-A-C-AA-CU3L3-SL-GapBA-PR4",
+        createdAt: "2026-11-23T16:33:04.000Z",
+        updatedAt: "2026-12-20T02:34:35.227Z",
+        label: "2PM-L14MI-S1PR4-10PM",
         parentKey: "C-A-C-AA-CU3L3",
-        condition: (r) => passesView(r, "C-A-C-AA-CU3L3") && matchesGapBadge(r, "SL-GapBA") && matchesCPRSize(r, undefined, "mini"),
+        conditionKey: "C-A-C-AA-CU3L3",
+        condition: (r) => passesView(r, "C-A-C-AA-CU3L3") && matchesGapBadge(r, "SL-GapBA") && matchesCandleCheck(r, "PPVA+CA") && matchesCPRSize(r, "large", undefined) && matchesCPRSize(r, undefined, "mini"),
         standalone: true,
+        candleCheck: "PPVA+CA",
+        prevCPRSize: "large",
         todayCPRSize: "mini",
         kind: "view",
         direction: "Up",
@@ -1462,6 +1467,113 @@ export const LEVELSABOVE_VIEWS: ViewDef[] = [
       }
     ],
         requireFullMatch: true,
+        prevLevelCheckDefs: [
+      {
+        "key": "r4",
+        "subject": "previous",
+        "bandKeys": [
+          "r2",
+          "r1"
+        ]
+      },
+      {
+        "key": "r3",
+        "subject": "previous",
+        "bandKeys": [
+          "r1",
+          "prevHigh"
+        ]
+      },
+      {
+        "key": "r2",
+        "subject": "previous",
+        "bandKeys": [
+          "prevHigh",
+          "tc"
+        ]
+      },
+      {
+        "key": "prevHigh",
+        "subject": "previous",
+        "bandKeys": [
+          "tc",
+          "pivot"
+        ]
+      },
+      {
+        "key": "r1",
+        "subject": "previous",
+        "bandKeys": [
+          "pivot",
+          "bc"
+        ]
+      },
+      {
+        "key": "tc",
+        "subject": "previous",
+        "bandKeys": [
+          "bc",
+          "s1"
+        ]
+      },
+      {
+        "key": "pivot",
+        "subject": "previous",
+        "bandKeys": [
+          "bc",
+          "s1"
+        ]
+      },
+      {
+        "key": "bc",
+        "subject": "previous",
+        "bandKeys": [
+          "bc",
+          "s1"
+        ]
+      },
+      {
+        "key": "prevLow",
+        "subject": "previous",
+        "bandKeys": [
+          "s1",
+          "prevLow"
+        ]
+      },
+      {
+        "key": "s1",
+        "subject": "previous",
+        "bandKeys": [
+          "prevLow",
+          "s2"
+        ]
+      },
+      {
+        "key": "s2",
+        "subject": "previous",
+        "bandKeys": [
+          "prevLow",
+          "s2"
+        ]
+      },
+      {
+        "key": "s3",
+        "subject": "previous",
+        "bandKeys": [
+          "s2",
+          "s3"
+        ]
+      },
+      {
+        "key": "s4",
+        "subject": "previous",
+        "bandKeys": [
+          "s3",
+          "s4"
+        ]
+      }
+    ],
+        requirePrevFullMatch: true,
       },
     {
         key: "TC-CA-E-A-AA-E-EU3L3-RH-AAGap-PR4",
