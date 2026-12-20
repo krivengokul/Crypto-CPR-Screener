@@ -14,6 +14,7 @@ import { getTradFiDisplay } from "./tradfiDisplay";
 import { readHideTradfiWeekend, shouldHideTradfiCommodRow } from "./weekendMarketFilter";
 import {
   filterCompletedCarryRecords,
+  isCarryRecordCompleted,
   type JournalCarryOutcome,
 } from "./signalCarryForward";
 
@@ -116,8 +117,11 @@ export function pruneExpiredCarry(now: number = Date.now()): SignalCarryRecord[]
 }
 
 /** Valid carry rows still inside T..T+1 window. */
-export function listValidCarryRecords(now: number = Date.now()): SignalCarryRecord[] {
-  return readAll().filter((r) => {
+export function listValidCarryRecords(
+  now: number = Date.now(),
+  journalSignals: readonly JournalCarryOutcome[] = [],
+): SignalCarryRecord[] {
+  return filterCompletedCarryRecords(readAll(), journalSignals).filter((r) => {
     if (!isDeskSource(r.source)) return false;
     if (isPastSignalCarryWindow(r.entryTimestamp, now)) return false;
     // Same Week filter as the live pool: hidden TRADFI/COMMOD symbols must not
@@ -164,9 +168,10 @@ export function syncCarryFromLiveMatches(
     assetClass?: "COMMOD" | "TRADFI";
   }>,
   now: number = Date.now(),
+  journalSignals: readonly JournalCarryOutcome[] = [],
 ): void {
   const hideTradfiWeekend = readHideTradfiWeekend();
-  let rows = readAll().filter((r) =>
+  let rows = filterCompletedCarryRecords(readAll(), journalSignals).filter((r) =>
     !isPastSignalCarryWindow(r.entryTimestamp, now) &&
     !shouldHideTradfiCommodRow(
       resolveCarryAssetClass(r.symbol, r.assetClass),
@@ -186,6 +191,17 @@ export function syncCarryFromLiveMatches(
       continue;
     }
     const existing = byId.get(id);
+    const candidate = {
+      source: m.source,
+      symbol: m.symbol.toUpperCase(),
+      viewKey: m.viewKey,
+      viewLabel: m.viewLabel || m.viewKey,
+      entryDay: existing?.entryDay ?? utcDayKey(now),
+    };
+    if (isCarryRecordCompleted(candidate, journalSignals)) {
+      byId.delete(id);
+      continue;
+    }
     // Judge TP/SL against the levels the carry actually trades: the stored
     // first-day levels when it already exists (today's CPR levels differ on T+1).
     const lv = existing ?? m;

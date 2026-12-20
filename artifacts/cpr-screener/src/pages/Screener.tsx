@@ -1192,7 +1192,7 @@ export default function Screener({
 
     // Ready-match carry (T → T+1): persist live View matches that still have
     // open TP/SL. Binance/NIFTY only; Delta / CoinDCX tabs never read or add carry.
-    // Does not read Journal.
+    // Completed Journal outcomes must not recreate a same-session carry.
     const carryTab = activeTab !== "delta" && activeTab !== "coindcx";
     const carryMatches: Parameters<typeof syncCarryFromLiveMatches>[0] = [];
     // Live symbols per View (all sources in the pool) — used to add only the
@@ -1248,10 +1248,10 @@ export default function Screener({
       try {
         // Also run with no new matches so Week-off changes purge hidden
         // TRADFI/COMMOD carry instead of leaving stale left-nav counts.
-        syncCarryFromLiveMatches(carryMatches);
+        syncCarryFromLiveMatches(carryMatches, Date.now(), journalSignals);
         // Add carry symbols (still inside T..T+1) that today's scan no longer matches.
         const extra: Record<string, Set<string>> = {};
-        for (const c of listValidCarryRecords()) {
+        for (const c of listValidCarryRecords(Date.now(), journalSignals)) {
           const sym = c.symbol.toUpperCase();
           if (liveSymbolsByView[c.viewKey]?.has(sym)) continue;
           (extra[c.viewKey] ||= new Set()).add(sym);
@@ -1269,7 +1269,7 @@ export default function Screener({
     }
     // Category totals stay live-only; leaf View badges include carry.
     onCounts(counts);
-  }, [allResults, deltaAllResults, coindcxAllResults, activeTab, onCounts, hideTradfiWeekend, carryResolvedVersion]);
+  }, [allResults, deltaAllResults, coindcxAllResults, activeTab, onCounts, hideTradfiWeekend, carryResolvedVersion, journalSignals]);
 
   // NEW: per-view matching counts for the Views filter buttons rendered in
   // this screen ("(41)" suffix), computed off the same unfiltered pool used

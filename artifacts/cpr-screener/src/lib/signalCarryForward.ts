@@ -15,6 +15,26 @@ export interface JournalCarryOutcome {
   timestamp: number;
 }
 
+export function isCarryRecordCompleted<
+  T extends {
+    source: string;
+    symbol: string;
+    viewKey: string;
+    viewLabel: string;
+    entryDay: string;
+  },
+>(carry: T, signals: readonly JournalCarryOutcome[]): boolean {
+  return signals.some(
+    (signal) =>
+      (signal.status === "PASS" || signal.status === "FAIL" || signal.status === "EXPIRED") &&
+      carry.source === signal.source &&
+      carry.symbol.toUpperCase() === signal.symbol.toUpperCase() &&
+      carry.entryDay === cprSessionDayKey(signal.timestamp) &&
+      ((signal.patternId && carry.viewKey === signal.patternId) ||
+        (signal.patternName && carry.viewLabel === signal.patternName)),
+  );
+}
+
 export function filterCompletedCarryRecords<
   T extends {
     source: string;
@@ -24,20 +44,7 @@ export function filterCompletedCarryRecords<
     entryDay: string;
   },
 >(records: readonly T[], signals: readonly JournalCarryOutcome[]): T[] {
-  const completed = signals.filter(
-    (signal) => signal.status === "PASS" || signal.status === "FAIL" || signal.status === "EXPIRED",
-  );
-  return records.filter(
-    (carry) =>
-      !completed.some(
-        (signal) =>
-          carry.source === signal.source &&
-          carry.symbol.toUpperCase() === signal.symbol.toUpperCase() &&
-          carry.entryDay === cprSessionDayKey(signal.timestamp) &&
-          ((signal.patternId && carry.viewKey === signal.patternId) ||
-            (signal.patternName && carry.viewLabel === signal.patternName)),
-      ),
-  );
+  return records.filter((carry) => !isCarryRecordCompleted(carry, signals));
 }
 
 export function cprSessionDayKey(timestamp: number): string | null {
@@ -62,11 +69,7 @@ export function isTPlusOneSignal(
 ): boolean {
   const distance = dayDistance(now, signal.timestamp);
   if (distance !== 1) return false;
-  if (signal.status === "ACTIVE") return true;
-  return (
-    (signal.status === "PASS" || signal.status === "FAIL") &&
-    cprSessionDayKey(signal.evaluatedAt ?? 0) === cprSessionDayKey(now)
-  );
+  return signal.status === "ACTIVE";
 }
 
 export function isPastTPlusOneWindow(

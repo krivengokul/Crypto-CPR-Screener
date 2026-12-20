@@ -1129,7 +1129,7 @@ export default function SignalDesk({
       const haveCard = new Set(
         list.map((item) => `${item.source}|${item.symbol.toUpperCase()}|${item.patternId}`),
       );
-      const carryRows = listValidCarryRecords().filter((c) => {
+      const carryRows = listValidCarryRecords(Date.now(), journalSignals).filter((c) => {
         if (selectedSignalId && c.viewKey !== selectedSignalId) return false;
         if (sourceFilter !== "all" && c.source !== sourceFilter) return false;
         return true;
@@ -1598,7 +1598,7 @@ export default function SignalDesk({
     }
 
     return appendCarry(list);
-  }, [symbols, results, viewPills, activeSignalSymbols, resultsBySymbol, selectedSignalId, activeSignal, activeSignalLabel, getTriggeredAt, getJournalMatch, carryVersion, sourceFilter]);
+  }, [symbols, results, viewPills, activeSignalSymbols, resultsBySymbol, selectedSignalId, activeSignal, activeSignalLabel, getTriggeredAt, getJournalMatch, carryVersion, sourceFilter, journalSignals]);
 
   // Persist live Pass/Fail onto Journal so Desk / Journal stay aligned without
   // waiting for the Journal page's evaluate pass.

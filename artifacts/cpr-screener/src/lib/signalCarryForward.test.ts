@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   cprSessionDayKey,
+  filterCompletedCarryRecords,
   getTPlusOneSignals,
   isPastTPlusOneWindow,
   isTPlusOneSignal,
+  type JournalCarryOutcome,
 } from "./signalCarryForward.ts";
 
 const start = Date.parse("2026-12-10T00:00:00.000Z");
@@ -24,7 +26,7 @@ test("only ACTIVE signals from the immediately previous CPR day carry", () => {
   assert.equal(isPastTPlusOneWindow(active, followingSession), true);
 });
 
-test("only outcomes reached during T+1 remain visible in that session", () => {
+test("PASS and FAIL outcomes never carry into T+1", () => {
   const passOnNextDay = {
     timestamp: start,
     evaluatedAt: nextSession + 60_000,
@@ -35,9 +37,39 @@ test("only outcomes reached during T+1 remain visible in that session", () => {
     evaluatedAt: start + 60_000,
     status: "FAIL",
   };
-  assert.equal(isTPlusOneSignal(passOnNextDay, nextSession), true);
+  assert.equal(isTPlusOneSignal(passOnNextDay, nextSession), false);
   assert.equal(isTPlusOneSignal(failOnOriginalDay, nextSession), false);
-  assert.deepEqual(getTPlusOneSignals([passOnNextDay, failOnOriginalDay], nextSession), [
-    passOnNextDay,
-  ]);
+  assert.equal(isTPlusOneSignal({ ...passOnNextDay, status: "FAIL" }, nextSession), false);
+  assert.deepEqual(getTPlusOneSignals([passOnNextDay, failOnOriginalDay], nextSession), []);
+});
+
+test("completed Journal outcomes remove and prevent recreation of only their matching carry", () => {
+  const carry = {
+    source: "binance",
+    symbol: "INXUSDT",
+    viewKey: "view-a",
+    viewLabel: "View A",
+    entryDay: "2026-12-10",
+  };
+  const outcomes: JournalCarryOutcome[] = [
+    {
+      source: "binance",
+      symbol: "inxusdt",
+      patternId: "view-a",
+      patternName: "View A",
+      status: "PASS",
+      timestamp: start,
+      evaluatedAt: nextSession,
+    },
+  ];
+
+  assert.deepEqual(filterCompletedCarryRecords([carry], outcomes), []);
+  assert.deepEqual(
+    filterCompletedCarryRecords([{ ...carry, viewKey: "view-b", viewLabel: "View B" }], outcomes),
+    [{ ...carry, viewKey: "view-b", viewLabel: "View B" }],
+  );
+  assert.deepEqual(
+    filterCompletedCarryRecords([carry], [{ ...outcomes[0], status: "ACTIVE" }]),
+    [carry],
+  );
 });
