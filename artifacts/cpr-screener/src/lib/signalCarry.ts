@@ -12,8 +12,13 @@ import { isDeskSource } from "./deskSources";
 import { getBinanceAssetClass } from "./binance";
 import { getTradFiDisplay } from "./tradfiDisplay";
 import { readHideTradfiWeekend, shouldHideTradfiCommodRow } from "./weekendMarketFilter";
+import {
+  filterCompletedCarryRecords,
+  type JournalCarryOutcome,
+} from "./signalCarryForward";
 
 const STORAGE_KEY = "cpr_signal_carry_v1";
+export const SIGNAL_CARRY_RESOLVED_EVENT = "cpr_signal_carry_resolved";
 
 /** Resolve older carry rows too: use the scan's Binance map, then the known display table. */
 function resolveCarryAssetClass(
@@ -123,6 +128,18 @@ export function listValidCarryRecords(now: number = Date.now()): SignalCarryReco
     }
     return true;
   });
+}
+
+export function removeCarryForJournalOutcomes(
+  signals: readonly JournalCarryOutcome[],
+): void {
+  const rows = readAll();
+  const next = filterCompletedCarryRecords(rows, signals);
+  if (next.length === rows.length) return;
+  writeAll(next);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SIGNAL_CARRY_RESOLVED_EVENT));
+  }
 }
 
 /**

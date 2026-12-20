@@ -19,6 +19,7 @@ import {
   isSignalCompletedToday,
   SIGNALS_JOURNAL_UPDATED_EVENT,
   updateSignalOutcomeInCloud,
+  evaluateSignalOutcome,
   type LoggedSignal,
 } from "@/lib/signalTracker";
 import { LiveEntryCrossMonitor, type EntryCrossCandidate } from "@/lib/liveEntryCrossMonitor";
@@ -38,6 +39,7 @@ import {
   getTPlusOneSignals,
   isPastTPlusOneWindow,
 } from "@/lib/signalCarryForward";
+import { removeCarryForJournalOutcomes } from "@/lib/signalCarry";
 import { toast } from "@/hooks/use-toast";
 import { BuildFooter } from "@/components/BuildFooter";
 import { CurrentTimeStamp } from "@/components/CurrentTimeStamp";
@@ -136,6 +138,7 @@ function App() {
   const [signalResults, setSignalResults] = useState<CPRResultWithSource[]>([]);
   const [journalSignals, setJournalSignals] = useState<LoggedSignal[]>([]);
   const resolvingCarrySignalsRef = useRef<Set<string>>(new Set());
+  const checkedCarryHistoryRef = useRef<Set<string>>(new Set());
   // NEW: single shared Binance/Delta/Combined source, now driving BOTH the
   // Live Screener's own tab AND Signal Desk's Binance/Delta/All toggle —
   // they used to be two independent pieces of state, which is why
@@ -211,6 +214,7 @@ function App() {
     let cancelled = false;
     const bump = () => setJournalRevision((n) => n + 1);
     const mergeJournalSignals = (incoming: LoggedSignal[]) => {
+      removeCarryForJournalOutcomes(incoming);
       setJournalSignals((previous) => {
         const byId = new Map(previous.map((signal) => [signal.id, signal]));
         incoming.forEach((signal) =>
@@ -271,6 +275,29 @@ function App() {
 
       if (!carriedIds.has(signal.id)) continue;
       const row = liveRows.get(`${signal.source}:${signal.symbol.toUpperCase()}`);
+      if (!checkedCarryHistoryRef.current.has(signal.id)) {
+        checkedCarryHistoryRef.current.add(signal.id);
+        void evaluateSignalOutcome(signal, row?.currentPrice)
+          .then((outcome) => {
+            if (
+              outcome?.status === "PASS" ||
+              outcome?.status === "FAIL" ||
+              outcome?.status === "EXPIRED"
+            ) {
+              resolvingCarrySignalsRef.current.add(signal.id);
+              void updateSignalOutcomeInCloud(signal.id, {
+                ...outcome,
+                evaluatedAt: Date.now(),
+              });
+            }
+            setJournalRevision((revision) => revision + 1);
+          })
+          .catch((error: unknown) => {
+            console.warn("Could not verify T+1 signal history", signal.symbol, error);
+            setJournalRevision((revision) => revision + 1);
+          });
+        continue;
+      }
       if (!row) continue;
 
       const extremesAreCurrent = row.todayExtremesDay === dayKey;
@@ -298,7 +325,7 @@ function App() {
             : `T+1 stop hit at $${signal.sl.toFixed(4)}.`,
       });
     }
-  }, [journalSignals, signalResults]);
+  }, [journalSignals, signalResults, journalRevision]);
 
   // Derive eligible setups from the scan, then use exchange trade streams to
   // catch their entry crossing. This prevents the next 15-second REST refresh

@@ -23,7 +23,11 @@ import {
   matchesBelowPpLow,
   matchesPriceBreakdownActive,
 } from "@/lib/signalOutcome";
-import { syncCarryFromLiveMatches, listValidCarryRecords } from "@/lib/signalCarry";
+import {
+  syncCarryFromLiveMatches,
+  listValidCarryRecords,
+  SIGNAL_CARRY_RESOLVED_EVENT,
+} from "@/lib/signalCarry";
 import {
   TrendingUp,
   RefreshCw,
@@ -458,8 +462,14 @@ export default function Screener({
   // ── UI / filter state (stays in Screener) ─────────────────────────────
   const [sortKey, setSortKey] = useState<SortKey>("compressionRatio");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const [carryResolvedVersion, setCarryResolvedVersion] = useState(0);
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
+  useEffect(() => {
+    const handleCarryResolved = () => setCarryResolvedVersion((version) => version + 1);
+    window.addEventListener(SIGNAL_CARRY_RESOLVED_EVENT, handleCarryResolved);
+    return () => window.removeEventListener(SIGNAL_CARRY_RESOLVED_EVENT, handleCarryResolved);
+  }, []);
   const [priceRefreshing, setPriceRefreshing] = useState(false);
   const [showAll, setShowAll] = useState(true);
   /** Asset class chip: null = all, else CRYPTO | COMMOD | TRADFI. */
@@ -1259,7 +1269,7 @@ export default function Screener({
     }
     // Category totals stay live-only; leaf View badges include carry.
     onCounts(counts);
-  }, [allResults, deltaAllResults, coindcxAllResults, activeTab, onCounts, hideTradfiWeekend]);
+  }, [allResults, deltaAllResults, coindcxAllResults, activeTab, onCounts, hideTradfiWeekend, carryResolvedVersion]);
 
   // NEW: per-view matching counts for the Views filter buttons rendered in
   // this screen ("(41)" suffix), computed off the same unfiltered pool used

@@ -6,6 +6,40 @@ export interface CarryForwardSignal {
   status: string;
 }
 
+export interface JournalCarryOutcome {
+  source: string;
+  symbol: string;
+  patternId?: string;
+  patternName?: string;
+  status: string;
+  timestamp: number;
+}
+
+export function filterCompletedCarryRecords<
+  T extends {
+    source: string;
+    symbol: string;
+    viewKey: string;
+    viewLabel: string;
+    entryDay: string;
+  },
+>(records: readonly T[], signals: readonly JournalCarryOutcome[]): T[] {
+  const completed = signals.filter(
+    (signal) => signal.status === "PASS" || signal.status === "FAIL" || signal.status === "EXPIRED",
+  );
+  return records.filter(
+    (carry) =>
+      !completed.some(
+        (signal) =>
+          carry.source === signal.source &&
+          carry.symbol.toUpperCase() === signal.symbol.toUpperCase() &&
+          carry.entryDay === cprSessionDayKey(signal.timestamp) &&
+          ((signal.patternId && carry.viewKey === signal.patternId) ||
+            (signal.patternName && carry.viewLabel === signal.patternName)),
+      ),
+  );
+}
+
 export function cprSessionDayKey(timestamp: number): string | null {
   if (!Number.isFinite(timestamp) || timestamp <= 0) return null;
   return new Date(timestamp).toISOString().slice(0, 10);
