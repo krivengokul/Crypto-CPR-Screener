@@ -22,6 +22,7 @@ export function isCarryRecordCompleted<
     viewKey: string;
     viewLabel: string;
     entryDay: string;
+    entryTimestamp?: number;
   },
 >(carry: T, signals: readonly JournalCarryOutcome[]): boolean {
   return signals.some(
@@ -29,7 +30,12 @@ export function isCarryRecordCompleted<
       (signal.status === "PASS" || signal.status === "FAIL" || signal.status === "EXPIRED") &&
       carry.source === signal.source &&
       carry.symbol.toUpperCase() === signal.symbol.toUpperCase() &&
-      carry.entryDay === cprSessionDayKey(signal.timestamp) &&
+      // Same session day, or the journal row (entry-cross time) is not older than
+      // the carry's first match by more than a day — a UTC day-boundary mismatch
+      // must not let a finished PASS/FAIL signal carry to T+1.
+      (carry.entryDay === cprSessionDayKey(signal.timestamp) ||
+        (carry.entryTimestamp !== undefined &&
+          signal.timestamp >= carry.entryTimestamp - CPR_SESSION_DAY_MS)) &&
       ((signal.patternId && carry.viewKey === signal.patternId) ||
         (signal.patternName && carry.viewLabel === signal.patternName)),
   );
@@ -42,6 +48,7 @@ export function filterCompletedCarryRecords<
     viewKey: string;
     viewLabel: string;
     entryDay: string;
+    entryTimestamp?: number;
   },
 >(records: readonly T[], signals: readonly JournalCarryOutcome[]): T[] {
   return records.filter((carry) => !isCarryRecordCompleted(carry, signals));

@@ -25,6 +25,7 @@ import {
 } from "@/lib/signalOutcome";
 import {
   syncCarryFromLiveMatches,
+  resolveCarryAgainstLive,
   listValidCarryRecords,
   SIGNAL_CARRY_RESOLVED_EVENT,
 } from "@/lib/signalCarry";
@@ -1237,6 +1238,9 @@ export default function Screener({
             target: target as number,
             sl: sl as number,
             currentPrice: r.currentPrice,
+            todayHigh: r.todayHigh,
+            todayLow: r.todayLow,
+            todayExtremesDay: r.todayExtremesDay,
             targetLevel: viewDef.targetLabel,
             entryLevel: viewDef.entryLabel,
             stoplossLevel: viewDef.stoplossLabel,
@@ -1251,6 +1255,17 @@ export default function Screener({
       try {
         // Also run with no new matches so Week-off changes purge hidden
         // TRADFI/COMMOD carry instead of leaving stale left-nav counts.
+        // First drop any carry whose TP/SL was already touched (even if price retraced).
+        resolveCarryAgainstLive(
+          pool.map((r) => ({
+            source: ((r as { source?: string }).source as string) || "binance",
+            symbol: r.symbol,
+            currentPrice: r.currentPrice,
+            todayHigh: r.todayHigh,
+            todayLow: r.todayLow,
+            todayExtremesDay: r.todayExtremesDay,
+          })),
+        );
         syncCarryFromLiveMatches(carryMatches, Date.now(), journalSignals);
         // Add carry symbols (still inside T..T+1) that today's scan no longer matches.
         const extra: Record<string, Set<string>> = {};

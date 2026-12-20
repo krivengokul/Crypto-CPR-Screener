@@ -109,6 +109,55 @@ export function livePriceHitTpOrSl(
   return false;
 }
 
+/** Live row fields needed to see whether a carry's TP/SL has been touched. */
+export type CarryLiveRow = {
+  source: string;
+  symbol: string;
+  currentPrice?: number;
+  todayHigh?: number;
+  todayLow?: number;
+  /** Extremes only count when stamped with the current UTC session day. */
+  todayExtremesDay?: string;
+};
+
+function liveRowHitTpOrSl(
+  c: { direction: "Up" | "Down"; entry: number; target: number; sl: number },
+  row: CarryLiveRow,
+  now: number,
+): boolean {
+  if (livePriceHitTpOrSl(c.direction, c.entry, c.target, c.sl, row.currentPrice)) return true;
+  if (row.todayExtremesDay !== utcDayKey(now)) return false;
+  const hi = row.todayHigh;
+  const lo = row.todayLow;
+  const hasHi = hi !== undefined && Number.isFinite(hi) && hi > 0;
+  const hasLo = lo !== undefined && Number.isFinite(lo) && lo > 0;
+  if (c.direction === "Up") return (hasHi && hi! >= c.target) || (hasLo && lo! <= c.sl);
+  return (hasLo && lo! <= c.target) || (hasHi && hi! >= c.sl);
+}
+
+/**
+ * Remove carries whose TP or SL was touched (live price OR today's session
+ * high/low) — a finished PASS/FAIL signal must never carry to T+1, even when
+ * price has since retraced and the Journal has not caught up.
+ */
+export function resolveCarryAgainstLive(
+  rows: readonly CarryLiveRow[],
+  now: number = Date.now(),
+): void {
+  const stored = readAll();
+  if (stored.length === 0 || rows.length === 0) return;
+  const byKey = new Map(rows.map((r) => [`${r.source}:${r.symbol.toUpperCase()}`, r]));
+  const next = stored.filter((c) => {
+    const row = byKey.get(`${c.source}:${c.symbol.toUpperCase()}`);
+    return !(row && liveRowHitTpOrSl(c, row, now));
+  });
+  if (next.length === stored.length) return;
+  writeAll(next);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(SIGNAL_CARRY_RESOLVED_EVENT));
+  }
+}
+
 /** Drop rows past T+1 carry window. */
 export function pruneExpiredCarry(now: number = Date.now()): SignalCarryRecord[] {
   const kept = readAll().filter((r) => !isPastSignalCarryWindow(r.entryTimestamp, now));
@@ -162,6 +211,9 @@ export function syncCarryFromLiveMatches(
     target: number;
     sl: number;
     currentPrice?: number;
+    todayHigh?: number;
+    todayLow?: number;
+    todayExtremesDay?: string;
     targetLevel?: string;
     entryLevel?: string;
     stoplossLevel?: string;
@@ -205,7 +257,7 @@ export function syncCarryFromLiveMatches(
     // Judge TP/SL against the levels the carry actually trades: the stored
     // first-day levels when it already exists (today's CPR levels differ on T+1).
     const lv = existing ?? m;
-    if (livePriceHitTpOrSl(lv.direction, lv.entry, lv.target, lv.sl, m.currentPrice)) {
+    if (liveRowHitTpOrSl(lv, m, now)) {
       byId.delete(id);
       continue;
     }
