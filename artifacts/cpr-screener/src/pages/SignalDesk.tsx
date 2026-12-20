@@ -635,10 +635,10 @@ const SignalDeskCard = memo(
                 {statusUnderSymbol}
                 {directionArrow}
               </div>
-              {item.tPlusOne && (
+              {(item.tPlusOne || item.isCarry) && (
                 <span
                   className="inline-flex w-fit items-center rounded-md border border-cyan-400/40 bg-cyan-400/10 px-2 py-1 text-[10px] font-mono font-semibold leading-tight text-cyan-300"
-                  title="This trade was opened in the previous CPR session and remains on its original entry, target, and stop for T+1 only."
+                  title="This signal is carried from the previous CPR session and remains on its original entry, target, and stop for T+1 only."
                 >
                   T+1
                 </span>
@@ -1216,7 +1216,7 @@ export default function SignalDesk({
           journalStatus,
           requireFullMatch: getView(patternId)?.requireFullMatch === true,
           assetClass: live?.assetClass ?? getBinanceAssetClass(c.symbol),
-          isCarry: true,
+          isCarry: cprSessionDayKey(c.entryTimestamp) !== currentDay,
         });
       }
       return list.filter((item) => isDeskSource(item.source));
