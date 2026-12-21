@@ -1458,7 +1458,19 @@ function ScreenerTableRow({
           title="Click to expand ADK S/R ladder / focus legend"
         >
           <div className="flex items-start gap-1.5">
-            <span className="text-muted-foreground text-xs mt-0.5">{isExpanded ? "▼" : "▶"}</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                // Arrow only expands/hides the S/R ladder; it must not select the row.
+                e.stopPropagation();
+                toggleExpand(rowKey);
+              }}
+              className="-m-1 p-1 text-muted-foreground hover:text-foreground text-xs shrink-0"
+              title={isExpanded ? "Hide S/R ladder" : "Expand S/R ladder"}
+              aria-expanded={isExpanded}
+            >
+              {isExpanded ? "▼" : "▶"}
+            </button>
             {attachedChart && (
               <a
                 href={attachedChart.url}
