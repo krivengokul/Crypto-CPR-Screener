@@ -12,6 +12,7 @@ import { isDeskSource } from "./deskSources";
 import { getBinanceAssetClass } from "./binance";
 import { getTradFiDisplay } from "./tradfiDisplay";
 import { readHideTradfiWeekend, shouldHideTradfiCommodRow } from "./weekendMarketFilter";
+import { isViewCarryT1Enabled } from "./views/registry";
 import {
   filterCompletedCarryRecords,
   isCarryRecordCompleted,
@@ -169,21 +170,30 @@ export function removeCarryById(id: string): void {
   }
 }
 
-/** Drop rows past T+1 carry window. */
-export function pruneExpiredCarry(now: number = Date.now()): SignalCarryRecord[] {
-  const kept = readAll().filter((r) => !isPastSignalCarryWindow(r.entryTimestamp, now));
+/** Drop rows past T+1 carry window (or non-Carry T+1 Views past 05:30 IST). */
+export function pruneExpiredCarry(
+  now: number = Date.now(),
+  allowCarryView: (r: Pick<SignalCarryRecord, "viewKey" | "viewLabel">) => boolean = (r) =>
+    isViewCarryT1Enabled(r.viewKey, r.viewLabel),
+): SignalCarryRecord[] {
+  const kept = readAll().filter(
+    (r) => allowCarryView(r) && !isPastSignalCarryWindow(r.entryTimestamp, now, true),
+  );
   writeAll(kept);
   return kept;
 }
 
-/** Valid carry rows still inside T..T+1 window. */
+/** Valid carry rows still inside T..T+1 window for Views with Carry T+1 enabled. */
 export function listValidCarryRecords(
   now: number = Date.now(),
   journalSignals: readonly JournalCarryOutcome[] = [],
+  allowCarryView: (r: Pick<SignalCarryRecord, "viewKey" | "viewLabel">) => boolean = (r) =>
+    isViewCarryT1Enabled(r.viewKey, r.viewLabel),
 ): SignalCarryRecord[] {
   return filterCompletedCarryRecords(readAll(), journalSignals).filter((r) => {
     if (!isDeskSource(r.source)) return false;
-    if (isPastSignalCarryWindow(r.entryTimestamp, now)) return false;
+    if (!allowCarryView(r)) return false;
+    if (isPastSignalCarryWindow(r.entryTimestamp, now, true)) return false;
     // Same Week filter as the live pool: hidden TRADFI/COMMOD symbols must not
     // be counted or shown via carry either.
     if (r.source === "binance") {
@@ -232,10 +242,13 @@ export function syncCarryFromLiveMatches(
   }>,
   now: number = Date.now(),
   journalSignals: readonly JournalCarryOutcome[] = [],
+  allowCarryView: (r: Pick<SignalCarryRecord, "viewKey" | "viewLabel">) => boolean = (r) =>
+    isViewCarryT1Enabled(r.viewKey, r.viewLabel),
 ): void {
   const hideTradfiWeekend = readHideTradfiWeekend();
   let rows = filterCompletedCarryRecords(readAll(), journalSignals).filter((r) =>
-    !isPastSignalCarryWindow(r.entryTimestamp, now) &&
+    allowCarryView(r) &&
+    !isPastSignalCarryWindow(r.entryTimestamp, now, true) &&
     !shouldHideTradfiCommodRow(
       resolveCarryAssetClass(r.symbol, r.assetClass),
       hideTradfiWeekend,
@@ -245,6 +258,7 @@ export function syncCarryFromLiveMatches(
 
   for (const m of matches) {
     if (!isDeskSource(m.source) || !m.viewKey || !m.symbol) continue;
+    if (!allowCarryView({ viewKey: m.viewKey, viewLabel: m.viewLabel || m.viewKey })) continue;
     if (!Number.isFinite(m.entry) || !Number.isFinite(m.target) || !Number.isFinite(m.sl)) continue;
 
     const id = carryId(m.source, m.symbol, m.viewKey);
@@ -308,7 +322,9 @@ export function syncCarryFromLiveMatches(
 
   // Drop any remaining rows whose live price (if provided in a later pass) —
   // also prune expired again.
-  rows = Array.from(byId.values()).filter((r) => !isPastSignalCarryWindow(r.entryTimestamp, now));
+  rows = Array.from(byId.values()).filter(
+    (r) => allowCarryView(r) && !isPastSignalCarryWindow(r.entryTimestamp, now, true),
+  );
   writeAll(rows);
 }
 
@@ -316,8 +332,12 @@ export function syncCarryFromLiveMatches(
 export function applyLivePricesToCarry(
   priceByKey: Record<string, number>,
   now: number = Date.now(),
+  allowCarryView: (r: Pick<SignalCarryRecord, "viewKey" | "viewLabel">) => boolean = (r) =>
+    isViewCarryT1Enabled(r.viewKey, r.viewLabel),
 ): void {
-  const rows = readAll().filter((r) => !isPastSignalCarryWindow(r.entryTimestamp, now));
+  const rows = readAll().filter(
+    (r) => allowCarryView(r) && !isPastSignalCarryWindow(r.entryTimestamp, now, true),
+  );
   const next = rows.filter((r) => {
     const px = priceByKey[`${r.source}:${r.symbol}`] ?? priceByKey[r.symbol];
     if (livePriceHitTpOrSl(r.direction, r.entry, r.target, r.sl, px)) return false;

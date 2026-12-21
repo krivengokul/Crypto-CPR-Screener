@@ -194,6 +194,7 @@ const JournalRow = memo(function JournalRow({
           if (!view) return null;
           const fullOn = view.requireFullMatch === true;
           const prevOn = view.requirePrevFullMatch === true;
+          const carryOn = view.carryT1 === true;
           return (
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-mono">
               <span className={fullOn ? "text-emerald-400" : "text-slate-500"} title="13/13 Level Check required for this View">
@@ -201,6 +202,9 @@ const JournalRow = memo(function JournalRow({
               </span>
               <span className={prevOn ? "text-emerald-400" : "text-slate-500"} title="P-13/13 (prev vs prev-prev) required for this View">
                 P-13/13: {prevOn ? "ON" : "OFF"}
+              </span>
+              <span className={carryOn ? "text-cyan-300" : "text-slate-500"} title="Carry active trades across 05:30 IST into T+1">
+                T+1: {carryOn ? "ON" : "OFF"}
               </span>
             </div>
           );

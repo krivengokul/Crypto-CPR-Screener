@@ -21,22 +21,34 @@ export interface SignalOutcome {
 }
 
 /**
- * Journal carry window (UTC days): a signal entered on day T may stay ACTIVE
- * through T+1. From 00:00 UTC of T+2 onwards it is past the window and an
- * unresolved ACTIVE becomes EXPIRED. UTC calendar days (same as CPR / Journal),
- * not a rolling 24h from the clock time of entry.
+ * Active signal window end (UTC ms):
+ * - Same-day only (`carryT1 = false`): expires at 00:00 UTC of T+1 (05:30 IST).
+ * - Carry T+1 (`carryT1 = true`): stays open through T+1 and expires at 00:00 UTC of T+2.
  */
-export function isPastSignalCarryWindow(entryTimestamp: number, now: number = Date.now()): boolean {
-  if (!Number.isFinite(entryTimestamp)) return false;
+export function signalWindowEndMs(entryTimestamp: number, carryT1: boolean = true): number {
   const d = new Date(entryTimestamp);
-  const startOfT2 = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 2);
-  return now >= startOfT2;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + (carryT1 ? 2 : 1));
+}
+
+/**
+ * Journal carry window (UTC days): when `carryT1` is true, a signal entered on
+ * day T may stay ACTIVE through T+1 (expires at 00:00 UTC of T+2). When
+ * `carryT1` is false, it expires at 00:00 UTC of T+1 (05:30 IST rollover).
+ */
+export function isPastSignalCarryWindow(
+  entryTimestamp: number,
+  now: number = Date.now(),
+  carryT1: boolean = true,
+): boolean {
+  if (!Number.isFinite(entryTimestamp)) return false;
+  return now >= signalWindowEndMs(entryTimestamp, carryT1);
 }
 
 export function evaluateSignalCandles(
   signal: SignalOutcomeInput,
   candles: SignalOutcomeCandle[],
-  now = Date.now()
+  now = Date.now(),
+  carryT1: boolean = true,
 ): SignalOutcome {
   let highest = signal.entry;
   let lowest = signal.entry;
@@ -100,11 +112,13 @@ export function evaluateSignalCandles(
     }
   }
 
-  // Active may carry only through T+1 (entry UTC day + next UTC day).
-  // From the start of T+2, unresolved ACTIVE becomes EXPIRED — not left open.
-  if (status === "ACTIVE" && isPastSignalCarryWindow(signal.timestamp, now)) {
+  // Active may carry through T+1 only when `carryT1` is enabled; otherwise it
+  // expires at 00:00 UTC of T+1 (05:30 IST rollover).
+  if (status === "ACTIVE" && isPastSignalCarryWindow(signal.timestamp, now, carryT1)) {
     status = "EXPIRED";
-    outcomeNotes = "Expired after T+1 without hitting target or stop";
+    outcomeNotes = carryT1
+      ? "Expired after T+1 without hitting target or stop"
+      : "Expired at 05:30 IST rollover without hitting target or stop";
   }
 
   return {

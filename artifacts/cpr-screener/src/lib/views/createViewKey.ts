@@ -3,11 +3,22 @@ import { stripDisambiguationSuffixes } from "./gapBadges.ts";
 import type { LevelCheckCondition } from "./types.ts";
 
 /**
- * Remove the internal touch-category marker when composing a visible View code.
- * The original key remains unchanged for tree placement and pattern matching.
+ * Remove internal category/touch markers when composing a visible View code:
+ * - Always removes `-Unclassified` touch-category markers.
+ * - When `requireFullMatch` (13/13 MATCH) is enabled, omits a leading `BPS4-`
+ *   or `APR4-` prefix when followed by a pattern code (bare `"BPS4"` stays
+ *   unchanged). The original key remains unchanged for tree placement and
+ *   pattern matching.
  */
-export function patternSegmentForViewCode(key: string): string {
-  return String(key || "").replace(/-Unclassified\b/g, "");
+export function patternSegmentForViewCode(
+  key: string,
+  options?: { requireFullMatch?: boolean },
+): string {
+  let formatted = String(key || "").replace(/-Unclassified\b/g, "");
+  if (options?.requireFullMatch) {
+    formatted = formatted.replace(/^(?:BPS4|APR4)-(?=.+)/, "");
+  }
+  return formatted;
 }
 
 /** Normalize 13/13 MATCH flag (missing/undefined = off). */

@@ -837,6 +837,7 @@ function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: ()
   const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(
     () => activeTarget?.requirePrevFullMatch === true,
   );
+  const [carryT1, setCarryT1] = useState(() => activeTarget?.carryT1 === true);
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
 
@@ -862,6 +863,7 @@ function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: ()
     setGapBadge(pk.gapBadge ?? "");
     setRequireFullMatch(activeTarget.requireFullMatch === true);
     setRequirePrevFullMatch(activeTarget.requirePrevFullMatch === true);
+    setCarryT1(activeTarget.carryT1 === true);
     setError("");
     setCommand(null);
   }, [viewKey, activeTarget]);
@@ -923,6 +925,7 @@ function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: ()
       trimmedTodaySize || undefined,
       prevDerived,
       requirePrevFullMatch,
+      carryT1,
     );
     if (!res.ok) {
       setError(
@@ -945,7 +948,7 @@ function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: ()
     const q = (s: string) => `"${s.replace(/"/g, "")}"`;
     const finalKey = res.updated?.key ?? composedKey;
     const createdAt = res.updated?.createdAt ?? getViewCreatedAt(editView) ?? new Date().toISOString();
-    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(editView.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(gradingKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"}${b64 ? ` -f levelCheckDefs=${b64}` : ""} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(editView.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(gradingKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"}${b64 ? ` -f levelCheckDefs=${b64}` : ""} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""} -f carryT1=${carryT1 ? "true" : "false"}`;
     setCommand(cmd);
     setPendingWorkflowCommand({ title: "View update is ready to save", command: cmd }, () => onClose());
   }
@@ -1060,6 +1063,13 @@ function StatsEditViewPanel({ viewKey, onClose }: { viewKey: string; onClose: ()
         <label className="inline-flex cursor-pointer items-center gap-1.5">
           <input type="checkbox" checked={requirePrevFullMatch} onChange={(e) => setRequirePrevFullMatch(e.target.checked)} disabled={!!command} className="rounded border-slate-600" />
           P-13/13 MATCH
+        </label>
+        <label
+          className="inline-flex cursor-pointer items-center gap-1.5"
+          title="Carry ACTIVE trades & Ready matches past 05:30 IST into T+1, and grade Backtest across D + D+1."
+        >
+          <input type="checkbox" checked={carryT1} onChange={(e) => setCarryT1(e.target.checked)} disabled={!!command} className="rounded border-slate-600" />
+          Carry T+1
         </label>
       </div>
 

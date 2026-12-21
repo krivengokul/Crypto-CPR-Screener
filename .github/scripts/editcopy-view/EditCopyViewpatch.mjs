@@ -182,6 +182,7 @@ const overrides = {
   gapBadge: process.env.GAP_BADGE,
   requireFullMatch: process.env.REQUIRE_FULL_MATCH,
   requirePrevFullMatch: process.env.REQUIRE_PREV_FULL_MATCH,
+  carryT1: process.env.CARRY_T1,
 };
 
 if (!sourceKey || !newKey || !newLabel) {
@@ -459,6 +460,15 @@ const requirePrevFullMatchProperty =
     : requirePrevFullMatchRaw === "false"
       ? `\n    requirePrevFullMatch: false,`
       : "";
+const carryT1Raw = overrides.carryT1?.trim()?.toLowerCase();
+const carryT1Property =
+  carryT1Raw === "true"
+    ? `\n    carryT1: true,`
+    : carryT1Raw === "false"
+      ? `\n    carryT1: false,`
+      : readBooleanProp(sourceObj, "carryT1")
+        ? `\n    carryT1: true,`
+        : "";
 const createdAt =
   (isEdit ? getStringPropertyValue(sourceObj, "createdAt") : undefined) ??
   (createdAtInput ? new Date(createdAtInput).toISOString() : new Date().toISOString());
@@ -477,7 +487,7 @@ const newViewLiteral = `{
     getEntry: ${getEntryText},
     stoplossLabel: "${escapeForDoubleQuotedString(stoplossLabel)}",
     getStoploss: ${getStoplossText},
-    levelCheckDefs: ${levelCheckDefsJson},${requireFullMatchProperty}${prevLevelCheckDefsProperty}${requirePrevFullMatchProperty}
+    levelCheckDefs: ${levelCheckDefsJson},${requireFullMatchProperty}${prevLevelCheckDefsProperty}${requirePrevFullMatchProperty}${carryT1Property}
   }`;
 
 const topCat = resolveTopLevelCategoryKey(

@@ -33,6 +33,22 @@ export function getView(key: string): ViewDef | undefined {
   return idx === undefined ? undefined : VIEWS[idx];
 }
 
+/**
+ * Whether a View (`viewKey` or fallback `viewLabel`) has `Carry T+1` enabled.
+ * Returns false when the View is missing or `carryT1` is unset/false.
+ */
+export function isViewCarryT1Enabled(viewKey?: string, viewLabel?: string): boolean {
+  if (viewKey) {
+    const byKey = getView(viewKey);
+    if (byKey) return byKey.carryT1 === true;
+  }
+  if (viewLabel) {
+    const byLabel = VIEWS.find((v) => v.kind === "view" && v.label === viewLabel);
+    if (byLabel) return byLabel.carryT1 === true;
+  }
+  return false;
+}
+
 /** Bumped when a View is registered/updated in this browser session (Create/Copy/Edit). */
 let sessionViewsVersion = 0;
 const sessionViewsListeners = new Set<() => void>();

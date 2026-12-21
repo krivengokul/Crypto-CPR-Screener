@@ -8,10 +8,10 @@ export type TargetHitResult = {
 };
 
 /**
- * Grade target hit within entry day + next day.
+ * Grade target hit within entry day (and next day when `carryT1` is true).
  *
  * When `entryLevel` is provided, PASS/FAIL only apply if price crossed
- * that entry on entry day or next day (Up: high >= entry, Down: low <= entry).
+ * that entry within the allowed window (Up: high >= entry, Down: low <= entry).
  * Symbols that never touch entry are `not-triggered` and should be ignored
  * in PASS/FAIL counts.
  */
@@ -22,7 +22,9 @@ export function gradeTargetHit(
   entryDay: OHLC | null,
   nextDay: OHLC | null,
   entryLevel?: number | null,
+  carryT1 = true,
 ): TargetHitResult {
+  const effectiveNextDay = carryT1 ? nextDay : null;
   const hasEntryGate = entryLevel != null && Number.isFinite(entryLevel);
 
   const entryTouched = (candle: OHLC | null) =>
@@ -35,9 +37,9 @@ export function gradeTargetHit(
 
   // Require entry cross before any PASS/FAIL qualification
   if (hasEntryGate) {
-    const triggered = entryTouched(entryDay) || entryTouched(nextDay);
+    const triggered = entryTouched(entryDay) || entryTouched(effectiveNextDay);
     if (!triggered) {
-      if (!entryDay && !nextDay) {
+      if (!entryDay && !effectiveNextDay) {
         return { result: "insufficient-data", hitDate: null, daysToHit: null };
       }
       return { result: "not-triggered", hitDate: null, daysToHit: null };
@@ -48,7 +50,7 @@ export function gradeTargetHit(
     return { result: "pass", hitDate: entryDate, daysToHit: 0 };
   }
 
-  if (hitsTarget(nextDay)) {
+  if (hitsTarget(effectiveNextDay)) {
     const nextDate = new Date(`${entryDate}T00:00:00.000Z`);
     nextDate.setUTCDate(nextDate.getUTCDate() + 1);
     return {
@@ -59,7 +61,7 @@ export function gradeTargetHit(
   }
 
   return {
-    result: entryDay || nextDay ? "fail" : "insufficient-data",
+    result: entryDay || effectiveNextDay ? "fail" : "insufficient-data",
     hitDate: null,
     daysToHit: null,
   };

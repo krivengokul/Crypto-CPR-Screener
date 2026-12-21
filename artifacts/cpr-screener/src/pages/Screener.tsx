@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue, useSyncExternalStore, Fragment, type Dispatch, type SetStateAction } from "react";
 import { pivotcategories, Views, VIEW_LABEL_BY_ID } from "@/lib/ViewsSidebar";
-import { getView, VIEWS, computeGapBadge, getSessionViewsVersion, subscribeSessionViews } from "@/lib/views";
+import { getView, VIEWS, computeGapBadge, getSessionViewsVersion, subscribeSessionViews, isViewCarryT1Enabled } from "@/lib/views";
 import {
   getAllChartLinkRecords,
   getLocalCache,
@@ -1233,7 +1233,7 @@ export default function Screener({
     for (const subs of Object.values(Views)) {
       for (const s of subs) {
         const viewDef = carryTab ? getView(s.id) : undefined;
-        const canCarry = !!viewDef?.getEntry && !!viewDef?.getTarget;
+        const canCarry = !!viewDef?.getEntry && !!viewDef?.getTarget && viewDef.carryT1 === true;
         let n = 0;
         const live = new Set<string>();
         for (const r of pool) {
@@ -2164,7 +2164,9 @@ export default function Screener({
 
   const tPlusOneRows =
     activeTab === "binance" || activeTab === "combined"
-      ? getTPlusOneSignals(journalSignals).map((signal) => ({
+      ? getTPlusOneSignals(journalSignals, Date.now(), (signal) =>
+          isViewCarryT1Enabled(signal.patternId, signal.patternName),
+        ).map((signal) => ({
           signal,
           row: combinedAllResults.find(
             (candidate) =>

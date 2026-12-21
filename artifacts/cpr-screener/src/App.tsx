@@ -52,7 +52,7 @@ import PatternStats from "@/pages/PatternStats";
 import SignalsJournal from "./pages/SignalsJournal";
 import ViewsSidebar, { SCREENER_PATTERN_IDS, VIEW_LABEL_BY_ID, type SidebarMode } from "@/lib/ViewsSidebar";
 import SettingsPage from "./pages/SettingsPage";
-import { getView } from "@/lib/views";
+import { getView, isViewCarryT1Enabled } from "@/lib/views";
 import { Menu } from "lucide-react";
 
 const queryClient = new QueryClient();
@@ -259,7 +259,9 @@ function App() {
     const liveRows = new Map(
       signalResults.map((row) => [`${row.source}:${row.symbol.toUpperCase()}`, row]),
     );
-    const carries = getTPlusOneSignals(journalSignals, now);
+    const allowSignalCarryT1 = (signal: LoggedSignal) =>
+      isViewCarryT1Enabled(signal.patternId, signal.patternName);
+    const carries = getTPlusOneSignals(journalSignals, now, allowSignalCarryT1);
     const carriedIds = new Set(carries.map((signal) => signal.id));
     for (const signal of journalSignals) {
       if (
@@ -269,13 +271,42 @@ function App() {
         continue;
       }
 
-      if (isPastTPlusOneWindow(signal, now)) {
-        resolvingCarrySignalsRef.current.add(signal.id);
-        void updateSignalOutcomeInCloud(signal.id, {
-          status: "EXPIRED",
-          evaluatedAt: now,
-          outcomeNotes: "T+1 window ended at the 05:30 IST CPR session rollover without TP or SL.",
-        });
+      const allowCarryT1 = allowSignalCarryT1(signal);
+      if (isPastTPlusOneWindow(signal, now, allowCarryT1)) {
+        if (!checkedCarryHistoryRef.current.has(signal.id)) {
+          checkedCarryHistoryRef.current.add(signal.id);
+          void evaluateSignalOutcome(signal)
+            .then((outcome) => {
+              resolvingCarrySignalsRef.current.add(signal.id);
+              const resolved =
+                outcome?.status === "PASS" ||
+                outcome?.status === "FAIL" ||
+                outcome?.status === "EXPIRED"
+                  ? outcome
+                  : {
+                      status: "EXPIRED" as const,
+                      outcomeNotes: allowCarryT1
+                        ? "T+1 window ended at the 05:30 IST CPR session rollover without TP or SL."
+                        : "Same-day (T) window ended at the 05:30 IST CPR session rollover without TP or SL.",
+                    };
+              void updateSignalOutcomeInCloud(signal.id, {
+                ...resolved,
+                evaluatedAt: Date.now(),
+              });
+              setJournalRevision((revision) => revision + 1);
+            })
+            .catch(() => {
+              resolvingCarrySignalsRef.current.add(signal.id);
+              void updateSignalOutcomeInCloud(signal.id, {
+                status: "EXPIRED",
+                evaluatedAt: Date.now(),
+                outcomeNotes: allowCarryT1
+                  ? "T+1 window ended at the 05:30 IST CPR session rollover without TP or SL."
+                  : "Same-day (T) window ended at the 05:30 IST CPR session rollover without TP or SL.",
+              });
+              setJournalRevision((revision) => revision + 1);
+            });
+        }
         continue;
       }
 
@@ -383,7 +414,9 @@ function App() {
   const entryCrossCandidates = useMemo(() => {
     if (signalResults.length === 0) return [] as EntryCrossCandidate[];
     const carryKeys = new Set(
-      getTPlusOneSignals(journalSignals)
+      getTPlusOneSignals(journalSignals, Date.now(), (signal) =>
+        isViewCarryT1Enabled(signal.patternId, signal.patternName),
+      )
         .filter((signal) => signal.status === "ACTIVE")
         .map(
           (signal) =>
@@ -481,7 +514,9 @@ function App() {
   const activeCarryKeysRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     activeCarryKeysRef.current = new Set(
-      getTPlusOneSignals(journalSignals)
+      getTPlusOneSignals(journalSignals, Date.now(), (signal) =>
+        isViewCarryT1Enabled(signal.patternId, signal.patternName),
+      )
         .filter((signal) => signal.status === "ACTIVE")
         .map(
           (signal) =>

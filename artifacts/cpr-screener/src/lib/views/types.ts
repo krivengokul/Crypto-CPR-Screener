@@ -61,6 +61,12 @@ export interface ViewDef {
    * full 13/13 match against prevLevelCheckDefs (`P-13/13 MATCH`).
    */
   requirePrevFullMatch?: boolean;
+  /**
+   * When true (`Carry T+1`), ACTIVE trades and Ready matches carry across the
+   * 05:30 IST (00:00 UTC) rollover into T+1, and Backtest grades across D + D+1.
+   * When false/omitted, the View is same-day only (T) and expires at 05:30 IST.
+   */
+  carryT1?: boolean;
 }
 
 export interface ViewTreeNode {

@@ -11,6 +11,7 @@ import {
   fetchDayExtremes,
   parseDayCandle,
   pickDayCandleLookups,
+  utcSessionDayKey,
 } from "./sessionExtremes.ts";
 import type { OHLC } from "./cpr.ts";
 import { analyzeCPR, getCompoundPatternForCprPair } from "./cpr.ts";
@@ -18,6 +19,7 @@ import {
   sessionR4OrS4Hit,
   sessionReachedR4OrS4,
   evaluateSignalCandles,
+  isPastSignalCarryWindow,
   livePriceCrossedBoundary,
   livePriceReachedTarget,
   effectiveSessionHigh,
@@ -124,6 +126,7 @@ import { isDeskSource } from "./deskSources.ts";
 import {
   getSessionViewsVersion,
   getView,
+  isViewCarryT1Enabled,
   registerSessionView,
   replaceSessionView,
   subscribeSessionViews,
@@ -1769,26 +1772,44 @@ test("sessionExtremes: parseDayCandle only accepts a candle that opened during t
 });
 
 test("sessionExtremes: only symbols whose rolling 24h extreme is beyond today's tracked range get a lookup", () => {
+  const nowMs = Date.parse("2026-10-20T10:30:00.000Z");
+  const today = utcSessionDayKey(nowMs);
   const rows = [
-    { symbol: "SPIKEUSDT", currentPrice: 102, todayHigh: 104, todayLow: 99 },   // rolling high 111 > 104
-    { symbol: "QUIETUSDT", currentPrice: 50, todayHigh: 52, todayLow: 49 },      // rolling within today's range
-    { symbol: "DIPUSDT", currentPrice: 20, todayHigh: 21, todayLow: 19.5 },      // rolling low 18 < 19.5
-    { symbol: "NODATAUSDT", currentPrice: 7 },                                   // no todayHigh/Low yet
+    { symbol: "SPIKEUSDT", currentPrice: 102, todayHigh: 104, todayLow: 99, todayExtremesDay: today },   // rolling high 111 > 104
+    { symbol: "QUIETUSDT", currentPrice: 50, todayHigh: 52, todayLow: 49, todayExtremesDay: today },      // rolling within today's range
+    { symbol: "DIPUSDT", currentPrice: 20, todayHigh: 21, todayLow: 19.5, todayExtremesDay: today },      // rolling low 18 < 19.5
+    { symbol: "NODATAUSDT", currentPrice: 7, todayExtremesDay: today },                                   // no todayHigh/Low yet, same session
   ];
   const rollingHigh = new Map([["SPIKEUSDT", 111], ["QUIETUSDT", 52], ["DIPUSDT", 21], ["NODATAUSDT", 7]]);
   const rollingLow = new Map([["SPIKEUSDT", 99], ["QUIETUSDT", 49], ["DIPUSDT", 18], ["NODATAUSDT", 7]]);
-  const picked = pickDayCandleLookups(rows, rollingHigh, rollingLow, new Map(), new Map());
+  const picked = pickDayCandleLookups(rows, rollingHigh, rollingLow, new Map(), new Map(), undefined, nowMs);
   assert.deepEqual([...picked].sort(), ["DIPUSDT", "SPIKEUSDT"]);
   // A live price above today's tracked high counts too (tick moved past it).
   assert.deepEqual(
-    pickDayCandleLookups([rows[1]], new Map([["QUIETUSDT", 55]]), new Map(), new Map([["QUIETUSDT", 53]]), new Map()),
+    pickDayCandleLookups([rows[1]], new Map([["QUIETUSDT", 55]]), new Map(), new Map([["QUIETUSDT", 53]]), new Map(), undefined, nowMs),
     ["QUIETUSDT"],
   );
+  // Missing or previous-day todayExtremesDay triggers a lookup even when excess === 0 (UTC rollover).
+  assert.deepEqual(
+    pickDayCandleLookups(
+      [
+        { symbol: "STALEUSDT", currentPrice: 50, todayHigh: 52, todayLow: 49, todayExtremesDay: "2026-10-19" },
+        { symbol: "UNSETUSDT", currentPrice: 50, todayHigh: 52, todayLow: 49 },
+      ],
+      new Map([["STALEUSDT", 52], ["UNSETUSDT", 52]]),
+      new Map([["STALEUSDT", 49], ["UNSETUSDT", 49]]),
+      new Map(),
+      new Map(),
+      undefined,
+      nowMs,
+    ).sort(),
+    ["STALEUSDT", "UNSETUSDT"],
+  );
   // Never-checked first, then least recently checked; cap respected.
-  const many = ["A", "B", "C", "D"].map((x) => ({ symbol: `${x}USDT`, currentPrice: 10, todayHigh: 10, todayLow: 10 }));
+  const many = ["A", "B", "C", "D"].map((x) => ({ symbol: `${x}USDT`, currentPrice: 10, todayHigh: 10, todayLow: 10, todayExtremesDay: today }));
   const hi = new Map(many.map((r) => [r.symbol, 12]));
   const last = new Map([["AUSDT", 300], ["BUSDT", 100], ["CUSDT", 200]]); // D never checked
-  assert.deepEqual(pickDayCandleLookups(many, hi, new Map(), new Map(), last, 3), ["DUSDT", "BUSDT", "CUSDT"]);
+  assert.deepEqual(pickDayCandleLookups(many, hi, new Map(), new Map(), last, 3, nowMs), ["DUSDT", "BUSDT", "CUSDT"]);
 });
 
 test("sessionExtremes: yesterday's spike (rolling high) does not become today's high; a real wick today does", async () => {
@@ -2160,6 +2181,29 @@ test("patternSegmentForViewCode omits internal Unclassified markers from compose
     "OVA-C-C-OB-OA-CU4L3",
   );
   assert.equal(patternSegmentForViewCode("A-A-AA-AA"), "A-A-AA-AA");
+});
+
+test("patternSegmentForViewCode omits BPS4-/APR4- prefixes only when 13/13 match is enabled", () => {
+  assert.equal(
+    patternSegmentForViewCode("BPS4-B-E-E-BB-EL1U3", { requireFullMatch: true }),
+    "B-E-E-BB-EL1U3",
+  );
+  assert.equal(
+    patternSegmentForViewCode("APR4-E-A-AA-E-EUBL2", { requireFullMatch: true }),
+    "E-A-AA-E-EUBL2",
+  );
+  assert.equal(
+    patternSegmentForViewCode("BPS4", { requireFullMatch: true }),
+    "BPS4",
+  );
+  assert.equal(
+    patternSegmentForViewCode("BPS4-B-E-E-BB-EL1U3", { requireFullMatch: false }),
+    "BPS4-B-E-E-BB-EL1U3",
+  );
+  assert.equal(
+    patternSegmentForViewCode("APR4-E-A-AA-E-EUBL2"),
+    "APR4-E-A-AA-E-EUBL2",
+  );
 });
 
 test("resolveCreateViewKey allows same code with different levelCheckDefs via -LC suffix", () => {
@@ -3238,4 +3282,87 @@ test("matchesCandleCheck and candleCheckFromRow honor VOL-C Candle-1 MOM-A/MOM-B
   assert.equal(matchesCandleCheck(ppVolCMomA, "PPMA"), true);
   assert.equal(matchesCandleCheck(ppVolCMomA, "PPVB"), false);
   assert.equal(candleCheckFromRow(ppVolCMomA), "PPMA");
+});
+
+test("gradeTargetHit respects carryT1: same-day (D) only when false vs D + D+1 when true", () => {
+  const entryDay: OHLC = {
+    openTime: Date.parse("2026-12-10T00:00:00.000Z"),
+    open: 100,
+    high: 103,
+    low: 99,
+    close: 102,
+    volume: 1,
+  };
+  const nextDay: OHLC = {
+    openTime: Date.parse("2026-12-11T00:00:00.000Z"),
+    open: 102,
+    high: 112,
+    low: 101,
+    close: 110,
+    volume: 1,
+  };
+  // Entry=101 touched on D, Target=110 touched only on D+1
+  assert.deepEqual(
+    gradeTargetHit(true, 110, "2026-12-10", entryDay, nextDay, 101, false),
+    { result: "fail", hitDate: null, daysToHit: null },
+  );
+  assert.deepEqual(
+    gradeTargetHit(true, 110, "2026-12-10", entryDay, nextDay, 101, true),
+    { result: "pass", hitDate: "2026-12-11", daysToHit: 1 },
+  );
+  // Entry=104 only touched on D+1 -> not-triggered for same-day View
+  assert.deepEqual(
+    gradeTargetHit(true, 110, "2026-12-10", entryDay, nextDay, 104, false),
+    { result: "not-triggered", hitDate: null, daysToHit: null },
+  );
+});
+
+test("isPastSignalCarryWindow and evaluateSignalCandles honor carryT1 at 05:30 IST rollover", () => {
+  const entryTs = Date.parse("2026-12-10T10:00:00.000Z");
+  const t1Rollover = Date.parse("2026-12-11T00:00:00.000Z");
+  const t2Rollover = Date.parse("2026-12-12T00:00:00.000Z");
+
+  assert.equal(isPastSignalCarryWindow(entryTs, t1Rollover - 1, false), false);
+  assert.equal(isPastSignalCarryWindow(entryTs, t1Rollover, false), true);
+  assert.equal(isPastSignalCarryWindow(entryTs, t1Rollover, true), false);
+  assert.equal(isPastSignalCarryWindow(entryTs, t2Rollover, true), true);
+
+  const sameDayOutcome = evaluateSignalCandles(
+    { direction: "Up", entry: 100, target: 110, sl: 95, timestamp: entryTs },
+    [{ high: 104, low: 98 }],
+    t1Rollover,
+    false,
+  );
+  assert.equal(sameDayOutcome.status, "EXPIRED");
+
+  const carryOutcome = evaluateSignalCandles(
+    { direction: "Up", entry: 100, target: 110, sl: 95, timestamp: entryTs },
+    [{ high: 104, low: 98 }],
+    t1Rollover,
+    true,
+  );
+  assert.equal(carryOutcome.status, "ACTIVE");
+});
+
+test("isViewCarryT1Enabled reads carryT1 from View key or fallback label", () => {
+  const keyTrue = "__test-carry-t1-true";
+  const keyFalse = "__test-carry-t1-false";
+  const cleanup = () => {
+    for (const k of [keyTrue, keyFalse]) {
+      const idx = VIEWS.findIndex((v) => v.key === k);
+      if (idx >= 0) VIEWS.splice(idx, 1);
+    }
+  };
+  cleanup();
+  registerSessionView({ key: keyTrue, label: "CARRY-ON-LBL", kind: "view", carryT1: true });
+  registerSessionView({ key: keyFalse, label: "CARRY-OFF-LBL", kind: "view" });
+  try {
+    assert.equal(isViewCarryT1Enabled(keyTrue), true);
+    assert.equal(isViewCarryT1Enabled(undefined, "CARRY-ON-LBL"), true);
+    assert.equal(isViewCarryT1Enabled(keyFalse), false);
+    assert.equal(isViewCarryT1Enabled(undefined, "CARRY-OFF-LBL"), false);
+    assert.equal(isViewCarryT1Enabled("__missing-view"), false);
+  } finally {
+    cleanup();
+  }
 });

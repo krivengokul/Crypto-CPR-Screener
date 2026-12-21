@@ -457,6 +457,7 @@ export interface CopyViewOverrides {
   todayCPRSize?: string;
   prevLevelCheckDefs?: LevelCheckCondition[];
   requirePrevFullMatch?: boolean;
+  carryT1?: boolean;
 }
 
 /** Validate shared View ingredients without mutating the registry. */
@@ -569,6 +570,12 @@ export function copyBacktestView(
     overrides?.requirePrevFullMatch !== undefined
       ? overrides.requirePrevFullMatch
       : sourceView.requirePrevFullMatch;
+  const effectiveCarryT1 =
+    overrides?.carryT1 === true
+      ? true
+      : overrides?.carryT1 === false
+        ? false
+        : sourceView.carryT1;
   const rawPrevLevelChecks = overrides?.prevLevelCheckDefs ?? sourceView.prevLevelCheckDefs;
   const clonedPrevLevelChecks: LevelCheckCondition[] | undefined = rawPrevLevelChecks
     ? rawPrevLevelChecks.map(d => ({ ...d, bandKeys: [d.bandKeys[0], d.bandKeys[1]] }))
@@ -647,6 +654,7 @@ export function copyBacktestView(
         requireFullMatch !== undefined ? requireFullMatch : sourceView.requireFullMatch,
       prevLevelCheckDefs: clonedPrevLevelChecks,
       requirePrevFullMatch: effectiveReqPrevFull,
+      carryT1: effectiveCarryT1,
       conditionKey: patternKey,
       ...(filterCondition
         ? { condition: filterCondition, standalone: true as const }
@@ -669,6 +677,7 @@ export function copyBacktestView(
       requireFullMatch !== undefined ? requireFullMatch : sourceView.requireFullMatch,
     prevLevelCheckDefs: clonedPrevLevelChecks,
     requirePrevFullMatch: effectiveReqPrevFull,
+    carryT1: effectiveCarryT1,
   };
 
   registerSessionView(newViewDef);
@@ -810,12 +819,15 @@ export function editBacktestView(
   todayCPRSize?: string,
   prevLevelCheckDefs?: LevelCheckCondition[],
   requirePrevFullMatch?: boolean,
+  carryT1?: boolean,
 ): { ok: boolean; reason?: string; updated?: ViewDef } {
   const idx = VIEWS.findIndex((v) => v.key === oldKey);
   if (idx === -1) return { ok: false, reason: "pattern-not-found" };
   const old = VIEWS[idx];
   const nextPrevFullMatch =
     requirePrevFullMatch === true ? true : requirePrevFullMatch === false ? false : old.requirePrevFullMatch;
+  const nextCarryT1 =
+    carryT1 === true ? true : carryT1 === false ? false : old.carryT1;
   const nextPrevLevelCheckDefs = prevLevelCheckDefs ?? old.prevLevelCheckDefs;
   const resolved = resolveEditViewKey(
     oldKey,
@@ -884,6 +896,7 @@ export function editBacktestView(
       requireFullMatch === true ? true : requireFullMatch === false ? false : old.requireFullMatch,
     prevLevelCheckDefs: nextPrevLevelCheckDefs,
     requirePrevFullMatch: nextPrevFullMatch,
+    carryT1: nextCarryT1,
     conditionKey: patternKey,
     ...(filterCondition
       ? { condition: filterCondition, standalone: true as const }
@@ -913,6 +926,7 @@ export function createBacktestView(
   todayCPRSize?: string,
   prevLevelCheckDefs?: LevelCheckCondition[],
   requirePrevFullMatch?: boolean,
+  carryT1?: boolean,
 ): CreateViewResult {
   const resolved = resolveCreateViewKey(
     newKey,
@@ -973,6 +987,7 @@ export function createBacktestView(
       ? prevLevelCheckDefs.map(d => ({ ...d, bandKeys: [d.bandKeys[0], d.bandKeys[1]] }))
       : undefined,
     requirePrevFullMatch: requirePrevFullMatch === true ? true : undefined,
+    carryT1: carryT1 === true ? true : undefined,
     conditionKey: patternKey,
     ...(filterCondition
       ? { condition: filterCondition, standalone: true }
@@ -1918,6 +1933,7 @@ export async function backtestSymbolOnDate(
     entryDayCandle,
     nextDayCandle,
     entryLevel,
+    target.carryT1 === true,
   );
 
   return {
@@ -1985,6 +2001,7 @@ export async function evaluateBacktestViewOutcome(
     window.get(row.entryDate) ?? null,
     window.get(dPlus1) ?? null,
     entryLevel,
+    view.carryT1 === true,
   );
   return { targetLevel, targetLabel, ...outcome };
 }
@@ -2553,6 +2570,7 @@ export async function pivotLevelBacktestSymbolOnDate(
     entryDayCandle,
     nextDayCandle,
     entryLevel,
+    definedTarget?.kind === "view" ? definedTarget.carryT1 === true : true,
   );
 
   return {

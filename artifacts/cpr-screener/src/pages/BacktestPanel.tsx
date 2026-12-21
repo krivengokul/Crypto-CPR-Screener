@@ -793,6 +793,8 @@ function MatchCheckboxes({
   requirePrevFullMatch,
   onRequirePrevFullMatchChange,
   hasPrevPrevCPR,
+  carryT1,
+  onCarryT1Change,
   disabled,
   fullMatchTitle = "When ticked, this View only matches / fires when the row has a full 13/13 Level Check match.",
 }: {
@@ -801,6 +803,8 @@ function MatchCheckboxes({
   requirePrevFullMatch: boolean;
   onRequirePrevFullMatchChange: (checked: boolean) => void;
   hasPrevPrevCPR: boolean;
+  carryT1: boolean;
+  onCarryT1Change: (checked: boolean) => void;
   disabled: boolean;
   fullMatchTitle?: string;
 }) {
@@ -837,6 +841,19 @@ function MatchCheckboxes({
           className="h-3.5 w-3.5 rounded border-cyan-500/40 accent-cyan-500"
         />
         <span>P-13/13 MATCH</span>
+      </label>
+      <label
+        className="flex items-center gap-1.5 text-[11px] text-muted-foreground cursor-pointer select-none"
+        title="Carry ACTIVE trades & Ready matches past 05:30 IST into T+1, and grade Backtest across D + D+1. Unticked: same-day (T) only."
+      >
+        <input
+          type="checkbox"
+          checked={carryT1}
+          onChange={(e) => onCarryT1Change(e.target.checked)}
+          disabled={disabled}
+          className="h-3.5 w-3.5 rounded border-cyan-500/40 accent-cyan-500"
+        />
+        <span>Carry T+1</span>
       </label>
     </div>
   );
@@ -903,6 +920,7 @@ function CopyViewControl({
   const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(
     () => sourceView?.requirePrevFullMatch === true && !!ppCPR
   );
+  const [carryT1, setCarryT1] = useState(() => sourceView?.carryT1 === true);
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
   const [createdKey, setCreatedKey] = useState<string | null>(null);
@@ -919,11 +937,11 @@ function CopyViewControl({
       entry,
       trimmedCandleCheck || undefined,
       joinedSize || undefined,
-      patternSegmentForViewCode(gradingKey) || undefined,
+      patternSegmentForViewCode(gradingKey, { requireFullMatch }) || undefined,
       trimmedGapBadge || undefined,
       target,
     ].filter(Boolean).join("-");
-  }, [entry, candleCheck, prevCPRSize, todayCPRSize, gradingKey, gapBadge, target]);
+  }, [entry, candleCheck, prevCPRSize, todayCPRSize, gradingKey, gapBadge, target, requireFullMatch]);
 
   function openForm() {
     setDirection(initialDirection);
@@ -936,6 +954,7 @@ function CopyViewControl({
     setGapBadge(initialGapBadge);
     setRequireFullMatch(sourceView?.requireFullMatch === true);
     setRequirePrevFullMatch(sourceView?.requirePrevFullMatch === true && !!ppCPR);
+    setCarryT1(sourceView?.carryT1 === true);
     setError("");
     setCommand(null);
     setCreatedKey(null);
@@ -991,6 +1010,7 @@ function CopyViewControl({
         todayCPRSize: trimmedTodaySize || undefined,
         prevLevelCheckDefs: prevDerived,
         requirePrevFullMatch,
+        carryT1,
       });
       if (!result.ok) {
         setError(
@@ -1035,6 +1055,7 @@ function CopyViewControl({
         "-f levelCheckDefs=" + encodeBase64Json(derived),
         ...(requirePrevFullMatch ? ["-f requirePrevFullMatch=true"] : ["-f requirePrevFullMatch=false"]),
         ...(prevDerived ? ["-f prevLevelCheckDefs=" + encodeBase64Json(prevDerived)] : []),
+        `-f carryT1=${carryT1 ? "true" : "false"}`,
       ];
       setCommand(commandParts.join(" "));
       setCreatedKey(finalKey);
@@ -1246,6 +1267,8 @@ function CopyViewControl({
           requirePrevFullMatch={requirePrevFullMatch}
           onRequirePrevFullMatchChange={setRequirePrevFullMatch}
           hasPrevPrevCPR={!!ppCPR}
+          carryT1={carryT1}
+          onCarryT1Change={setCarryT1}
           disabled={!!command}
         />
         <div className="flex justify-end gap-1.5">
@@ -1354,6 +1377,7 @@ function EditViewControl({
   const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(
     () => activeTarget.requirePrevFullMatch === true && !!ppCPR
   );
+  const [carryT1, setCarryT1] = useState(() => activeTarget.carryT1 === true);
   const [error, setError] = useState("");
   const [command, setCommand] = useState<string | null>(null);
 
@@ -1366,11 +1390,11 @@ function EditViewControl({
       entry,
       trimmedCandleCheck || undefined,
       joinedSize || undefined,
-      patternSegmentForViewCode(gradingKey) || undefined,
+      patternSegmentForViewCode(gradingKey, { requireFullMatch }) || undefined,
       trimmedGapBadge || undefined,
       target,
     ].filter(Boolean).join("-");
-  }, [entry, candleCheck, prevCPRSize, todayCPRSize, gradingKey, gapBadge, target]);
+  }, [entry, candleCheck, prevCPRSize, todayCPRSize, gradingKey, gapBadge, target, requireFullMatch]);
 
   function openForm() {
     setDirection(activeTarget.direction ?? "Up");
@@ -1394,6 +1418,7 @@ function EditViewControl({
     setGapBadge(rowGapBadge?.trim() || (parsedKey.gapBadge ?? ""));
     setRequireFullMatch(activeTarget.requireFullMatch === true);
     setRequirePrevFullMatch(activeTarget.requirePrevFullMatch === true && !!ppCPR);
+    setCarryT1(activeTarget.carryT1 === true);
     setError("");
     setCommand(null);
     setOpen(true);
@@ -1464,6 +1489,7 @@ function EditViewControl({
       trimmedTodaySize || undefined,
       prevDerived,
       requirePrevFullMatch,
+      carryT1,
     );
 
     if (!res.ok) {
@@ -1488,7 +1514,7 @@ function EditViewControl({
     const q = (s: string) => `"${s.replace(/"/g, "")}"`;
     const finalKey = res.updated?.key ?? viewKey;
     const createdAt = res.updated?.createdAt ?? getViewCreatedAt(activeTarget) ?? new Date().toISOString();
-    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(gradingKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    const cmd = `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(activeTarget.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f isEdit=true -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(gradingKey)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64} -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""} -f carryT1=${carryT1 ? "true" : "false"}`;
     setCommand(cmd);
     setPendingWorkflowCommand({
       title: "View update is ready to save",
@@ -1679,6 +1705,8 @@ function EditViewControl({
           requirePrevFullMatch={requirePrevFullMatch}
           onRequirePrevFullMatchChange={setRequirePrevFullMatch}
           hasPrevPrevCPR={!!ppCPR}
+          carryT1={carryT1}
+          onCarryT1Change={setCarryT1}
           disabled={!!command}
           fullMatchTitle="When ticked, this View only matches / fires when the row has a full 13/13 Level Check match. Unticked: View fires on its pattern condition alone."
         />
@@ -1907,6 +1935,7 @@ function CreateViewControl({
   }, [open, existingCandleCheck, existingGapBadge]);
   const [requireFullMatch, setRequireFullMatch] = useState(false);
   const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(false);
+  const [carryT1, setCarryT1] = useState(false);
   // Whether the person has typed into the View name box yet — until they
   // do, it tracks effectivePattern below so switching the attach point
   // off a TOP 15 bucket doesn't leave "top15gainers" sitting in the name
@@ -1937,13 +1966,13 @@ function CreateViewControl({
       entry,
       trimmedCandleCheck || undefined,
       joinedSize || undefined,
-      patternSegmentForViewCode(effectivePattern.key) || undefined,
+      patternSegmentForViewCode(effectivePattern.key, { requireFullMatch }) || undefined,
       trimmedGapBadge || undefined,
       target,
     ]
       .filter(Boolean)
       .join("-");
-  }, [entry, candleCheck, prevCPRSize, todayCPRSize, effectivePattern.key, gapBadge, target]);
+  }, [entry, candleCheck, prevCPRSize, todayCPRSize, effectivePattern.key, gapBadge, target, requireFullMatch]);
 
   // View name stays blank until the user types — do not auto-fill from pattern.
 
@@ -1988,6 +2017,7 @@ function CreateViewControl({
     setOptionsReady(false);
     setRequireFullMatch(useRowDefaults);
     setRequirePrevFullMatch(false);
+    setCarryT1(false);
     setOpen(true);
   }
 
@@ -2029,6 +2059,7 @@ function CreateViewControl({
       trimmedTodaySize || undefined,
       prevDerived,
       requirePrevFullMatch,
+      carryT1,
     );
     if (!result.ok) {
       setError(
@@ -2058,7 +2089,7 @@ function CreateViewControl({
     const prevB64 = prevDerived ? encodeBase64Json(prevDerived) : "";
 
     const finalKey = result.created?.key ?? viewKey;
-    const workflowCommand = `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(result.created?.createdAt ?? new Date().toISOString())} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(effectivePattern.key)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${requirePrevFullMatch ? " -f requirePrevFullMatch=true" : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
+    const workflowCommand = `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(effectivePattern.key)} -f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(result.created?.createdAt ?? new Date().toISOString())} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(effectivePattern.key)}${trimmedCandleCheck ? ` -f candleCheck=${q(trimmedCandleCheck)}` : ""}${trimmedGapBadge ? ` -f gapBadge=${q(trimmedGapBadge)}` : ""}${trimmedPrevSize ? ` -f prevCPRSize=${q(trimmedPrevSize)}` : ""}${trimmedTodaySize ? ` -f todayCPRSize=${q(trimmedTodaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${requirePrevFullMatch ? " -f requirePrevFullMatch=true" : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}${carryT1 ? " -f carryT1=true" : ""}`;
     setCommand(workflowCommand);
     setPendingWorkflowCommand({
       title: "View created for this session",
@@ -2269,6 +2300,8 @@ function CreateViewControl({
           requirePrevFullMatch={requirePrevFullMatch}
           onRequirePrevFullMatchChange={setRequirePrevFullMatch}
           hasPrevPrevCPR={!!ppCPR}
+          carryT1={carryT1}
+          onCarryT1Change={setCarryT1}
           disabled={!!command}
           fullMatchTitle="When ticked, this View only matches / fires when the row has a full 13/13 Level Check match. Not editable."
         />
@@ -4061,6 +4094,11 @@ export default function BacktestPanel() {
                 <span className="text-cyan-400 font-medium">ON</span>
               </>
             )}
+            {" · "}
+            Carry T+1:{" "}
+            <span className={activeTarget.carryT1 ? "text-cyan-400 font-medium" : "text-foreground font-medium"}>
+              {activeTarget.carryT1 ? "ON" : "OFF"}
+            </span>
           </div>
           <div>
             ({activeTarget.direction === "Up" || (activeTarget.direction as string) === "bullish"

@@ -192,6 +192,9 @@ export default function ScreenerCreateViewControl({
   const [requirePrevFullMatch, setRequirePrevFullMatch] = useState(
     editingView ? editingView.requirePrevFullMatch === true && !!row.ppCPR : false,
   );
+  const [carryT1, setCarryT1] = useState(
+    editingView ? editingView.carryT1 === true : false,
+  );
   const [error, setError] = useState("");
   const [command, setCommand] = useState("");
   const [popoverPosition, setPopoverPosition] = useState<{
@@ -215,7 +218,7 @@ export default function ScreenerCreateViewControl({
     entry,
     candleCheck || undefined,
     joinedSize || undefined,
-    patternSegmentForViewCode(gradingPoint) || undefined,
+    patternSegmentForViewCode(gradingPoint, { requireFullMatch }) || undefined,
     gapBadge || undefined,
     target,
   ]
@@ -263,6 +266,7 @@ export default function ScreenerCreateViewControl({
     setRequirePrevFullMatch(
       editingView ? editingView.requirePrevFullMatch === true && !!row.ppCPR : false,
     );
+    setCarryT1(editingView ? editingView.carryT1 === true : false);
     setError("");
     setCommand("");
     setPopoverPosition(null);
@@ -353,6 +357,7 @@ export default function ScreenerCreateViewControl({
           todaySize || undefined,
           prevDefsPayload,
           requirePrevFullMatch,
+          carryT1,
       );
       if (!result.ok) {
         showSaveError(result.reason);
@@ -378,6 +383,7 @@ export default function ScreenerCreateViewControl({
           todaySize || undefined,
           prevDefsPayload,
           requirePrevFullMatch,
+          carryT1,
       );
       if (!result.ok) {
         showSaveError(result.reason);
@@ -401,7 +407,8 @@ export default function ScreenerCreateViewControl({
     const prevB64 = prevDefsPayload ? encodeB64(prevDefsPayload) : "";
     const q = commandQuote;
     const prevArgs = `${editingView || requirePrevFullMatch ? ` -f requirePrevFullMatch=${requirePrevFullMatch ? "true" : "false"}` : ""}${prevB64 ? ` -f prevLevelCheckDefs=${prevB64}` : ""}`;
-    const viewArgs = `-f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachPoint)}${candleCheck ? ` -f candleCheck=${q(candleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${prevSize ? ` -f prevCPRSize=${q(prevSize)}` : ""}${todaySize ? ` -f todayCPRSize=${q(todaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${prevArgs}`;
+    const carryArgs = editingView || carryT1 ? ` -f carryT1=${carryT1 ? "true" : "false"}` : "";
+    const viewArgs = `-f newKey=${q(finalKey)} -f newLabel=${q(trimmedLabel)} -f createdAt=${q(createdAt)} -f direction=${q(direction)} -f entry=${q(entry)} -f stoploss=${q(stoploss)} -f target=${q(target)} -f attachKey=${q(attachPoint)}${candleCheck ? ` -f candleCheck=${q(candleCheck)}` : ""}${gapBadge ? ` -f gapBadge=${q(gapBadge)}` : ""}${prevSize ? ` -f prevCPRSize=${q(prevSize)}` : ""}${todaySize ? ` -f todayCPRSize=${q(todaySize)}` : ""} -f requireFullMatch=${requireFullMatch ? "true" : "false"} -f levelCheckDefs=${b64}${prevArgs}${carryArgs}`;
     const workflowCommand = editingView
       ? `gh workflow run editcopy-view.yml --repo krivengokul/Crypto-CPR-Screener -f sourceKey=${q(editingView.key)} -f isEdit=true ${viewArgs}`
       : `gh workflow run create-view.yml --repo krivengokul/Crypto-CPR-Screener -f patternKey=${q(attachPoint)} ${viewArgs}`;
@@ -538,6 +545,18 @@ export default function ScreenerCreateViewControl({
                   disabled={disabled || !row.ppCPR}
                 />
                 P-13/13 MATCH
+              </label>
+              <label
+                className="flex items-center gap-1 text-[10px] text-muted-foreground"
+                title="Carry ACTIVE trades & Ready matches past 05:30 IST into T+1, and grade Backtest across D + D+1. Unticked: same-day (T) only."
+              >
+                <input
+                  type="checkbox"
+                  checked={carryT1}
+                  onChange={(event) => setCarryT1(event.target.checked)}
+                  disabled={disabled}
+                />
+                Carry T+1
               </label>
             </div>
             <div className="flex gap-1">

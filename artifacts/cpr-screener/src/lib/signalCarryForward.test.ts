@@ -73,3 +73,16 @@ test("completed Journal outcomes remove and prevent recreation of only their mat
     [carry],
   );
 });
+
+test("allowCarryT1 gate controls whether ACTIVE signals carry past T or expire at T+1", () => {
+  const sameDayOnly = { timestamp: start, status: "ACTIVE", patternId: "SAME-DAY" };
+  const carryView = { timestamp: start, status: "ACTIVE", patternId: "CARRY-T1" };
+  const allowCarry = (s: { patternId?: string }) => s.patternId === "CARRY-T1";
+
+  assert.deepEqual(getTPlusOneSignals([sameDayOnly, carryView], nextSession, allowCarry), [carryView]);
+  assert.equal(isTPlusOneSignal(sameDayOnly, nextSession, allowCarry), false);
+  assert.equal(isTPlusOneSignal(carryView, nextSession, allowCarry), true);
+  assert.equal(isPastTPlusOneWindow(sameDayOnly, nextSession, allowCarry), true);
+  assert.equal(isPastTPlusOneWindow(carryView, nextSession, allowCarry), false);
+  assert.equal(isPastTPlusOneWindow(carryView, followingSession, allowCarry), true);
+});

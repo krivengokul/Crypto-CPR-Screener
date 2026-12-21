@@ -350,6 +350,13 @@ const requirePrevFullMatchProperty =
     : requirePrevFullMatchRaw === "false"
       ? `\n    requirePrevFullMatch: false,`
       : "";
+const carryT1Raw = (process.env.CARRY_T1 || "").trim().toLowerCase();
+const carryT1Property =
+  carryT1Raw === "true"
+    ? `\n    carryT1: true,`
+    : carryT1Raw === "false"
+      ? `\n    carryT1: false,`
+      : "";
 
 const newViewLiteral = `{
     key: "${escapeForDoubleQuotedString(newKey)}",
@@ -362,7 +369,7 @@ const newViewLiteral = `{
     targetLabel: "${targetDef.label}",
     getTarget: (r) => r.${targetDef.cpr ?? "todayCPR"}.${targetDef.key},
     ${entryText}
-    levelCheckDefs: ${JSON.stringify(levelCheckDefs, null, 2)},${requireFullMatchProperty}${prevLevelCheckDefsProperty}${requirePrevFullMatchProperty}
+    levelCheckDefs: ${JSON.stringify(levelCheckDefs, null, 2)},${requireFullMatchProperty}${prevLevelCheckDefsProperty}${requirePrevFullMatchProperty}${carryT1Property}
   }`;
 
 const topCat = resolveTopLevelCategoryKey(

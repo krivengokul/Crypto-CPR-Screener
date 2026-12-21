@@ -4,6 +4,8 @@ export interface CarryForwardSignal {
   timestamp: number;
   evaluatedAt?: number;
   status: string;
+  patternId?: string;
+  patternName?: string;
 }
 
 export interface JournalCarryOutcome {
@@ -70,25 +72,33 @@ function dayDistance(currentTimestamp: number, signalTimestamp: number): number 
   );
 }
 
-export function isTPlusOneSignal(
-  signal: CarryForwardSignal,
+export function isTPlusOneSignal<T extends CarryForwardSignal>(
+  signal: T,
   now = Date.now(),
+  allowCarryT1?: (signal: T) => boolean,
 ): boolean {
+  if (allowCarryT1 && !allowCarryT1(signal)) return false;
   const distance = dayDistance(now, signal.timestamp);
   if (distance !== 1) return false;
   return signal.status === "ACTIVE";
 }
 
-export function isPastTPlusOneWindow(
-  signal: CarryForwardSignal,
+export function isPastTPlusOneWindow<T extends CarryForwardSignal>(
+  signal: T,
   now = Date.now(),
+  allowCarryT1?: boolean | ((signal: T) => boolean),
 ): boolean {
-  return signal.status === "ACTIVE" && (dayDistance(now, signal.timestamp) ?? -1) >= 2;
+  if (signal.status !== "ACTIVE") return false;
+  const carryAllowed =
+    typeof allowCarryT1 === "function" ? allowCarryT1(signal) : allowCarryT1 !== false;
+  const distance = dayDistance(now, signal.timestamp) ?? -1;
+  return distance >= (carryAllowed ? 2 : 1);
 }
 
 export function getTPlusOneSignals<T extends CarryForwardSignal>(
   signals: readonly T[],
   now = Date.now(),
+  allowCarryT1?: (signal: T) => boolean,
 ): T[] {
-  return signals.filter((signal) => isTPlusOneSignal(signal, now));
+  return signals.filter((signal) => isTPlusOneSignal(signal, now, allowCarryT1));
 }

@@ -14,7 +14,13 @@ import {
   serverTimestamp,
 } from "firebase/firestore";
 import { getDb, ensureSignedIn } from "@/lib/firebase";
-import { evaluateSignalCandles, isPastSignalCarryWindow, type SignalOutcomeCandle } from "./signalOutcome";
+import { isViewCarryT1Enabled } from "@/lib/views";
+import {
+  evaluateSignalCandles,
+  isPastSignalCarryWindow,
+  signalWindowEndMs,
+  type SignalOutcomeCandle,
+} from "./signalOutcome";
 import { pickLegacyExchangeSignalIds, isJournalSource } from "./journalPurge";
 
 export interface LoggedSignal {
@@ -604,11 +610,18 @@ interface OutcomeCandle {
   low: number;
 }
 
-async function fetchKlinesFast(signal: LoggedSignal): Promise<OutcomeCandle[] | null> {
+async function fetchKlinesFast(
+  signal: LoggedSignal,
+  maxEndTimeMs?: number,
+): Promise<OutcomeCandle[] | null> {
+  const startTime = Number.isFinite(signal.timestamp) ? signal.timestamp : Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const endTime = maxEndTimeMs !== undefined ? Math.min(Date.now(), maxEndTimeMs) : Date.now();
+  if (startTime >= endTime) return null;
+
   if (signal.source === "delta") {
     try {
-      const now = Math.floor(Date.now() / 1000);
-      const start = Math.floor(signal.timestamp / 1000);
+      const now = Math.floor(endTime / 1000);
+      const start = Math.floor(startTime / 1000);
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 5000);
       const response = await fetch(
@@ -640,10 +653,8 @@ async function fetchKlinesFast(signal: LoggedSignal): Promise<OutcomeCandle[] | 
 
   const cleanSymbol = signal.symbol.replace(/[\/_\-]/g, "").toUpperCase();
   const binanceSymbol = cleanSymbol.endsWith("USDT") ? cleanSymbol : `${cleanSymbol}USDT`;
-  const startTime = Number.isFinite(signal.timestamp) ? signal.timestamp : Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const endTime = Date.now();
 
-  /** Pull 1h (then 15m) candles from entry → now, paginating past the 1000-bar cap. */
+  /** Pull 1h (then 15m) candles from entry → endTime, paginating past the 1000-bar cap. */
   async function fetchBinanceRange(interval: "1h" | "15m", bases: string[]): Promise<OutcomeCandle[]> {
     const out: OutcomeCandle[] = [];
     const seen = new Set<string>();
@@ -708,25 +719,35 @@ export async function evaluateSignalOutcome(
 ): Promise<Partial<LoggedSignal> | null> {
   if (signal.status !== "ACTIVE") return null;
 
-  // Past T+1 with no TP/SL: expire even if klines are unavailable.
-  if (isPastSignalCarryWindow(signal.timestamp)) {
-    return {
-      status: "EXPIRED",
-      outcomeNotes: "Expired after T+1 without hitting target or stop",
-      evaluatedAt: Date.now(),
-    };
-  }
+  const carryT1 = isViewCarryT1Enabled(signal.patternId, signal.patternName);
+  const now = Date.now();
+  const windowEndMs = Number.isFinite(signal.timestamp)
+    ? signalWindowEndMs(signal.timestamp, carryT1)
+    : undefined;
+  const withinWindow = windowEndMs === undefined || now < windowEndMs;
 
   try {
-    const klines: SignalOutcomeCandle[] = (await fetchKlinesFast(signal)) ?? [];
-    // Live price is a final synthetic candle so a target/stop already reached
-    // still resolves when history is thin. Real candles are evaluated first.
-    if (livePrice !== undefined && Number.isFinite(livePrice) && livePrice > 0) {
+    const klines: SignalOutcomeCandle[] =
+      (await fetchKlinesFast(signal, windowEndMs !== undefined ? windowEndMs - 1 : undefined)) ?? [];
+    // Live price is a final synthetic candle only while inside the View's
+    // active window (T for same-day Views, T..T+1 for Carry T+1 Views).
+    if (withinWindow && livePrice !== undefined && Number.isFinite(livePrice) && livePrice > 0) {
       klines.push({ high: livePrice, low: livePrice });
     }
-    if (klines.length === 0) return null;
+    if (klines.length === 0) {
+      if (isPastSignalCarryWindow(signal.timestamp, now, carryT1)) {
+        return {
+          status: "EXPIRED",
+          outcomeNotes: carryT1
+            ? "Expired after T+1 without hitting target or stop"
+            : "Expired at 05:30 IST rollover without hitting target or stop",
+          evaluatedAt: now,
+        };
+      }
+      return null;
+    }
 
-    const outcome = evaluateSignalCandles(signal, klines);
+    const outcome = evaluateSignalCandles(signal, klines, now, carryT1);
     // If candle-walk stayed ACTIVE, resolve from extremes so an older row
     // that already hit TP (then pulled back) becomes PASS and stays terminal.
     if (outcome.status === "ACTIVE") {
