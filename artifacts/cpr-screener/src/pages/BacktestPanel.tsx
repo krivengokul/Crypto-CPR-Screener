@@ -1827,6 +1827,14 @@ function ViewActionsRow({
             P-13/13: ON
           </span>
         )}
+        {activeTarget.carryT1 && (
+          <span
+            className="text-[10px] leading-tight font-medium text-muted-foreground"
+            title="Carry T+1: active trades stay open past 05:30 IST, and Backtest grades across D + D+1"
+          >
+            T+1: ON
+          </span>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-1">
         <button
@@ -4328,7 +4336,7 @@ export default function BacktestPanel() {
                                 : "text-orange-400";
                               return (
                                 <span
-                                  className={`inline-flex items-center gap-1 font-mono text-xs font-medium ${color}`}
+                                  className={`inline-flex items-center gap-1 font-mono text-[10px] leading-tight font-medium ${color}`}
                                   title={
                                     ladder.fullMatch
                                       ? `${matchDef.label}: all ${ladder.total} levels matched`
@@ -4337,7 +4345,7 @@ export default function BacktestPanel() {
                                 >
                                   {ladder.matchingCount}/{ladder.total}
                                   {ladder.fullMatch && matchDef.requireFullMatch === true && (
-                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    <CheckCircle2 className="h-3 w-3" />
                                   )}
                                 </span>
                               );
@@ -4359,7 +4367,7 @@ export default function BacktestPanel() {
                                 : "text-orange-400";
                               return (
                                 <span
-                                  className={`inline-flex items-center gap-1 font-mono text-xs font-medium ${pColor}`}
+                                  className={`inline-flex items-center gap-1 font-mono text-[10px] leading-tight font-medium ${pColor}`}
                                   title={
                                     pm.fullMatch
                                       ? "Prev vs Prev-Prev days: all 13 levels matched"
@@ -4368,11 +4376,19 @@ export default function BacktestPanel() {
                                 >
                                   P-{pm.matchingCount}/{pm.total}
                                   {pm.fullMatch && matchDef.requirePrevFullMatch === true && (
-                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                    <CheckCircle2 className="h-3 w-3" />
                                   )}
                                 </span>
                               );
                             })()}
+                            {matchingViewDef(r.raw, viewMatchScopeKey)?.carryT1 && (
+                              <span
+                                className="font-mono text-[10px] leading-tight font-medium text-muted-foreground"
+                                title="Carry T+1: this View grades across D + D+1"
+                              >
+                                T+1: ON
+                              </span>
+                            )}
                           </div>
                         </td>
                         <td className="px-3 py-2 font-mono whitespace-nowrap">
@@ -4715,7 +4731,7 @@ export default function BacktestPanel() {
                             : "text-orange-400";
                           return (
                             <span
-                              className={`inline-flex items-center gap-1 text-xs font-mono font-medium ${color}`}
+                              className={`inline-flex items-center gap-1 font-mono text-[10px] leading-tight font-medium ${color}`}
                               title={
                                 ladder.fullMatch
                                   ? requireFull
@@ -4726,7 +4742,7 @@ export default function BacktestPanel() {
                             >
                               {ladder.matchingCount}/{ladder.total}
                               {ladder.fullMatch && requireFull ? (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <CheckCircle2 className="h-3 w-3" />
                               ) : null}
                             </span>
                           );
@@ -4753,7 +4769,7 @@ export default function BacktestPanel() {
                             : "text-orange-400";
                           return (
                             <span
-                              className={`inline-flex items-center gap-1 text-xs font-mono font-medium ${pColor}`}
+                              className={`inline-flex items-center gap-1 font-mono text-[10px] leading-tight font-medium ${pColor}`}
                               title={
                                 pm.fullMatch
                                   ? "Prev vs Prev-Prev days: all 13 levels matched"
@@ -4762,11 +4778,19 @@ export default function BacktestPanel() {
                             >
                               P-{pm.matchingCount}/{pm.total}
                               {pm.fullMatch && viewDef?.requirePrevFullMatch ? (
-                                <CheckCircle2 className="w-3.5 h-3.5" />
+                                <CheckCircle2 className="h-3 w-3" />
                               ) : null}
                             </span>
                           );
                         })()}
+                        {(isPatternOnly ? rowViewDefByRow.get(r) : activeTarget)?.carryT1 && (
+                          <span
+                            className="font-mono text-[10px] leading-tight font-medium text-muted-foreground"
+                            title="Carry T+1: this View grades across D + D+1"
+                          >
+                            T+1: ON
+                          </span>
+                        )}
                         </div>
                       </td>
                       <td className="px-3 py-2">
