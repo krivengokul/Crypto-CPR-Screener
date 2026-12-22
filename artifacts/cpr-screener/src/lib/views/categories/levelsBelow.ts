@@ -15326,8 +15326,9 @@ export const LEVELSBELOW_VIEWS: ViewDef[] = [
         requireFullMatch: true,
       },
     {
-        key: "TC-PPMB+MB-pLarge+Small-B-B-BB-BB-L4U2-RH-GapAA-R4",
+        key: "TC-PPMB+MB-pLarge+Small-B-B-BB-BB-L4U2-RH-GapAA-PR4",
         createdAt: "2026-12-22T13:30:01.432Z",
+        updatedAt: "2026-12-22T13:32:46.401Z",
         label: "4PM-L44S-6PM",
         parentKey: "B-B-BB-BB-L4U2",
         conditionKey: "B-B-BB-BB-L4U2",
@@ -15338,8 +15339,8 @@ export const LEVELSBELOW_VIEWS: ViewDef[] = [
         todayCPRSize: "small",
         kind: "view",
         direction: "Up",
-        targetLabel: "U4 (today's R4)",
-        getTarget: (r) => r.todayCPR.r4,
+        targetLabel: "PR4 (previous day's R4)",
+        getTarget: (r) => r.prevCPR.r4,
         entryLabel: "TC (today's TC)",
         getEntry: (r) => r.todayCPR.tc,
         stoplossLabel: "S1 (today's S1)",
@@ -15558,5 +15559,6 @@ export const LEVELSBELOW_VIEWS: ViewDef[] = [
       }
     ],
         requirePrevFullMatch: true,
+        carryT1: false,
       }
 ];
