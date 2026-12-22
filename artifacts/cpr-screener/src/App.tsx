@@ -52,6 +52,7 @@ import PatternStats from "@/pages/PatternStats";
 import SignalsJournal from "./pages/SignalsJournal";
 import ViewsSidebar, { SCREENER_PATTERN_IDS, VIEW_LABEL_BY_ID, type SidebarMode } from "@/lib/ViewsSidebar";
 import SettingsPage from "./pages/SettingsPage";
+import FuturesCalculator from "./pages/FuturesCalculator";
 import { getView, isViewCarryT1Enabled } from "@/lib/views";
 import { Menu } from "lucide-react";
 
@@ -80,7 +81,9 @@ function getSavedMode(): SidebarMode {
             ? "journal"
             : stored === "settings"
               ? "settings"
-              : "scanner";
+              : stored === "calculator"
+                ? "calculator"
+                : "scanner";
   } catch {
     return "scanner";
   }
@@ -164,7 +167,7 @@ function App() {
     try {
       const params = new URLSearchParams(window.location.search);
       const modeParam = params.get("mode");
-      if (modeParam === "signals" || modeParam === "journal" || modeParam === "settings" || modeParam === "stats" || modeParam === "backtest" || modeParam === "scanner") {
+      if (modeParam === "signals" || modeParam === "journal" || modeParam === "settings" || modeParam === "calculator" || modeParam === "stats" || modeParam === "backtest" || modeParam === "scanner") {
         setMode(modeParam as SidebarMode);
         try { localStorage.setItem(MODE_KEY, modeParam); } catch { /* ignore */ }
       }
@@ -835,6 +838,7 @@ function App() {
               {mode === "journal" && <SignalsJournal />}
 
               {mode === "settings" && <SettingsPage />}
+              {mode === "calculator" && <FuturesCalculator />}
             </main>
             <BuildFooter />
           </div>

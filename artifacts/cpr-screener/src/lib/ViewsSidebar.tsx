@@ -12,6 +12,7 @@ import {
   Activity,
   BookmarkCheck,
   Settings,
+  Calculator,
 } from "lucide-react";
 import { getView, VIEWS, type ViewDef } from "@/lib/views";
 
@@ -110,7 +111,7 @@ export const SCREENER_PATTERN_IDS: ReadonlySet<string> = new Set<string>([
   ...LEGACY_SCREENER_PATTERN_IDS,
 ]);
 
-export type SidebarMode = "scanner" | "signals" | "stats" | "backtest" | "journal" | "settings";
+export type SidebarMode = "scanner" | "signals" | "stats" | "backtest" | "journal" | "settings" | "calculator";
 
 /**
  * Flat id → label lookup covering every registry definition and navigation
@@ -334,6 +335,7 @@ export default function ViewsSidebar({
                 { id: "backtest", label: "Backtest", icon: FlaskConical },
                 { id: "journal", label: "Journal", icon: BookmarkCheck },
                 { id: "settings", label: "Settings", icon: Settings },
+                { id: "calculator", label: "Calculator", icon: Calculator },
               ] as { id: SidebarMode; label: string; icon: React.ElementType }[]).map((tab, index) => {
                 const TabIcon = tab.icon;
                 const isSelected = mode === tab.id;
@@ -376,7 +378,7 @@ export default function ViewsSidebar({
         </div>
 
         {/* Tree nav — hidden during Screener scan (mode grid stays visible) */}
-        {!hideTree && mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && (
+        {!hideTree && mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && mode !== "calculator" && (
         <nav
           style={{
             flex: 1,
@@ -667,6 +669,7 @@ export default function ViewsSidebar({
             { id: "backtest", label: "Test", icon: FlaskConical },
             { id: "journal", label: "Journal", icon: BookmarkCheck },
             { id: "settings", label: "Settings", icon: Settings },
+            { id: "calculator", label: "Calculator", icon: Calculator },
           ] as { id: SidebarMode; label: string; icon: React.ElementType }[]).map((tab) => {
             const TabIcon = tab.icon;
             const isSelected = mode === tab.id;
@@ -706,7 +709,7 @@ export default function ViewsSidebar({
         />
 
         {/* One icon per pattern — hidden during Screener scan */}
-        {!hideTree && mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && visiblePivotCategories.map((pattern) => {
+        {!hideTree && mode !== "backtest" && mode !== "stats" && mode !== "settings" && mode !== "journal" && mode !== "calculator" && visiblePivotCategories.map((pattern) => {
           const Icon = pattern.icon;
           const children = visibleChildren(pattern.id);
           const isHighlighted =
