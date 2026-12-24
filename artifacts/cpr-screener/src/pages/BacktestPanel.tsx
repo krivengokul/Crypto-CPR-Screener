@@ -2902,7 +2902,14 @@ export default function BacktestPanel() {
           const selectedRows = topByChangeDirection
             ? selectTopByChange(withDate, topByChangeDirection)
             : withDate;
-          setCategoryRows(await addApplicableViewOutcomes(selectedRows, viewMatchScopeKey));
+          {
+            const withViews = await addApplicableViewOutcomes(selectedRows, viewMatchScopeKey);
+            setCategoryRows(
+              gapFilters.size > 0
+                ? withViews.filter((r) => rowMatchesGapSelection(r.raw))
+                : withViews,
+            );
+          }
         } else {
           const dates = enumerateDatesUTC(fromDate, toDate);
           const allRows: (CategoryScanRow & {
@@ -2927,7 +2934,11 @@ export default function BacktestPanel() {
               ...(await addApplicableViewOutcomes(selectedRows, viewMatchScopeKey))
             );
           }
-          setCategoryRows(allRows);
+          setCategoryRows(
+            gapFilters.size > 0
+              ? allRows.filter((r) => rowMatchesGapSelection(r.raw))
+              : allRows,
+          );
         }
       } else if (isPatternOnly && activePatternInfo) {
         // CHANGED: Pattern selections now grade against today's R4 / U4
@@ -2945,7 +2956,14 @@ export default function BacktestPanel() {
             (done, total, symbol) => { guardRun(); setProgress({ done, total, symbol }); },
             cprSizeFilter,
           );
-          setRows(await addApplicableViewOutcomes(result, viewMatchScopeKey));
+          {
+            const withViews = await addApplicableViewOutcomes(result, viewMatchScopeKey);
+            setRows(
+              gapFilters.size > 0
+                ? withViews.filter((r) => rowMatchesGapSelection(r.raw))
+                : withViews,
+            );
+          }
         } else {
           const dates = enumerateDatesUTC(fromDate, toDate);
           const allRows: BacktestRow[] = [];
@@ -2964,7 +2982,11 @@ export default function BacktestPanel() {
             );
             allRows.push(...(await addApplicableViewOutcomes(dayResult, viewMatchScopeKey)));
           }
-          setRows(allRows);
+          setRows(
+            gapFilters.size > 0
+              ? allRows.filter((r) => rowMatchesGapSelection(r.raw))
+              : allRows,
+          );
         }
       } else if (dateMode === "single") {
         const result = await runBacktest(
@@ -3003,7 +3025,11 @@ export default function BacktestPanel() {
           );
           allRows.push(...dayResult);
         }
-        setRows(allRows);
+        setRows(
+          gapFilters.size > 0
+            ? allRows.filter((r) => rowMatchesGapSelection(r.raw))
+            : allRows,
+        );
       }
       if (runIdRef.current !== myRun) return;
       setStatus("done");
@@ -3024,6 +3050,18 @@ export default function BacktestPanel() {
   // categoryRows/rows (rather than filtering in place) so the summary
   // counts above the table (symbols matched / pass / fail / hit rate)
   // keep reporting the full run, not just what's currently visible.
+
+  const rowMatchesGapSelection = (raw: CPRResult | undefined): boolean => {
+    if (gapFilters.size === 0) return true;
+    if (!raw) return false;
+    try {
+      const badge = computeGapBadge(raw);
+      return !!badge && gapFilters.has(badge);
+    } catch {
+      return false;
+    }
+  };
+
   const passesCandleFilters = (raw: CPRResult | undefined): boolean => {
     if (!pCandleFilter && !ppCandleFilter && !cprFilterActive && gapFilters.size === 0) return true;
     if (!raw) return false;
@@ -3051,6 +3089,10 @@ export default function BacktestPanel() {
     });
   };
 
+  // Same composite GAP chips as Screener (ALL_GAP_BADGES), with counts from
+  // the current backtest result pool when available. Always list every badge so
+  // the GAP panel toggles usefully before a run — selection is applied on Run
+  // and when filtering the result tables.
   const gapBadgeCounts = useMemo(() => {
     const pool = rows.length > 0 ? rows : categoryRows;
     const map = new Map<string, number>();
@@ -3064,9 +3106,10 @@ export default function BacktestPanel() {
         /* ignore */
       }
     }
-    return Array.from(map.entries())
-      .map(([badge, count]) => ({ badge, count }))
-      .sort((a, b) => b.count - a.count || a.badge.localeCompare(b.badge));
+    return ALL_GAP_BADGES.map((badge) => ({
+      badge,
+      count: map.get(badge) ?? 0,
+    })).sort((a, b) => b.count - a.count || a.badge.localeCompare(b.badge));
   }, [rows, categoryRows]);
 
   const filteredCategoryRows = useMemo(() => {
@@ -3619,6 +3662,7 @@ export default function BacktestPanel() {
           </div>
         )}
         {showGapList && (() => {
+          // Same grouping as Screener: -GapA / -GapB / *AGap / *BGap / other
           const gapA: typeof gapBadgeCounts = [];
           const gapB: typeof gapBadgeCounts = [];
           const aGap: typeof gapBadgeCounts = [];
@@ -3639,19 +3683,12 @@ export default function BacktestPanel() {
             { key: "bGap", items: bGap },
             { key: "other", items: other },
           ].filter((g) => g.items.length > 0);
-          if (groups.length === 0) {
-            return (
-              <div className="mt-1.5 text-[11px] text-muted-foreground italic">
-                No GAP badges in current results — run a backtest first.
-              </div>
-            );
-          }
           return (
-            <div className="mt-1.5 space-y-1.5">
+            <div className="flex flex-col gap-1.5">
               {groups.map((group, groupIdx) => (
                 <div key={group.key} className="flex items-start gap-1.5 flex-wrap">
                   <span className="text-[10px] text-sky-400/90 uppercase tracking-wider mr-0.5 font-semibold w-14 shrink-0 pt-1">
-                    {groupIdx === 0 ? "GAP:" : " "}
+                    {groupIdx === 0 ? "GAP:" : "\u00a0"}
                   </span>
                   <div className="flex flex-1 flex-wrap items-center gap-1.5 min-w-0">
                     {group.items.map(({ badge, count }) => {
@@ -3661,12 +3698,16 @@ export default function BacktestPanel() {
                           key={badge}
                           type="button"
                           onClick={() => toggleGapFilter(badge)}
-                          className={`text-xs px-2.5 py-1 rounded border transition-colors font-mono ${
+                          className={`text-[11px] px-2 py-0.5 rounded-md border transition-colors ${
                             isActive
-                              ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                              ? "bg-amber-500/15 border-amber-400/50 text-amber-200"
                               : "border-border text-muted-foreground hover:text-foreground"
                           }`}
-                          title={`Filter rows with GapBadge ${badge}`}
+                          title={
+                            count > 0
+                              ? `Filter results with GapBadge ${badge} (${count} in current run)`
+                              : `Require GapBadge ${badge} on Run / filter results`
+                          }
                         >
                           {isActive ? `✕ ${badge}` : badge}
                           <span className="text-[11px] font-mono text-muted-foreground ml-1">({count})</span>
@@ -3676,6 +3717,11 @@ export default function BacktestPanel() {
                   </div>
                 </div>
               ))}
+              {(rows.length === 0 && categoryRows.length === 0) && (
+                <div className="text-[10px] text-muted-foreground pl-14">
+                  Select GAP chips, then Run — results will keep only matching badges. Counts fill after a run.
+                </div>
+              )}
             </div>
           );
         })()}
