@@ -1086,13 +1086,13 @@ export default function Screener({
     const match = (source: string, symbol: string) =>
       focusedRowKey === `${source}-${symbol}-${day}`;
     for (const r of allResults) {
-      if (match("binance", r.symbol)) return getMatchingSignals({ ...r, source: "binance" }).length > 0;
+      if (match("binance", r.symbol)) return getMatchingSignals(r).length > 0;
     }
     for (const r of deltaAllResults) {
-      if (match("delta", r.symbol)) return getMatchingSignals({ ...r, source: "delta" }).length > 0;
+      if (match("delta", r.symbol)) return getMatchingSignals(r).length > 0;
     }
     for (const r of coindcxAllResults) {
-      if (match("coindcx", r.symbol)) return getMatchingSignals({ ...r, source: "coindcx" }).length > 0;
+      if (match("coindcx", r.symbol)) return getMatchingSignals(r).length > 0;
     }
     return false;
   }, [focusedRowKey, allResults, deltaAllResults, coindcxAllResults]);
