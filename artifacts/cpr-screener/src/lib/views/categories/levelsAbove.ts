@@ -15071,5 +15071,239 @@ export const LEVELSABOVE_VIEWS: ViewDef[] = [
     ],
         requirePrevFullMatch: true,
         carryT1: true,
+      },
+    {
+        key: "BC-pMini+Small-A-A-AA-AA-CU4L3-SL-BAGap-PS4",
+        createdAt: "2026-12-28T07:15:01.400Z",
+        label: "11PM-MI191S-NXT-4PM",
+        parentKey: "A-A-AA-AA-CU4L3",
+        conditionKey: "A-A-AA-AA-CU4L3",
+        condition: (r) => passesView(r, "A-A-AA-AA-CU4L3") && matchesGapBadge(r, "SL-BAGap") && matchesCPRSize(r, "mini", undefined) && matchesCPRSize(r, undefined, "small"),
+        standalone: true,
+        prevCPRSize: "mini",
+        todayCPRSize: "small",
+        kind: "view",
+        direction: "Down",
+        targetLabel: "PS4 (previous day's S4)",
+        getTarget: (r) => r.prevCPR.s4,
+        entryLabel: "BC (today's BC)",
+        getEntry: (r) => r.todayCPR.bc,
+        stoplossLabel: "R1 (today's R1)",
+        getStoploss: (r) => r.todayCPR.r1,
+        levelCheckDefs: [
+      {
+        "key": "r4",
+        "subject": "today",
+        "bandKeys": [
+          "r4",
+          "r3"
+        ]
+      },
+      {
+        "key": "r3",
+        "subject": "today",
+        "bandKeys": [
+          "r3",
+          "r2"
+        ]
+      },
+      {
+        "key": "r2",
+        "subject": "today",
+        "bandKeys": [
+          "r3",
+          "r2"
+        ]
+      },
+      {
+        "key": "prevHigh",
+        "subject": "today",
+        "bandKeys": [
+          "r2",
+          "r1"
+        ]
+      },
+      {
+        "key": "r1",
+        "subject": "today",
+        "bandKeys": [
+          "r2",
+          "r1"
+        ]
+      },
+      {
+        "key": "tc",
+        "subject": "today",
+        "bandKeys": [
+          "prevHigh",
+          "tc"
+        ]
+      },
+      {
+        "key": "pivot",
+        "subject": "today",
+        "bandKeys": [
+          "prevHigh",
+          "tc"
+        ]
+      },
+      {
+        "key": "bc",
+        "subject": "today",
+        "bandKeys": [
+          "prevHigh",
+          "tc"
+        ]
+      },
+      {
+        "key": "prevLow",
+        "subject": "today",
+        "bandKeys": [
+          "pivot",
+          "bc"
+        ]
+      },
+      {
+        "key": "s1",
+        "subject": "today",
+        "bandKeys": [
+          "bc",
+          "s1"
+        ]
+      },
+      {
+        "key": "s2",
+        "subject": "today",
+        "bandKeys": [
+          "s1",
+          "prevLow"
+        ]
+      },
+      {
+        "key": "s3",
+        "subject": "today",
+        "bandKeys": [
+          "s2",
+          "s3"
+        ]
+      },
+      {
+        "key": "s4",
+        "subject": "today",
+        "bandKeys": [
+          "s2",
+          "s3"
+        ]
+      }
+    ],
+        requireFullMatch: true,
+        prevLevelCheckDefs: [
+          {
+            "key": "r4",
+            "subject": "today",
+            "bandKeys": [
+              "r4",
+              "r3"
+            ]
+          },
+          {
+            "key": "r3",
+            "subject": "today",
+            "bandKeys": [
+              "r3",
+              "r2"
+            ]
+          },
+          {
+            "key": "r2",
+            "subject": "today",
+            "bandKeys": [
+              "r2",
+              "r1"
+            ]
+          },
+          {
+            "key": "prevHigh",
+            "subject": "today",
+            "bandKeys": [
+              "prevHigh",
+              "tc"
+            ]
+          },
+          {
+            "key": "r1",
+            "subject": "today",
+            "bandKeys": [
+              "prevHigh",
+              "tc"
+            ]
+          },
+          {
+            "key": "tc",
+            "subject": "today",
+            "bandKeys": [
+              "bc",
+              "s1"
+            ]
+          },
+          {
+            "key": "pivot",
+            "subject": "today",
+            "bandKeys": [
+              "bc",
+              "s1"
+            ]
+          },
+          {
+            "key": "bc",
+            "subject": "today",
+            "bandKeys": [
+              "bc",
+              "s1"
+            ]
+          },
+          {
+            "key": "prevLow",
+            "subject": "today",
+            "bandKeys": [
+              "prevLow",
+              "s2"
+            ]
+          },
+          {
+            "key": "s1",
+            "subject": "today",
+            "bandKeys": [
+              "prevLow",
+              "s2"
+            ]
+          },
+          {
+            "key": "s2",
+            "subject": "today",
+            "bandKeys": [
+              "s2",
+              "s3"
+            ]
+          },
+          {
+            "key": "s3",
+            "subject": "today",
+            "bandKeys": [
+              "s3",
+              "s4"
+            ]
+          },
+          {
+            "key": "s4",
+            "subject": "previous",
+            "bandKeys": [
+              "s3",
+              "s4"
+            ]
+          }
+        ],
+        requirePrevFullMatch: false,
+        carryT1: true,
       }
 ];
