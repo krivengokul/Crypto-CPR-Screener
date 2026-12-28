@@ -1829,7 +1829,7 @@ function ViewActionsRow({
         )}
         {activeTarget.carryT1 && (
           <span
-            className="text-[10px] leading-tight font-medium text-muted-foreground"
+            className="text-[10px] leading-tight font-medium text-[#FF00FF]"
             title="Carry T+1: active trades stay open past 05:30 IST, and Backtest grades across D + D+1"
           >
             T+1: ON
@@ -4429,7 +4429,7 @@ export default function BacktestPanel() {
                             })()}
                             {matchingViewDef(r.raw, viewMatchScopeKey)?.carryT1 && (
                               <span
-                                className="font-mono text-[10px] leading-tight font-medium text-muted-foreground"
+                                className="font-mono text-[10px] leading-tight font-medium text-[#FF00FF]"
                                 title="Carry T+1: this View grades across D + D+1"
                               >
                                 T+1: ON
@@ -4831,7 +4831,7 @@ export default function BacktestPanel() {
                         })()}
                         {(isPatternOnly ? rowViewDefByRow.get(r) : activeTarget)?.carryT1 && (
                           <span
-                            className="font-mono text-[10px] leading-tight font-medium text-muted-foreground"
+                            className="font-mono text-[10px] leading-tight font-medium text-[#FF00FF]"
                             title="Carry T+1: this View grades across D + D+1"
                           >
                             T+1: ON
