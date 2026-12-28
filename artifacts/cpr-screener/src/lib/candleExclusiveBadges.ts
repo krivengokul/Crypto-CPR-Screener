@@ -11,7 +11,7 @@
  */
 import type { CSSProperties } from "react";
 import type { CPRResult } from "@/lib/cpr";
-import { isMicroTinyOrMiniCPRSize } from "@/lib/views/cprSizes";
+import { isMicroThroughSmallCPRSize } from "@/lib/views/cprSizes";
 
 export type ExclusiveCandleBadge = {
   text: string;
@@ -128,7 +128,7 @@ export function exclusivePDayBadge(
   const volBFromS2 = row.PD15MVolBS2Pass === true && row.PD15MVolBPass === true;
   const momB = !volBFromS2 && (row.PD15MMomentumBPass === true || row.PD15MVolBMomBPass === true);
   const inside = row.PD15MInsideR1S1Pass === true;
-  const prevIsMicroTinyOrMini = isMicroTinyOrMiniCPRSize(row.prevCPR?.widthPct);
+  const prevIsMicroThroughSmall = isMicroThroughSmallCPRSize(row.prevCPR?.widthPct);
   return badgeFromLabel(classifyExclusiveCandleLabel({
     prefix: "P",
     conA,
@@ -139,13 +139,14 @@ export function exclusivePDayBadge(
     inside,
     volA: row.PD15MVolAPass === true,
     volB: row.PD15MVolBPass === true,
-    // P-VOL lime: touch today (cpr-pcpr) OR touch (pcpr-ppcpr) OR micro/tiny/mini size.
+    // P-VOL-C lime: touch OR micro/tiny/mini/small (≤1.10%) on prev or today CPR.
     volCLime: !!(
-      row.touchCategory || row.ppTouchCategory || prevIsMicroTinyOrMini ||
-      isMicroTinyOrMiniCPRSize(row.todayCPR?.widthPct)
+      row.touchCategory || row.ppTouchCategory || prevIsMicroThroughSmall ||
+      isMicroThroughSmallCPRSize(row.todayCPR?.widthPct)
     ),
-    volALime: !!(row.touchCategory || row.ppTouchCategory || prevIsMicroTinyOrMini),
-    volBLime: !!(row.touchCategory || row.ppTouchCategory || prevIsMicroTinyOrMini),
+    // VOL-A/B lime size: micro/tiny/mini/small (same band as VOL-C).
+    volALime: !!(row.touchCategory || row.ppTouchCategory || prevIsMicroThroughSmall),
+    volBLime: !!(row.touchCategory || row.ppTouchCategory || prevIsMicroThroughSmall),
   }));
 }
 
@@ -199,7 +200,7 @@ export function exclusivePPDayBadge(
   const ppVolAFromR2 = row.PD15MPPVolAR2Pass === true && row.PD15MPPVolAPass === true;
   const momA = !ppVolAFromR2 && (row.PD15MPPMomentumAPass === true || row.PD15MPPVolAMomAPass === true);
   const inside = row.PD15MPPInsideR1S1Pass === true;
-  const ppIsMicroTinyOrMini = isMicroTinyOrMiniCPRSize(row.ppCPR?.widthPct);
+  const ppIsMicroThroughSmall = isMicroThroughSmallCPRSize(row.ppCPR?.widthPct);
   return badgeFromLabel(classifyExclusiveCandleLabel({
     prefix: "PP",
     conA,
@@ -210,12 +211,13 @@ export function exclusivePPDayBadge(
     inside,
     volA: row.PD15MPPVolAPass === true,
     volB: row.PD15MPPVolBPass === true,
-    // PP-VOL lime: touch (pcpr-ppcpr) OR touch (ppcpr-pppcpr) OR micro/tiny/mini size.
+    // PP-VOL-C lime: touch OR micro/tiny/mini/small (≤1.10%) on pp or today CPR.
     volCLime: !!(
-      row.ppTouchCategory || row.pppTouchCategory || ppIsMicroTinyOrMini ||
-      isMicroTinyOrMiniCPRSize(row.todayCPR?.widthPct)
+      row.ppTouchCategory || row.pppTouchCategory || ppIsMicroThroughSmall ||
+      isMicroThroughSmallCPRSize(row.todayCPR?.widthPct)
     ),
-    volALime: !!(row.ppTouchCategory || row.pppTouchCategory || ppIsMicroTinyOrMini),
-    volBLime: !!(row.ppTouchCategory || row.pppTouchCategory || ppIsMicroTinyOrMini),
+    // VOL-A/B lime size: micro/tiny/mini/small (same band as VOL-C).
+    volALime: !!(row.ppTouchCategory || row.pppTouchCategory || ppIsMicroThroughSmall),
+    volBLime: !!(row.ppTouchCategory || row.pppTouchCategory || ppIsMicroThroughSmall),
   }));
 }

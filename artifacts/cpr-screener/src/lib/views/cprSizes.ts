@@ -127,13 +127,27 @@ export function getCPRSizeKey(widthPct: number): CPRSizeKey {
   return "giant";
 }
 
-/** Micro, Tiny, and Mini CPR widths qualify as compact for VOL-A/B/C lime badges. */
+/** Micro, Tiny, and Mini CPR widths qualify as compact for VOL-A/B lime badges. */
 export function isMicroTinyOrMiniCPRSize(
   widthPct: number | undefined | null,
 ): boolean {
   if (typeof widthPct !== "number" || !Number.isFinite(widthPct)) return false;
   const size = getCPRSizeKey(widthPct);
   return size === "micro" || size === "tiny" || size === "mini";
+}
+
+/** Micro → Small (≤1.10%) — VOL-C lime size band (includes Small tier). */
+export function isMicroThroughSmallCPRSize(
+  widthPct: number | undefined | null,
+): boolean {
+  if (typeof widthPct !== "number" || !Number.isFinite(widthPct)) return false;
+  const size = getCPRSizeKey(widthPct);
+  return (
+    size === "micro" ||
+    size === "tiny" ||
+    size === "mini" ||
+    size === "small"
+  );
 }
 
 /** Micro, Tiny, and Mini CPR widths qualify as compact for VOL badges (includes mini along with micro/tiny). */
