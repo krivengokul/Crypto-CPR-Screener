@@ -17118,7 +17118,8 @@ export const LEVELSBELOW_VIEWS: ViewDef[] = [
     {
         key: "BC-PPCA+VR-pSmall+Small-B-B-BB-BB-L4U4-RH-AAGap-S4",
         createdAt: "2026-12-28T06:02:23.205Z",
-        label: "9AM- S124S-6PM",
+        updatedAt: "2026-12-28T06:16:38.695Z",
+        label: "9AM-S124S-6PM",
         parentKey: "B-B-BB-BB-L4U4",
         conditionKey: "B-B-BB-BB-L4U4",
         condition: (r) => passesView(r, "B-B-BB-BB-L4U4") && matchesGapBadge(r, "RH-AAGap") && matchesCandleCheck(r, "PPCA+VR") && matchesCPRSize(r, "small", undefined) && matchesCPRSize(r, undefined, "small"),
@@ -17348,5 +17349,6 @@ export const LEVELSBELOW_VIEWS: ViewDef[] = [
       }
     ],
         requirePrevFullMatch: true,
+        carryT1: false,
       }
 ];
