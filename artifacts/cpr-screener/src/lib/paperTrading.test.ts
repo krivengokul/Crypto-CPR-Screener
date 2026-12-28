@@ -2544,11 +2544,15 @@ test("PP-MOM-A / PP-MOM-B: dropdown, exclusivity vs PP-CON, combined codes and r
   assert.deepEqual(splitCandleCheck("PPMA+MB"), { pp: "PPMA", p: "MB" });
   assert.ok(ALL_CANDLE_CHECKS.includes("PPMA") && ALL_CANDLE_CHECKS.includes("PPMB"));
 
-  // candleCheckFromRow priority: PPCB > PPMB > PPCA > PPMA. With no P-day flag set, P stays empty: a residual "P-VOLATILE ✗" badge means no exclusive P-pass, and binding VR would require INSIDE, so the new view would never match the row it was created from.
+  // candleCheckFromRow priority: PPCB > PPMB > PPCA > PPMA (MOM only when neither PP-CON side passes).
+  // With no P-day flag set, P stays empty: residual "P-VOLATILE ✗" must not bind VR.
   assert.equal(candleCheckFromRow(row({ PD15MPPConsolidateBPass: true, PD15MPPMomentumBPass: true })), "PPCB");
-  assert.equal(candleCheckFromRow(row({ PD15MPPMomentumBPass: true, PD15MPPConsolidateAPass: true })), "PPMB");
+  // PP-MOM-B is exclusive of both PP-CON-A and PP-CON-B → CON-A wins when both are set.
+  assert.equal(candleCheckFromRow(row({ PD15MPPMomentumBPass: true, PD15MPPConsolidateAPass: true })), "PPCA");
+  assert.equal(matchesCandleCheck(row({ PD15MPPMomentumBPass: true, PD15MPPConsolidateAPass: true }), "PPMB"), false);
   assert.equal(candleCheckFromRow(row({ PD15MPPConsolidateAPass: true, PD15MPPMomentumAPass: true })), "PPCA");
   assert.equal(candleCheckFromRow(row({ PD15MPPMomentumAPass: true })), "PPMA");
+  assert.equal(candleCheckFromRow(row({ PD15MPPMomentumBPass: true })), "PPMB");
   // A genuine P-day INSIDE pass still binds VR (alone and with a PP code).
   assert.equal(candleCheckFromRow(row({ PD15MInsideR1S1Pass: true })), "VR");
   assert.equal(candleCheckFromRow(row({ PD15MInsideR1S1Pass: true, PD15MPPConsolidateBPass: true })), "PPCB+VR");
@@ -3088,11 +3092,11 @@ test("classifyVolCByCandle1Rule: reclassifies VOL-C to CON-B / CON-A based on Ca
   const insideWick = mk(2, 99, 105, 95, 101);
   assert.equal(classifyVolCByCandle1Rule([c1, insideWick], floor, ceiling, start, now), "volC");
 
-  // Later body fully above Candle 1 High (102): reclassifies to momA
+  // Later body fully above Candle 1 High (102): reclassifies to CON-A
   const aboveBody = mk(2, 103, 107, 102.5, 106);
   assert.equal(classifyVolCByCandle1Rule([c1, aboveBody], floor, ceiling, start, now), "conA");
 
-  // Later body fully below Candle 1 Low (98): reclassifies to momB
+  // Later body fully below Candle 1 Low (98): reclassifies to CON-B
   const belowBody = mk(2, 97, 97.5, 93, 94);
   assert.equal(classifyVolCByCandle1Rule([c1, belowBody], floor, ceiling, start, now), "conB");
 
@@ -3256,32 +3260,39 @@ test("matchesPriceBreakdownActive requires 2PLow<2CPR, <PP-Low, and <PDL togethe
   );
 });
 
-test("matchesCandleCheck and candleCheckFromRow honor VOL-C Candle-1 MOM-A/MOM-B flags", () => {
+test("matchesCandleCheck and candleCheckFromRow honor VOL-C Candle-1 CON-A/CON-B flags", () => {
   const row = (f: Record<string, boolean>) => f as unknown as Parameters<typeof matchesCandleCheck>[0];
 
-  // P-day VOL-C reclassified to MOM-B wins over P-VOL-A
+  // Product rule: VOL-C Candle-1 one-sided break → CON (not MOM).
+  // Flag names still say VolCMom*; exclusive label is CON-A / CON-B.
+
+  // P-day VOL-C reclassified to CON-B wins over P-VOL-A
   const pVolCMomB = row({ PD15MInsideR1S1Pass: false, PD15MVolCMomBPass: true, PD15MVolAPass: true });
-  assert.equal(matchesCandleCheck(pVolCMomB, "MB"), true);
+  assert.equal(matchesCandleCheck(pVolCMomB, "CB"), true);
+  assert.equal(matchesCandleCheck(pVolCMomB, "MB"), false);
   assert.equal(matchesCandleCheck(pVolCMomB, "VA"), false);
-  assert.equal(candleCheckFromRow(pVolCMomB), "MB");
+  assert.equal(candleCheckFromRow(pVolCMomB), "CB");
 
-  // P-day VOL-C reclassified to MOM-A wins over P-VOL-B
+  // P-day VOL-C reclassified to CON-A wins over P-VOL-B
   const pVolCMomA = row({ PD15MInsideR1S1Pass: false, PD15MVolCMomAPass: true, PD15MVolBPass: true });
-  assert.equal(matchesCandleCheck(pVolCMomA, "MA"), true);
+  assert.equal(matchesCandleCheck(pVolCMomA, "CA"), true);
+  assert.equal(matchesCandleCheck(pVolCMomA, "MA"), false);
   assert.equal(matchesCandleCheck(pVolCMomA, "VB"), false);
-  assert.equal(candleCheckFromRow(pVolCMomA), "MA");
+  assert.equal(candleCheckFromRow(pVolCMomA), "CA");
 
-  // PP-day VOL-C reclassified to PP-MOM-B wins over PP-VOL-A
+  // PP-day VOL-C reclassified to PP-CON-B wins over PP-VOL-A
   const ppVolCMomB = row({ PD15MPPInsideR1S1Pass: false, PD15MPPVolCMomBPass: true, PD15MPPVolAPass: true });
-  assert.equal(matchesCandleCheck(ppVolCMomB, "PPMB"), true);
+  assert.equal(matchesCandleCheck(ppVolCMomB, "PPCB"), true);
+  assert.equal(matchesCandleCheck(ppVolCMomB, "PPMB"), false);
   assert.equal(matchesCandleCheck(ppVolCMomB, "PPVA"), false);
-  assert.equal(candleCheckFromRow(ppVolCMomB), "PPMB");
+  assert.equal(candleCheckFromRow(ppVolCMomB), "PPCB");
 
-  // PP-day VOL-C reclassified to PP-MOM-A wins over PP-VOL-B
+  // PP-day VOL-C reclassified to PP-CON-A wins over PP-VOL-B
   const ppVolCMomA = row({ PD15MPPInsideR1S1Pass: false, PD15MPPVolCMomAPass: true, PD15MPPVolBPass: true });
-  assert.equal(matchesCandleCheck(ppVolCMomA, "PPMA"), true);
+  assert.equal(matchesCandleCheck(ppVolCMomA, "PPCA"), true);
+  assert.equal(matchesCandleCheck(ppVolCMomA, "PPMA"), false);
   assert.equal(matchesCandleCheck(ppVolCMomA, "PPVB"), false);
-  assert.equal(candleCheckFromRow(ppVolCMomA), "PPMA");
+  assert.equal(candleCheckFromRow(ppVolCMomA), "PPCA");
 });
 
 test("gradeTargetHit respects carryT1: same-day (D) only when false vs D + D+1 when true", () => {
