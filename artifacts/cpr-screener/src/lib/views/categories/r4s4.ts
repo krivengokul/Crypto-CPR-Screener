@@ -1302,18 +1302,23 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
     ],
       },
     {
-        key: "TC-A-A-AA-AA-EUBL2-RH-BBGap-R4",
-        label: "A6-EUBL2-Large",
+        key: "PH-pMini+Giant-A-A-AA-AA-EUBL2-RH-BBGap-R4",
+        createdAt: "2026-09-24T07:48:36.000Z",
+        updatedAt: "2026-12-31T03:58:51.238Z",
+        label: "6AM-MI4358G-12PM",
         parentKey: "A-A-AA-AA-EUBL2",
-        condition: (r) => passesView(r, "A-A-AA-AA-EUBL2") && matchesGapBadge(r, "RH-BBGap"),
+        conditionKey: "A-A-AA-AA-EUBL2",
+        condition: (r) => passesView(r, "A-A-AA-AA-EUBL2") && matchesGapBadge(r, "RH-BBGap") && matchesCPRSize(r, "mini", undefined) && matchesCPRSize(r, undefined, "giant"),
         standalone: true,
+        prevCPRSize: "mini",
+        todayCPRSize: "giant",
         kind: "view",
         direction: "Up",
-        targetLabel: "R4",
+        targetLabel: "U4 (today's R4)",
         getTarget: (r) => r.todayCPR.r4,
-        entryLabel: "TC",
-        getEntry: (r) => r.todayCPR.tc,
-        stoplossLabel: "S1",
+        entryLabel: "PH (previous day's high)",
+        getEntry: (r) => r.todayCPR.prevHigh,
+        stoplossLabel: "S1 (today's S1)",
         getStoploss: (r) => r.todayCPR.s1,
         levelCheckDefs: [
       {
@@ -1360,24 +1365,24 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
         "key": "tc",
         "subject": "previous",
         "bandKeys": [
-          "prevLow",
-          "s2"
+          "s1",
+          "prevLow"
         ]
       },
       {
         "key": "pivot",
         "subject": "previous",
         "bandKeys": [
-          "prevLow",
-          "s2"
+          "s1",
+          "prevLow"
         ]
       },
       {
         "key": "bc",
         "subject": "previous",
         "bandKeys": [
-          "prevLow",
-          "s2"
+          "s1",
+          "prevLow"
         ]
       },
       {
@@ -1421,6 +1426,9 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
         ]
       }
     ],
+        requireFullMatch: true,
+        requirePrevFullMatch: false,
+        carryT1: false,
       },
     {
         key: "S1-PPCB+MB-BPS4-B-B-BB-BB-ELPU3-SL-AAGap-S4",
