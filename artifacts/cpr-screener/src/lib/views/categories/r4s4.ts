@@ -2520,11 +2520,17 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
         requirePrevFullMatch: true,
       },
     {
-        key: "R1-A-A-AA-AA-EUBL2-RH-ABGap-R4",
-        label: "ALevel4-2R4",
+        key: "R1-PPCA-pSmall+Medium-A-A-AA-AA-EUBL2-RH-ABGap-R4",
+        createdAt: "2026-10-03T07:27:21.000Z",
+        updatedAt: "2026-12-31T04:54:22.095Z",
+        label: "8PM-S130MM-2R4-2AM",
         parentKey: "A-A-AA-AA-EUBL2",
-        condition: (r) => passesView(r, "A-A-AA-AA-EUBL2") && matchesGapBadge(r, "RH-ABGap"),
+        conditionKey: "A-A-AA-AA-EUBL2",
+        condition: (r) => passesView(r, "A-A-AA-AA-EUBL2") && matchesGapBadge(r, "RH-ABGap") && matchesCandleCheck(r, "PPCA") && matchesCPRSize(r, "small", undefined) && matchesCPRSize(r, undefined, "medium"),
         standalone: true,
+        candleCheck: "PPCA",
+        prevCPRSize: "small",
+        todayCPRSize: "medium",
         kind: "view",
         direction: "Up",
         targetLabel: "U4 (today's R4)",
@@ -2639,6 +2645,9 @@ export const R1ABOVEPR4_S1BELOWPS4_VIEWS: ViewDef[] = [
         ]
       }
     ],
+        requireFullMatch: true,
+        requirePrevFullMatch: false,
+        carryT1: false,
       },
     {
         key: "TC-MB-BPS4-B-B-BB-BB-EL1U3-SL-BAGap-R4",
