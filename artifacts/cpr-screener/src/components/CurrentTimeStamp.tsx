@@ -7,8 +7,19 @@ export function CurrentTimeStamp() {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(id);
+    const tick = () => {
+      if (document.visibilityState === "hidden") return;
+      setNow(new Date());
+    };
+    const id = window.setInterval(tick, 1000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") setNow(new Date());
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
   }, []);
 
   const date = now.toLocaleDateString(undefined, {

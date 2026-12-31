@@ -65,7 +65,16 @@ import {
 // SSRR/HHLL pattern-category flags, so SignalDesk no longer re-derives
 // "which pattern matched" itself — it trusts Screener's activeSignal/
 // activeSignalLabel for that and just projects each symbol into a card.
-/** Chart cameras for a card: same View chart links as Screener Legend 2 (camera + date, opens in a new tab). */
+import {
+  type SignalDeskSymbol,
+  type FocusSymbol,
+  getCategoryForViewId,
+  findPrimaryView,
+  computeSignalLevels,
+  buildPills,
+} from "@/lib/signalDeskUtils";
+export { type SignalDeskSymbol, type FocusSymbol, computeSignalLevels, buildPills };
+
 function SignalDeskViewCameras({
   viewKey,
 }: {
@@ -76,31 +85,6 @@ function SignalDeskViewCameras({
   // View-level, like Legend: every saved chart link for this View (any symbol),
   // not only the card's own symbol — the symbol is in each camera's tooltip.
   return <HistoricalChartCameras viewKey={viewKey} limit={12} />;
-}
-
-export interface SignalDeskSymbol {
-  key: string;
-  symbol: string;
-  source: SourceId;
-  currentPrice: number;
-  change24h?: number;
-  direction: "Up" | "Down";
-  s4: number;
-  s3?: number;
-  s2: number;
-  s1: number;
-  pivot: number;
-  r1: number;
-  r2: number;
-  r3?: number;
-  r4: number;
-}
-
-/** Set by App when the user clicks "Open SignalDesk" on an entry-cross toast. */
-export interface FocusSymbol {
-  symbol: string;
-  source: SourceId;
-  patternId?: string;
 }
 
 interface SignalDeskProps {
@@ -280,163 +264,12 @@ function resolveCardStatus(
 // stays in sync as registered Views or their navigation parents change.
 
 
-function getCategoryForViewId(id: string): string {
-  for (const [category, subList] of Object.entries(Views)) {
-    if (subList.some((sub) => sub.id === id)) return category;
-  }
-  return "";
-}
-
-// Which View (if any) a row matches, testing preferredViewId first if
-// given, else every declared View's own passesPattern condition. Used by
-// computeSignalLevels to find the specific curated View/signal a row
-// qualifies for (distinct from getRowCategory below, which reads the row's
-// own broad top-level classification flags directly and works whether or
-// not any specific View matches).
-function findPrimaryView(
-  r: CPRResultWithSource,
-  viewPills: { id: string; label: string }[],
-  preferredViewId?: string
-) {
-  // Views without their own getEntry never produce a signal, so skip them
-  // when auto-picking a matching View.
-  return preferredViewId
-    ? viewPills.find((v) => v.id === preferredViewId)
-    : viewPills.find((v) => !!getView(v.id)?.getEntry && passesPattern(r, v.id));
-}
-
-// Resolves a card's Category independent of whether it has a full computed
-// signal (levels/isSaved) — this is what makes Category display for every
-// symbol, not just ones belonging to an Active Signal. Prefers the row's own
-// classification flags (getRowCategory) whenever a full CPRResultWithSource
-// is available; falls back to whatever patternId the card already resolved
-// to (e.g. the currently selected/active signal) only when no row at all is
-// available to read flags from (the lightweight `symbols`-only path with no
-// `results` supplied).
 function resolveCategory(row: CPRResultWithSource | undefined, fallbackPatternId: string): string {
   if (row) {
     const category = getRowCategory(row);
     if (category) return category;
   }
   return fallbackPatternId ? getCategoryForViewId(fallbackPatternId) : "";
-}
-
-// Entry/target/stop for a single CPR result row — sourced ENTIRELY from
-// Entry/target/stop for a single CPR result row — sourced ENTIRELY from
-// backtest.ts's own BACKTEST_TARGETS (the exact same lookup runBacktest /
-// pivotLevelBacktestSymbolOnDate use: `BACKTEST_TARGETS.find(t => t.key ===
-// <View id>)`), never invented here. Returns null when the row's matched
-// View has no BACKTEST_TARGETS entry — such a symbol has no defined target
-// to trade or save against, full stop, rather than falling back to guessed
-// R/S thresholds.
-//   • entry is the matched View's OWN getEntry(r) — each View pins its entry
-//     to whichever CPR level fits its setup (TC, BC, R1, S1, ...). A View
-//     that doesn't define getEntry has NO signal (returns null) — there is
-//     no direction-based BC/TC fallback.
-//   • stop is still fixed by direction alone (Up: today's S1, Down: today's R1)
-export function computeSignalLevels(
-  r: CPRResultWithSource,
-  viewPills: { id: string; label: string }[],
-  preferredViewId?: string
-) {
-  const primaryView = findPrimaryView(r, viewPills, preferredViewId);
-  if (!primaryView) return null;
-
-  const targetDef = getView(primaryView.id);
-  if (!targetDef || !targetDef.getTarget || !targetDef.getEntry) return null;
-
-  const isUp = targetDef.direction === "Up" || (targetDef.direction as string) === "bullish";
-  const direction: "Up" | "Down" = isUp ? "Up" : "Down";
-  const price = targetDef.getEntry(r); // entry
-  const stopPrice = isUp ? r.todayCPR.s1 : r.todayCPR.r1;
-  const targetPrice = targetDef.getTarget(r);
-  const targetLevel = shortLevelLabel(targetDef.targetLabel);
-  const entryLevel = shortLevelLabel(targetDef.entryLabel) || "";
-  const stoplossLevel = shortLevelLabel(targetDef.stoplossLabel) || (isUp ? "S1" : "R1");
-  const patternLabel = primaryView.label;
-  const patternId = primaryView.id;
-  const category = getCategoryForViewId(patternId);
-
-  const risk = Math.max(0.0000001, Math.abs(price - stopPrice));
-  const reward = Math.abs(targetPrice - price);
-  const rrRatio = (reward / risk).toFixed(1);
-
-  return {
-    patternLabel,
-    patternId,
-    category,
-    price,
-    direction,
-    targetPrice,
-    stopPrice,
-    targetLevel,
-    entryLevel,
-    stoplossLevel,
-    rrRatio,
-  };
-}
-
-// Single source of truth for turning a pool of CPRResultWithSource rows
-// into `{id, label, count}` pills — every id/label in the tree, counted
-// against whichever pool is passed in, zero-count ids dropped, sorted
-// descending.
-export function buildPills(pool: CPRResultWithSource[]) {
-  const pillMap = new Map<
-    string,
-    {
-      id: string;
-      label: string;
-      direction?: "Up" | "Down";
-      activeColor?: string;
-      activeText?: string;
-      activeBg?: string;
-    }
-  >();
-  for (const subList of Object.values(Views)) {
-    for (const sub of subList) {
-      if (!pillMap.has(sub.id)) {
-        const v = getView(sub.id);
-        const direction = v?.direction;
-        const isBullish = direction === "Up";
-        const isBearish = direction === "Down";
-        pillMap.set(sub.id, {
-          id: sub.id,
-          label: sub.label || sub.id,
-          direction,
-          activeColor: sub.activeColor ?? (isBullish ? "#22c55e" : isBearish ? "#ff6bb5" : undefined),
-          activeText: sub.activeText ?? (isBullish ? "#4ade80" : isBearish ? "#ff6bb5" : undefined),
-          activeBg: sub.activeBg ?? (isBullish ? "rgba(34, 197, 94, 0.14)" : isBearish ? "rgba(251, 100, 182, 0.14)" : undefined),
-        });
-      }
-    }
-  }
-  const list: {
-    id: string;
-    label: string;
-    count: number;
-    direction?: "Up" | "Down";
-    activeColor?: string;
-    activeText?: string;
-    activeBg?: string;
-  }[] = [];
-  for (const [id, item] of pillMap.entries()) {
-    // Only Views that can produce a Desk card (entry+target) — same gate as the grid.
-    const viewDef = getView(id);
-    if (!viewDef?.getEntry || !viewDef?.getTarget) continue;
-    const count = pool.filter((r) => passesPattern(r, id)).length;
-    if (count > 0) {
-      list.push({
-        id,
-        label: item.label,
-        count,
-        direction: item.direction,
-        activeColor: item.activeColor,
-        activeText: item.activeText,
-        activeBg: item.activeBg,
-      });
-    }
-  }
-  return list.sort((a, b) => b.count - a.count);
 }
 
 function shallowEqualItem(a: SignalItem, b: SignalItem): boolean {

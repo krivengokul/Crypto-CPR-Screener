@@ -3,7 +3,6 @@
  * Extracted from Screener so scan lifecycle is testable in isolation.
  */
 import { useState, useEffect, useRef, useCallback, useMemo, type Dispatch, type SetStateAction } from "react";
-import { isBackgroundRefreshPaused } from "@/lib/backgroundPause";
 import { runScreener } from "@/lib/binance";
 import { runDeltaScreener } from "@/lib/delta";
 import { runCoinDCXScreener } from "@/lib/coinDCX";
@@ -15,7 +14,6 @@ import {
   hasScannedToday,
   getLastScanDate,
   getNextScanIST,
-  formatCountdown,
   loadCachedResults,
   saveCachedResults,
   isCacheFresh,
@@ -82,7 +80,6 @@ export function useExchangeScan(opts: {
     () => (isCacheFresh(cachedBinance) ? cachedBinance?.savedAt ?? null : null),
   );
   const [error, setError] = useState("");
-  const [countdown, setCountdown] = useState("");
   const [nextScanUtc, setNextScanUtc] = useState<Date>(getNextScanIST());
   const [alreadyScannedToday] = useState(() => hasScannedToday());
   const [lastScanDate] = useState(() => getLastScanDate());
@@ -300,14 +297,6 @@ export function useExchangeScan(opts: {
   useBreakoutLiveRefresh(status, allResultsRef, setAllResults, setFiltered, fetchBinanceBreakoutCandles, "binance-brk");
   useBreakoutLiveRefresh(deltaStatus, deltaAllResultsRef, setDeltaAllResults, setDeltaFiltered, fetchDeltaBreakoutCandles, "delta-brk");
 
-  useEffect(() => {
-    const id = setInterval(() => {
-      if (isBackgroundRefreshPaused()) return;
-      setCountdown(formatCountdown(nextScanUtc));
-    }, 1000);
-    return () => clearInterval(id);
-  }, [nextScanUtc]);
-
   return {
     activeTab,
     setActiveTab,
@@ -319,7 +308,6 @@ export function useExchangeScan(opts: {
     setFiltered,
     binanceScannedAt,
     error,
-    countdown,
     nextScanUtc,
     alreadyScannedToday,
     lastScanDate,

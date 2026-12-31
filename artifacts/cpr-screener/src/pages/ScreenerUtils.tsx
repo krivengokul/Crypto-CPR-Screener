@@ -17,7 +17,7 @@ import {
   type RRHHCategory,
 } from "@/lib/cpr";
 import { levelCheckFullyMatches, prevLevelCheckFullyMatches } from "@/lib/backtest";
-import { getView, passesView, VIEWS } from "@/lib/views";
+import { getSessionViewsVersion, getView, passesView, VIEWS } from "@/lib/views";
 import { Views } from "@/lib/ViewsSidebar";
 import { getExpandedWidthMerge, isCompressedNarrowAbove, isCompressedNarrowBelow, isCompressedWideAbove, isCompressedWideBelow, isLevel4NarrowAbove, isLevel4NarrowBelow, isLevel4WideAbove, isLevel4WideBelow, isLevelWideBelow } from "@/lib/rowCategory";
 import { getLadderMatchSummary } from "./SRLadderDiff";
@@ -922,7 +922,16 @@ export interface SignalMatchInfo {
  * when the row matches no View — callers should render that as a blank
  * cell rather than a placeholder.
  */
+const matchingSignalsCache = new WeakMap<
+  CPRResult,
+  { version: number; signals: SignalMatchInfo[] }
+>();
+
 export function getMatchingSignals(r: CPRResult): SignalMatchInfo[] {
+  const version = getSessionViewsVersion();
+  const cached = matchingSignalsCache.get(r);
+  if (cached && cached.version === version) return cached.signals;
+
   const seen = new Set<string>();
   const infos: SignalMatchInfo[] = [];
   const EXCLUDE_TOUCH_IDS = new Set(["insidecpr", "outcpr", "OVA", "overlapLower", "touch"]);
@@ -957,6 +966,7 @@ export function getMatchingSignals(r: CPRResult): SignalMatchInfo[] {
       });
     }
   }
+  matchingSignalsCache.set(r, { version, signals: infos });
   return infos;
 }
 

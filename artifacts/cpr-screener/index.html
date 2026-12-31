@@ -17,8 +17,44 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   </head>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: #0b111e;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .app-boot-loader {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background-color: #0b111e;
+      color: #94a3b8;
+      font-size: 13px;
+    }
+    .app-boot-spinner {
+      width: 22px;
+      height: 22px;
+      border-radius: 9999px;
+      border: 2px solid rgba(148, 163, 184, 0.25);
+      border-top-color: #facc15;
+      animation: appBootSpin 0.75s linear infinite;
+    }
+    @keyframes appBootSpin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="app-boot-loader" aria-busy="true">
+        <div class="app-boot-spinner"></div>
+        <span>Loading Crypto CPR Screener…</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

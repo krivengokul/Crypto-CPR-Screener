@@ -1,12 +1,11 @@
-import { useState, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from "react";
+import { Suspense, lazy, useState, useEffect, useMemo, useRef, type MouseEvent as ReactMouseEvent } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Screener from "@/pages/Screener";
-import BacktestPanel from "@/pages/BacktestPanel";
 import { setBackgroundRefreshPaused } from "@/lib/backgroundPause";
 import { CPR_LIVE_PRICE_REFRESH_EVENT } from "@/hooks/useLivePriceRefresh";
-import SignalDesk, { type SignalDeskSymbol, type FocusSymbol, buildPills, computeSignalLevels } from "@/pages/SignalDesk";
+import { type SignalDeskSymbol, type FocusSymbol, buildPills, computeSignalLevels } from "@/lib/signalDeskUtils";
 import type { CPRResultWithSource, ActiveTab } from "@/pages/ScreenerUtils";
 import { passesPattern, getChartUrl, openChartInNewTab } from "@/pages/ScreenerUtils";
 import {
@@ -48,13 +47,24 @@ import { toast } from "@/hooks/use-toast";
 import { BuildFooter } from "@/components/BuildFooter";
 import { CurrentTimeStamp } from "@/components/CurrentTimeStamp";
 import { PendingWorkflowCommandDialog } from "@/components/PendingWorkflowCommandDialog";
-import PatternStats from "@/pages/PatternStats";
-import SignalsJournal from "./pages/SignalsJournal";
 import ViewsSidebar, { SCREENER_PATTERN_IDS, VIEW_LABEL_BY_ID, type SidebarMode } from "@/lib/ViewsSidebar";
-import SettingsPage from "./pages/SettingsPage";
-import FuturesCalculator from "./pages/FuturesCalculator";
 import { getView, isViewCarryT1Enabled } from "@/lib/views";
 import { Menu } from "lucide-react";
+
+const BacktestPanel = lazy(() => import("@/pages/BacktestPanel"));
+const SignalDesk = lazy(() => import("@/pages/SignalDesk"));
+const PatternStats = lazy(() => import("@/pages/PatternStats"));
+const SignalsJournal = lazy(() => import("./pages/SignalsJournal"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
+const FuturesCalculator = lazy(() => import("./pages/FuturesCalculator"));
+
+function PageFallback() {
+  return (
+    <div className="flex min-h-[240px] items-center justify-center text-xs text-muted-foreground">
+      Loading view…
+    </div>
+  );
+}
 
 const queryClient = new QueryClient();
 const SIDEBAR_KEY = "cpr-sidebar-collapsed";
@@ -805,40 +815,61 @@ function App() {
               </div>
 
               {mode === "backtest" && (
-                <div className="w-full px-1 py-8 sm:px-2">
-                  <BacktestPanel />
-                </div>
+                <Suspense fallback={<PageFallback />}>
+                  <div className="w-full px-1 py-8 sm:px-2">
+                    <BacktestPanel />
+                  </div>
+                </Suspense>
               )}
 
               {mode === "signals" && (
-                <SignalDesk
-                  symbols={signalSymbols}
-                  results={signalResults}
-                  activeSignal={activeSignal}
-                  activeSignalLabel={activeSignalLabel}
-                  counts={patternCounts}
-                  onSelectSignal={handleSignalSelect}
-                  onNavigateToScreener={(signalId) => {
-                    setActiveSignal(signalId);
-                    handleModeChange("scanner");
-                  }}
-                  sourceFilter={
-                    dataSource === "combined" || dataSource === "delta" || dataSource === "coindcx"
-                      ? "binance"
-                      : dataSource
-                  }
-                  onSourceFilterChange={(next) => setDataSource(next === "all" ? "combined" : next)}
-                  focusSymbol={focusSymbol}
-                  onFocusSymbolConsumed={() => setFocusSymbol(null)}
-                />
+                <Suspense fallback={<PageFallback />}>
+                  <SignalDesk
+                    symbols={signalSymbols}
+                    results={signalResults}
+                    activeSignal={activeSignal}
+                    activeSignalLabel={activeSignalLabel}
+                    counts={patternCounts}
+                    onSelectSignal={handleSignalSelect}
+                    onNavigateToScreener={(signalId) => {
+                      setActiveSignal(signalId);
+                      handleModeChange("scanner");
+                    }}
+                    sourceFilter={
+                      dataSource === "combined" || dataSource === "delta" || dataSource === "coindcx"
+                        ? "binance"
+                        : dataSource
+                    }
+                    onSourceFilterChange={(next) => setDataSource(next === "all" ? "combined" : next)}
+                    focusSymbol={focusSymbol}
+                    onFocusSymbolConsumed={() => setFocusSymbol(null)}
+                  />
+                </Suspense>
               )}
 
-              {mode === "stats" && <PatternStats />}
+              {mode === "stats" && (
+                <Suspense fallback={<PageFallback />}>
+                  <PatternStats />
+                </Suspense>
+              )}
 
-              {mode === "journal" && <SignalsJournal />}
+              {mode === "journal" && (
+                <Suspense fallback={<PageFallback />}>
+                  <SignalsJournal />
+                </Suspense>
+              )}
 
-              {mode === "settings" && <SettingsPage />}
-              {mode === "calculator" && <FuturesCalculator />}
+              {mode === "settings" && (
+                <Suspense fallback={<PageFallback />}>
+                  <SettingsPage />
+                </Suspense>
+              )}
+
+              {mode === "calculator" && (
+                <Suspense fallback={<PageFallback />}>
+                  <FuturesCalculator />
+                </Suspense>
+              )}
             </main>
             <BuildFooter />
           </div>

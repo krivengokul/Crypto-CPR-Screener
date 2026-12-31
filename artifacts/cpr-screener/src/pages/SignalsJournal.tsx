@@ -393,6 +393,8 @@ export default function SignalsJournal() {
 
     let cancelled = false;
     let running = false;
+    let lastRefreshAt = 0;
+    let visibilityTimer: number | undefined;
 
     const refreshLivePrices = async () => {
       // No point polling while the tab is in the background; the
@@ -400,6 +402,7 @@ export default function SignalsJournal() {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (running) return; // never stack overlapping polls on a slow network
       running = true;
+      lastRefreshAt = Date.now();
       try {
         const next: Record<string, number> = {};
         const tasks: Promise<void>[] = [];
@@ -426,12 +429,18 @@ export default function SignalsJournal() {
     void refreshLivePrices();
     const interval = window.setInterval(() => void refreshLivePrices(), LIVE_PRICE_POLL_MS);
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void refreshLivePrices();
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshAt < 20_000) return;
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
+      visibilityTimer = window.setTimeout(() => {
+        if (!cancelled) void refreshLivePrices();
+      }, 250);
     };
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       cancelled = true;
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
     };

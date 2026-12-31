@@ -14,6 +14,9 @@ import {
 /** How often BRK / BRKDN / BIG badges are recomputed while a scan is "done". */
 const FIFTEEN_MIN_MS = 15 * 60 * 1000;
 const BREAKOUT_POLL_MS = 60_000;
+const BREAKOUT_VISIBILITY_COOLDOWN_MS = 45_000;
+const BREAKOUT_INITIAL_DELAY_MS = 1_200;
+const BREAKOUT_VISIBILITY_DELAY_MS = 600;
 /** Max symbols re-checked per cycle (strongest |24h| movers first). */
 const MAX_CANDIDATES = 150;
 const CONCURRENCY = 6;
@@ -57,12 +60,15 @@ export function useBreakoutLiveRefresh(
 
     let cancelled = false;
     let running = false;
+    let lastRefreshAt = 0;
+    let visibilityTimer: number | undefined;
 
     const refresh = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (isBackgroundRefreshPaused()) return;
       if (running || cancelled) return;
       running = true;
+      lastRefreshAt = Date.now();
 
       try {
         const candidates = pickCandidates(allResultsRef.current);
@@ -112,15 +118,24 @@ export function useBreakoutLiveRefresh(
       }
     };
 
-    void refresh();
+    const bootTimer = window.setTimeout(() => {
+      if (!cancelled) void refresh();
+    }, BREAKOUT_INITIAL_DELAY_MS);
     const id = window.setInterval(() => void refresh(), BREAKOUT_POLL_MS);
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshAt < BREAKOUT_VISIBILITY_COOLDOWN_MS) return;
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
+      visibilityTimer = window.setTimeout(() => {
+        if (!cancelled) void refresh();
+      }, BREAKOUT_VISIBILITY_DELAY_MS);
     };
     document.addEventListener("visibilitychange", onVisibility);
 
     return () => {
       cancelled = true;
+      window.clearTimeout(bootTimer);
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibility);
     };

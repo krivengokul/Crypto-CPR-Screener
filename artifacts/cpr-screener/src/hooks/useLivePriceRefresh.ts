@@ -21,6 +21,9 @@ const SANITY_JUMP_RATIO = 0.5;
 export const CPR_LIVE_PRICE_REFRESH_EVENT = "cpr-live-price-refresh";
 
 const LIVE_PRICE_POLL_MS = 40_000;
+const VISIBILITY_REFRESH_COOLDOWN_MS = 20_000;
+const VISIBILITY_WAKE_DELAY_MS = 250;
+const INITIAL_HYDRATE_DELAY_MS = 350;
 
 /**
  * Keeps the row's session high/low (todayHigh/todayLow) current between scans:
@@ -207,6 +210,8 @@ export function useBinanceLiveRefresh(
 
     let cancelled = false;
     let running = false;
+    let lastRefreshAt = 0;
+    let visibilityTimer: number | undefined;
     // New "done" session → allow one full extremes hydrate.
     passExtremesHydratedRef.current = false;
 
@@ -215,6 +220,7 @@ export function useBinanceLiveRefresh(
       if (isBackgroundRefreshPaused()) return;
       if (running || cancelled) return;
       running = true;
+      lastRefreshAt = Date.now();
 
       try {
         const results = allResultsRef.current;
@@ -316,10 +322,17 @@ export function useBinanceLiveRefresh(
       }
     };
 
-    void refresh();
+    const bootTimer = window.setTimeout(() => {
+      if (!cancelled) void refresh();
+    }, INITIAL_HYDRATE_DELAY_MS);
     const id = window.setInterval(() => void refresh(), LIVE_PRICE_POLL_MS);
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshAt < VISIBILITY_REFRESH_COOLDOWN_MS) return;
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
+      visibilityTimer = window.setTimeout(() => {
+        if (!cancelled) void refresh();
+      }, VISIBILITY_WAKE_DELAY_MS);
     };
     document.addEventListener("visibilitychange", onVisibility);
 
@@ -330,6 +343,8 @@ export function useBinanceLiveRefresh(
 
     return () => {
       cancelled = true;
+      window.clearTimeout(bootTimer);
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener(CPR_LIVE_PRICE_REFRESH_EVENT, onDemand);
@@ -352,12 +367,15 @@ export function useDeltaLiveRefresh(
 
     let cancelled = false;
     let running = false;
+    let lastRefreshAt = 0;
+    let visibilityTimer: number | undefined;
 
     const refresh = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (isBackgroundRefreshPaused()) return;
       if (running || cancelled) return;
       running = true;
+      lastRefreshAt = Date.now();
 
       try {
         const results = deltaAllResultsRef.current;
@@ -415,10 +433,17 @@ export function useDeltaLiveRefresh(
       }
     };
 
-    void refresh();
+    const bootTimer = window.setTimeout(() => {
+      if (!cancelled) void refresh();
+    }, INITIAL_HYDRATE_DELAY_MS + 150);
     const id = window.setInterval(() => void refresh(), LIVE_PRICE_POLL_MS);
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshAt < VISIBILITY_REFRESH_COOLDOWN_MS) return;
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
+      visibilityTimer = window.setTimeout(() => {
+        if (!cancelled) void refresh();
+      }, VISIBILITY_WAKE_DELAY_MS + 100);
     };
     document.addEventListener("visibilitychange", onVisibility);
     const onDemand = () => {
@@ -428,6 +453,8 @@ export function useDeltaLiveRefresh(
 
     return () => {
       cancelled = true;
+      window.clearTimeout(bootTimer);
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener(CPR_LIVE_PRICE_REFRESH_EVENT, onDemand);
@@ -449,12 +476,15 @@ export function useCoinDCXLiveRefresh(
 
     let cancelled = false;
     let running = false;
+    let lastRefreshAt = 0;
+    let visibilityTimer: number | undefined;
 
     const refresh = async () => {
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
       if (isBackgroundRefreshPaused()) return;
       if (running || cancelled) return;
       running = true;
+      lastRefreshAt = Date.now();
 
       try {
         const results = coindcxAllResultsRef.current;
@@ -484,10 +514,17 @@ export function useCoinDCXLiveRefresh(
       }
     };
 
-    void refresh();
+    const bootTimer = window.setTimeout(() => {
+      if (!cancelled) void refresh();
+    }, INITIAL_HYDRATE_DELAY_MS + 250);
     const id = window.setInterval(() => void refresh(), LIVE_PRICE_POLL_MS);
     const onVisibility = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - lastRefreshAt < VISIBILITY_REFRESH_COOLDOWN_MS) return;
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
+      visibilityTimer = window.setTimeout(() => {
+        if (!cancelled) void refresh();
+      }, VISIBILITY_WAKE_DELAY_MS + 200);
     };
     document.addEventListener("visibilitychange", onVisibility);
     const onDemand = () => {
@@ -497,6 +534,8 @@ export function useCoinDCXLiveRefresh(
 
     return () => {
       cancelled = true;
+      window.clearTimeout(bootTimer);
+      if (visibilityTimer !== undefined) window.clearTimeout(visibilityTimer);
       window.clearInterval(id);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener(CPR_LIVE_PRICE_REFRESH_EVENT, onDemand);

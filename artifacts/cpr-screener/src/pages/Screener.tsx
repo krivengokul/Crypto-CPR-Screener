@@ -62,6 +62,7 @@ import {
   formatScanTime,
   formatScanDate,
 } from "@/lib/scheduler";
+import { ScanCountdown } from "@/components/ScanCountdown";
 import {
   type SortKey,
   type SortDir,
@@ -703,7 +704,6 @@ export default function Screener({
     setFiltered,
     binanceScannedAt,
     error,
-    countdown,
     nextScanUtc,
     alreadyScannedToday,
     lastScanDate,
@@ -2004,6 +2004,45 @@ export default function Screener({
     touchFilter,
   ]);
 
+  const [pageSize, setPageSize] = useState<number>(100);
+  const [tablePage, setTablePage] = useState<number>(1);
+
+  useEffect(() => {
+    setTablePage(1);
+  }, [
+    activeSignal,
+    activeTab,
+    deferredSearch,
+    sortKey,
+    sortDir,
+    statusFilter,
+    classFilter,
+    PatternFilter,
+    touchFilter,
+    entryLevelFilter,
+    breakoutMode,
+    hidePass,
+    pageSize,
+  ]);
+
+  useEffect(() => {
+    if (!focusedRowKey) return;
+    const todayIso = utcTodayISO();
+    const idx = displayed.findIndex(
+      (r) => `${r.source}-${r.symbol}-${todayIso}` === focusedRowKey,
+    );
+    if (idx < 0) return;
+    const targetPage = Math.floor(idx / pageSize) + 1;
+    setTablePage((prev) => (prev === targetPage ? prev : targetPage));
+  }, [focusedRowKey, displayed, pageSize]);
+
+  const totalPages = Math.max(1, Math.ceil(displayed.length / pageSize));
+  const safePage = Math.min(tablePage, totalPages);
+  const pagedDisplayed = useMemo(
+    () => displayed.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [displayed, safePage, pageSize],
+  );
+
   // Signal Desk consumes this pool directly, NOT `displayed`. `displayed`
   // is scoped to whichever tab (Binance/Delta/Combined) happens to be
   // active on the Live Screener right now, via activePool's
@@ -2577,7 +2616,7 @@ export default function Screener({
 
         {alreadyScannedToday && status === "idle" && (
           <div className="mb-4 rounded-lg border border-border bg-card/50 p-3 text-xs text-muted-foreground">
-            Last scan: {lastScanDate} · Next auto-scan: {formatISTTime(nextScanUtc)} IST · Countdown: {countdown}
+            Last scan: {lastScanDate} · Next auto-scan: {formatISTTime(nextScanUtc)} IST · Countdown: <ScanCountdown targetUtc={nextScanUtc} />
           </div>
         )}
 
@@ -4007,52 +4046,98 @@ export default function Screener({
 
         {/* Table */}
         {currentStatus !== "idle" && displayed.length > 0 && (
-          <ScreenerResultsTable
-            canShowCombined={canShowCombined}
-            activeTab={activeTab}
-            sortKey={sortKey}
-            sortDir={sortDir}
-            toggleSort={toggleSort}
-          >
-                  {(() => { const screenerTodayISO = utcTodayISO(); return displayed.map((r) => {
-                    const rowKey = `${r.source}-${r.symbol}-${screenerTodayISO}`;
-                    const reclaim = reclaimStatesFor(r);
-                    return (
-                      <ScreenerTableRow
-                        key={rowKey}
-                        r={r}
-                        rowKey={rowKey}
-                        isExpanded={expandedSymbols.has(rowKey)}
-                        toggleExpand={toggleExpand}
-                        canShowCombined={canShowCombined}
-                        activeTab={activeTab}
-                        activeSignal={activeSectionKey}
-                        viewName={activeSignalName}
-                        levelCheckConditions={activeSignalLevelCheckDefs}
-                        isConsolidateA={hasConsolidateA(r)}
-                        isPPConsolidateA={hasPPConsolidateA(r)}
-                        isPPConsolidateB={hasPPConsolidateB(r)}
-                        isPPMomentumA={hasPPMomentumA(r)}
-                        isPPMomentumB={hasPPMomentumB(r)}
-                        isPPVolatileR1S1={hasPPVolatileR1S1(r)}
-                        isMomentumA={hasMomentumA(r)}
-                        isConsolidateB={hasConsolidateB(r)}
-                        isMomentumB={hasMomentumB(r)}
-                        isInsideR1S1={hasInsideR1S1(r)}
-                        isVolA={hasVolA(r)}
-                        isVolB={hasVolB(r)}
-                        isPPVolA={hasPPVolA(r)}
-                        isPPVolB={hasPPVolB(r)}
-                        isPDHBO={pdhboMatches.has(`${r.source}:${r.symbol}`)}
-                        isPDLBO={pdlboMatches.has(`${r.source}:${r.symbol}`)}
-                        reclaimS={reclaim.s?.qualifies ? reclaim.s : null}
-                        reclaimR={reclaim.r?.qualifies ? reclaim.r : null}
-                        onRowFocus={handleRowFocus}
-                        isFocused={focusedRowKey === rowKey}
-                      />
-                    );
-                  }); })()}
-          </ScreenerResultsTable>
+          <>
+            <ScreenerResultsTable
+              canShowCombined={canShowCombined}
+              activeTab={activeTab}
+              sortKey={sortKey}
+              sortDir={sortDir}
+              toggleSort={toggleSort}
+            >
+                    {(() => { const screenerTodayISO = utcTodayISO(); return pagedDisplayed.map((r) => {
+                      const rowKey = `${r.source}-${r.symbol}-${screenerTodayISO}`;
+                      const reclaim = reclaimStatesFor(r);
+                      return (
+                        <ScreenerTableRow
+                          key={rowKey}
+                          r={r}
+                          rowKey={rowKey}
+                          isExpanded={expandedSymbols.has(rowKey)}
+                          toggleExpand={toggleExpand}
+                          canShowCombined={canShowCombined}
+                          activeTab={activeTab}
+                          activeSignal={activeSectionKey}
+                          viewName={activeSignalName}
+                          levelCheckConditions={activeSignalLevelCheckDefs}
+                          isConsolidateA={hasConsolidateA(r)}
+                          isPPConsolidateA={hasPPConsolidateA(r)}
+                          isPPConsolidateB={hasPPConsolidateB(r)}
+                          isPPMomentumA={hasPPMomentumA(r)}
+                          isPPMomentumB={hasPPMomentumB(r)}
+                          isPPVolatileR1S1={hasPPVolatileR1S1(r)}
+                          isMomentumA={hasMomentumA(r)}
+                          isConsolidateB={hasConsolidateB(r)}
+                          isMomentumB={hasMomentumB(r)}
+                          isInsideR1S1={hasInsideR1S1(r)}
+                          isVolA={hasVolA(r)}
+                          isVolB={hasVolB(r)}
+                          isPPVolA={hasPPVolA(r)}
+                          isPPVolB={hasPPVolB(r)}
+                          isPDHBO={pdhboMatches.has(`${r.source}:${r.symbol}`)}
+                          isPDLBO={pdlboMatches.has(`${r.source}:${r.symbol}`)}
+                          reclaimS={reclaim.s?.qualifies ? reclaim.s : null}
+                          reclaimR={reclaim.r?.qualifies ? reclaim.r : null}
+                          onRowFocus={handleRowFocus}
+                          isFocused={focusedRowKey === rowKey}
+                        />
+                      );
+                    }); })()}
+            </ScreenerResultsTable>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-card/40 px-3 py-2 text-xs text-muted-foreground">
+              <span>
+                Showing {(safePage - 1) * pageSize + 1}–{Math.min(safePage * pageSize, displayed.length)} of {displayed.length} rows
+              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="flex items-center gap-1.5">
+                  <span>Rows/page:</span>
+                  <select
+                    value={pageSize}
+                    onChange={(e) => setPageSize(Number(e.target.value))}
+                    className="rounded border border-border bg-background px-1.5 py-0.5 text-xs text-foreground"
+                  >
+                    <option value={100}>100</option>
+                    <option value={250}>250</option>
+                    <option value={500}>500</option>
+                    <option value={5000}>All</option>
+                  </select>
+                </label>
+                {totalPages > 1 && (
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      disabled={safePage <= 1}
+                      onClick={() => setTablePage((p) => Math.max(1, p - 1))}
+                      className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted disabled:opacity-40"
+                    >
+                      Prev
+                    </button>
+                    <span className="px-1.5 tabular-nums">
+                      Page {safePage} / {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={safePage >= totalPages}
+                      onClick={() => setTablePage((p) => Math.min(totalPages, p + 1))}
+                      className="rounded border border-border px-2 py-0.5 text-foreground hover:bg-muted disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </>
         )}
 
         {currentStatus === "done" && displayed.length === 0 && (
