@@ -203,7 +203,7 @@ const JournalRow = memo(function JournalRow({
               <span className={prevOn ? "text-emerald-400" : "text-slate-500"} title="P-13/13 (prev vs prev-prev) required for this View">
                 P-13/13: {prevOn ? "ON" : "OFF"}
               </span>
-              <span className={carryOn ? "text-cyan-300" : "text-slate-500"} title="Carry active trades across 05:30 IST into T+1">
+              <span className={carryOn ? "text-orange-400" : "text-slate-500"} title="Carry active trades across 05:30 IST into T+1">
                 T+1: {carryOn ? "ON" : "OFF"}
               </span>
             </div>
